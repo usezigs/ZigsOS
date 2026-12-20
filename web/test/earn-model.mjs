@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   buildProjectionPaths,
   computeCreditHealth,
+  earnHeadline,
   estimateYieldZec,
+  formatProjection,
   formatApy,
   formatCompactUsd,
   formatSolTvl,
@@ -40,9 +42,21 @@ assert.equal(good.amountZec, 1.5);
 assert.equal(estimateYieldZec(100, 2, 365), 2);
 assert.equal(estimateYieldZec(100, 6.8, 365), 6.8);
 assert.equal(estimateYieldZec(0, 2, 365), null);
+const fractional = projectionSeries(0.00001, 2, 365);
+assert.equal(fractional[0].total, 0.00001);
+assert.equal(fractional.at(-1).earned, estimateYieldZec(0.00001, 2));
+assert.equal(formatProjection(fractional.at(-1).earned, "ZEC", true), "<0.000001 ZEC");
+assert.equal(formatProjection(0.002, "USDC", true), "<$0.01");
+assert.equal(formatProjection(0.25, "SOL", true), "+0.250000 SOL");
+assert.equal(formatProjection(null, "ZEC"), "—");
 assert.equal(formatApy(1.85), "1.85%");
 assert.equal(formatApy(0.002), "<0.01%");
-assert.equal(formatApy(null), "Live —");
+assert.equal(formatApy(null), "—");
+const solMarket = { id: "zigs-sol-yield", live: true, metrics: { defaultApyPct: 6.52 } };
+assert.deepEqual(earnHeadline(solMarket), { rate: "6.52%", badge: "Example" });
+solMarket.metrics.strategies = [{ estApyPct: 6.52, rateFromFeed: true }];
+assert.equal(earnHeadline(solMarket).badge, "Estimate");
+assert.equal(earnHeadline({ id: "zigs-zec-credit", live: true }).badge, "Unavailable");
 assert.equal(formatZecTvl(4410.75), "4,410.8 ZEC");
 
 const series = projectionSeries(25, 2.5, 365, 12);
@@ -62,6 +76,7 @@ const credit = computeCreditHealth({
   borrowAprPct: 8.5,
 });
 assert.equal(credit.collateralUsd, 1250);
+assert.equal(computeCreditHealth({ collateralZec: 2, zecPriceUsd: 0.5 }).collateralUsd, 1);
 assert.equal(credit.borrowUsdc, 500);
 assert.equal(credit.status, "safe");
 assert.ok(credit.healthFactor > 1.7);
@@ -87,6 +102,20 @@ assert.equal(saved[0].depositAddress, SAMPLE_UA.slice(0, 8) + "…" + SAMPLE_UA.
 assert.equal(store.has("zigs.vault.earn.gid1"), true);
 updateEarnPositionStatus("gid1", "zigs-1", "deposited", storage);
 assert.equal(loadEarnPositions("gid1", storage)[0].status, "deposited");
+const duplicate = saveEarnPosition("gid1", { id: "zigs-1", status: "pending_approval" }, storage);
+assert.equal(duplicate.length, 1);
+assert.equal(duplicate[0].status, "deposited");
+const full = { ...storage, setItem() { throw new Error("Storage full"); } };
+assert.equal(saveEarnPosition("gid1", { id: "example" }, full), null);
+assert.equal(updateEarnPositionStatus("gid1", "zigs-1", "settled", full), null);
+assert.equal(removeEarnPosition("gid1", "zigs-1", full), null);
+assert.equal(loadEarnPositions("gid1", storage)[0].status, "deposited");
+for (const broken of ["{", "{}", "[null]"]) {
+  store.set("zigs.vault.earn.partial", broken);
+  assert.equal(loadEarnPositions("partial", storage), null);
+  assert.equal(saveEarnPosition("partial", { id: "example" }, storage), null);
+  assert.equal(store.get("zigs.vault.earn.partial"), broken);
+}
 for (let i = 0; i < 26; i += 1) {
   saveEarnPosition("gid1", {
     id: "settled-" + i,

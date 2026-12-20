@@ -15,7 +15,7 @@
   border-radius: 4px;
   background: transparent !important;
   box-shadow: none;
-  font: 500 14px/20px var(--sans);
+  font: var(--font-control);
   color: var(--text);
 }
 .welcome-existing-access .btn > .openglass-backdrop-slot { display: none; }

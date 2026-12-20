@@ -15,10 +15,10 @@ export const EARN_HORIZONS = [
 ];
 
 export const EARN_STATUS_LABELS = {
-  pending_approval: "Waiting for device approval",
-  deposited: "Earning in vault",
-  withdrawing: "Returning to shielded ZEC",
-  settled: "Withdrawn",
+  pending_approval: "Saved draft · Unverified",
+  deposited: "Marked earning on this device",
+  withdrawing: "Marked withdrawing on this device",
+  settled: "Marked withdrawn on this device",
 };
 
 export function isValidZecDepositAddress(addr, network = "mainnet") {
@@ -168,20 +168,30 @@ export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
   const amt = Number(amountZec);
   const apy = Number(supplyApyPct);
   if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(apy) || apy < 0) return null;
-  const rate = apy / 100;
-  const earned = amt * (Math.pow(1 + rate, days / 365) - 1);
-  return Math.round(earned * 1e6) / 1e6;
+  if (days === 365) return amt * apy / 100;
+  return amt * Math.expm1(Math.log1p(apy / 100) * days / 365);
+}
+
+// The summary and scrubber display the same estimated amounts.
+export function formatProjection(value, asset, gain = false) {
+  if (!Number.isFinite(value)) return "—";
+  const minimum = asset === "USDC" ? 0.01 : 0.000001;
+  const tiny = value > 0 && value < minimum;
+  const shown = tiny ? minimum : value;
+  const amount = asset === "USDC" ? formatUsd(shown) : shown.toFixed(6) + " " + asset;
+  if (tiny) return "<" + amount;
+  return gain && value > 0 ? "+" + amount : amount;
 }
 
 export function projectionSeries(amountZec, supplyApyPct, days = 365, steps = 16) {
-  const principal = Math.max(0.01, Number(amountZec) || 0);
-  const rate = Math.max(0, Number(supplyApyPct) || 0) / 100;
+  const principal = Math.max(0, Number(amountZec) || 0);
   const out = [];
   for (let i = 0; i <= steps; i += 1) {
     const frac = i / steps;
     const d = days * frac;
-    const value = principal * Math.pow(1 + rate, d / 365);
-    out.push({ step: i, frac, day: d, value, total: value, earned: value - principal });
+    const earned = estimateYieldZec(principal, supplyApyPct, d) ?? 0;
+    const value = principal + earned;
+    out.push({ step: i, frac, day: d, value, total: value, earned });
   }
   return out;
 }
@@ -208,8 +218,29 @@ export function buildProjectionPaths(series, width = 460, height = 132) {
   return { line, area, coords, endX: last[0], endY: last[1] };
 }
 
+// Liquidity and yield can refresh independently. Only a sourced rate earns
+// an estimate label. Older responses without provenance stay illustrative.
+export function earnHeadline(market) {
+  const { id, metrics, live, status } = market;
+  const strategy = metrics?.strategies?.[0];
+  let pct = metrics?.defaultApyPct;
+  let sourced = strategy?.rateFromFeed === true && strategy.estApyPct === pct;
+  if (id === "zigs-zec-yield" || id === "zigs-zec-credit") {
+    pct = id === "zigs-zec-yield" ? metrics?.supplyApyPct : metrics?.borrowAprPct;
+    sourced = live === true;
+  }
+  const examples = {
+    "zigs-sol-yield": 6.52, "zigs-sol-usd": 4.34,
+    "zigs-sol-confidential": 6.52, "zigs-zec-composable": 6.8,
+  };
+  const rate = formatApy(pct ?? examples[id]);
+  if (status === "preview") return { rate, badge: "Audit gate" };
+  if (rate === "—") return { rate, badge: "Unavailable" };
+  return { rate, badge: sourced ? "Estimate" : "Example" };
+}
+
 export function formatApy(pct) {
-  if (typeof pct !== "number" || !Number.isFinite(pct)) return "Live —";
+  if (typeof pct !== "number" || !Number.isFinite(pct)) return "—";
   if (pct > 0 && pct < 0.01) return "<0.01%";
   return pct.toFixed(2) + "%";
 }
@@ -232,7 +263,7 @@ export function computeCreditHealth({
   borrowAprPct = 0,
 }) {
   const zec = Math.max(0, Number(collateralZec) || 0);
-  const price = Math.max(1, Number(zecPriceUsd) || 50);
+  const price = Number.isFinite(zecPriceUsd) && zecPriceUsd > 0 ? zecPriceUsd : 50;
   const ltv = Math.min(Math.max(1, Number(ltvPct) || 1), 95);
   const liqLtv = Math.max(ltv + 1, Number(liquidationLtvPct) || 71.4);
   const collateralUsd = Math.round(zec * price * 100) / 100;
@@ -253,8 +284,7 @@ export function healthGaugeOffset(healthFactor, circumference = 251.3) {
 export const EARN_OPTION_PROFILES = {
   "zigs-zec-yield": {
     yieldTitle: "Variable Native ZEC Yield",
-    yieldNote: "Accrues continuously from live borrowing demand with instant withdrawal "
-      + "whenever pool liquidity is available.",
+    yieldNote: "Borrowing demand determines the rate. Withdrawals depend on pool liquidity.",
     riskScore: 2,
     riskLabel: "Low–Moderate Risk",
     riskNote: "Smart-contract & pool utilization risk. High utilization can briefly delay "
@@ -264,7 +294,7 @@ export const EARN_OPTION_PROFILES = {
       + "vault deposit size and rate are observable on-chain.",
   },
   "zigs-zec-credit": {
-    yieldTitle: "0% Origination Private Liquidity",
+    yieldTitle: "Borrowing against ZEC",
     yieldNote: "Borrow private dollars against ZEC without selling; interest accrues "
       + "dynamically with pool utilization.",
     riskScore: 3,
@@ -276,7 +306,7 @@ export const EARN_OPTION_PROFILES = {
       + "borrowed dollars settle into your private balance or card.",
   },
   "zigs-zec-composable": {
-    yieldTitle: "4.2% – 9.8% Est. Multi-Strategy",
+    yieldTitle: "Multi-strategy yield",
     yieldNote: "Higher target returns from automated lending and liquidity-pair fee "
       + "compounding inside an isolated vault.",
     riskScore: 4,
@@ -288,7 +318,7 @@ export const EARN_OPTION_PROFILES = {
       + "it on unwind so your main wallet is never linked.",
   },
   "zigs-sol-yield": {
-    yieldTitle: "5.9% – 6.5% Native SOL Staking",
+    yieldTitle: "Native SOL Staking",
     yieldNote: "Appreciating liquid-staking balance compounds validator and MEV rewards "
       + "automatically with zero reward-claim transactions.",
     riskScore: 2,
@@ -300,19 +330,18 @@ export const EARN_OPTION_PROFILES = {
       + "atomically, and re-enters your Private Ring encrypted.",
   },
   "zigs-sol-usd": {
-    yieldTitle: "4.3% – 5.4% Private Dollar Yield",
+    yieldTitle: "Private Dollar Yield",
     yieldNote: "Overcollateralized USDC vaults compound continuously into an appreciating "
       + "receipt share with zero ongoing reward claims.",
     riskScore: 2,
     riskLabel: "Low–Moderate Risk",
-    riskNote: "Borrower utilization can temporarily cap instant withdrawals; check the live "
-      + "instant-liquidity ring before committing short-term cash.",
+    riskNote: "Borrowing can limit withdrawals. Check available liquidity first.",
     privacyTier: "Ring-Shielded Shares",
     privacyNote: "Quantized USDC deposits via a disposable account and re-enters your Private "
       + "Ring as encrypted vault shares once Private USDC Ring exits activate.",
   },
   "zigs-sol-confidential": {
-    yieldTitle: "4.3% – 6.5% Encrypted Benchmark",
+    yieldTitle: "Encrypted Benchmark",
     yieldNote: "Targets native staking and dollar yield rates directly inside encrypted "
       + "on-chain vaults without exposing plaintext deposit size.",
     riskScore: 3,
@@ -334,7 +363,7 @@ export function fallbackEarnMarkets() {
         phase: 1,
         status: "degraded",
         title: "Shielded ZEC Yield",
-        subtitle: "Native Zcash Vault · Instant Exit",
+        subtitle: "Native Zcash Vault",
         asset: "zec",
         assetLabel: "Private ZEC",
         kind: "supply",
@@ -443,13 +472,24 @@ function posKey(gid) {
   return POSITIONS_PREFIX + (gid || "default");
 }
 
-export function loadEarnPositions(gid, storage = globalThis.localStorage) {
-  if (!storage) return [];
+// An unreadable list must never be replaced with a new, empty history.
+export function loadEarnPositions(gid, storage) {
   try {
-    const raw = JSON.parse(storage.getItem(posKey(gid)) || "[]");
-    return Array.isArray(raw) ? raw : [];
+    const value = (storage ?? globalThis.localStorage).getItem(posKey(gid));
+    const notes = JSON.parse(value ?? "[]");
+    if (!Array.isArray(notes) || !notes.every(note => typeof note?.id === "string")) return null;
+    return notes;
   } catch {
-    return [];
+    return null;
+  }
+}
+
+function writeEarnPositions(gid, notes, storage) {
+  try {
+    (storage ?? globalThis.localStorage).setItem(posKey(gid), JSON.stringify(notes));
+    return notes;
+  } catch {
+    return null;
   }
 }
 
@@ -458,34 +498,35 @@ function maskAddress(addr) {
   return addr.slice(0, 8) + "…" + addr.slice(-6);
 }
 
-export function saveEarnPosition(gid, position, storage = globalThis.localStorage) {
-  if (!storage) return [];
+export function saveEarnPosition(gid, position, storage) {
+  const notes = loadEarnPositions(gid, storage);
+  if (!notes || typeof position?.id !== "string") return null;
+  if (notes.some(note => note.id === position.id)) return notes;
   const clean = {
     ...position,
     depositAddress: maskAddress(position.depositAddress),
   };
-  const all = [clean, ...loadEarnPositions(gid, storage)];
+  const all = [clean, ...notes];
   const active = all.filter((p) => p.status !== "settled");
   const settled = all.filter((p) => p.status === "settled").slice(0, MAX_POSITIONS);
   const next = [...active, ...settled];
-  try { storage.setItem(posKey(gid), JSON.stringify(next)); } catch {}
-  return next;
+  return writeEarnPositions(gid, next, storage);
 }
 
-export function updateEarnPositionStatus(gid, id, status, storage = globalThis.localStorage) {
-  if (!storage) return [];
-  const next = loadEarnPositions(gid, storage).map((p) => (
+export function updateEarnPositionStatus(gid, id, status, storage) {
+  const notes = loadEarnPositions(gid, storage);
+  if (!notes) return null;
+  const next = notes.map((p) => (
     p.id === id ? { ...p, status, updatedAt: Date.now() } : p
   ));
-  try { storage.setItem(posKey(gid), JSON.stringify(next)); } catch {}
-  return next;
+  return writeEarnPositions(gid, next, storage);
 }
 
-export function removeEarnPosition(gid, id, storage = globalThis.localStorage) {
-  if (!storage) return [];
-  const next = loadEarnPositions(gid, storage).filter((p) => p.id !== id);
-  try { storage.setItem(posKey(gid), JSON.stringify(next)); } catch {}
-  return next;
+export function removeEarnPosition(gid, id, storage) {
+  const notes = loadEarnPositions(gid, storage);
+  if (!notes) return null;
+  const next = notes.filter((p) => p.id !== id);
+  return writeEarnPositions(gid, next, storage);
 }
 
 export async function requestVaultRoute({

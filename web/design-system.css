@@ -7,7 +7,7 @@
   --bg:#050508; --side:#08080d; --panel:#0d0d14;
   --raised:#151520; --sunk:#09090f; --sheet:#0e0e16;
   --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.14);
-  --control-line:rgba(255,255,255,.13); --line-field:rgba(255,255,255,.14);
+  --control-line:rgba(255,255,255,.13); --line-field:#626273;
   --button-line:rgba(255,255,255,.13);
   --edge:rgba(230,234,255,.09); --edge-quiet:rgba(230,234,255,.04);
   --text:#f4f3f0; --muted:#a9a9b8; --quiet:#8c8c9e;
@@ -57,8 +57,7 @@
   --shadow:0 24px 80px -24px rgba(0,0,0,.4);
   --shadow-floating:0 12px 32px -12px rgba(0,0,0,.4);
   --shadow-raised:0 4px 12px -8px rgba(0,0,0,.4),0 24px 48px -32px rgba(0,0,0,.5);
-  --shadow-card:0 2px 4px -2px rgba(0,0,0,.18),0 12px 28px -20px rgba(0,0,0,.5),
-    inset 0 1px 0 rgba(242,243,238,.04);
+  --shadow-card:inset 0 1px 0 rgba(242,243,238,.04);
   --shadow-control:0 1px 2px rgba(0,0,0,.08);
   --surface-grain:block;
   --shadow-pressed:none; --shadow-primary:none; --shadow-selected:none;
@@ -70,27 +69,27 @@
   --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
   --font-body:400 .9375rem/1.5rem var(--sans);
-  --font-page:500 1.75rem/2.25rem var(--sans);
+  --font-page:550 1.75rem/2.25rem var(--sans);
   --font-welcome:500 3.5rem/1.08 var(--sans);
   --font-balance:600 3rem/3.4rem var(--sans);
   --font-asset:500 1.5rem/2rem var(--sans);
-  --font-section:500 1.125rem/1.75rem var(--sans);
+  --font-section:550 1.125rem/1.75rem var(--sans);
   --font-subsection:500 1.25rem/1.75rem var(--sans);
-  --font-control:500 .875rem/1.25rem var(--sans);
+  --font-control:550 .875rem/1.25rem var(--sans);
   --font-meta:400 .8125rem/1.25rem var(--sans);
   --font-notice:400 .875rem/1.375rem var(--sans);
   --font-available:500 2rem/1.25 var(--sans);
-  --font-review:500 2rem/1.25 var(--sans);
-  --font-unit:500 .875rem/1.4 var(--sans);
+  --font-review:550 2rem/1.25 var(--sans);
+  --font-unit:550 .875rem/1.4 var(--sans);
   --font-metric:500 1rem/1.5 var(--sans);
-  --font-label:500 .8125rem/1.25rem var(--sans);
+  --font-label:550 .8125rem/1.25rem var(--sans);
   --font-caption:400 .8125rem/1.25rem var(--sans);
   --font-small:400 .75rem/1.125rem var(--sans);
   --font-micro:500 .6875rem/1rem var(--sans);
   --font-mono:400 .8125rem/1.25rem var(--mono);
   --font-mono-lg:400 .9375rem/1.5rem var(--mono);
   --font-input:400 1rem/1.5rem var(--sans);
-  --tracking-display:-.02em; --tracking-tight:-.01em; --tracking-caps:.04em;
+  --tracking-display:-.03em; --tracking-tight:-.01em; --tracking-caps:.04em;
   --tracking-number:0; --tracking-label:0;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
   --space-5:20px; --space-6:24px; --space-8:32px; --space-10:40px;
@@ -224,6 +223,14 @@
   letter-spacing:var(--tracking-number);
   white-space:nowrap;
 }
+/* Compare figures across a ledger, even when the containing row uses a proportional face. */
+:where(input[inputmode=decimal],input[inputmode=numeric],.earn-tab-rate,.earn-gauge-num,
+  .send-ledger-value,.activity-filter-badge,.transaction-receipt,.portfolio-change-value,
+  .openglass-balance-stat,.plan-price,.ws-table,.swap-rate-bar) {
+  font-variant-numeric:tabular-nums lining-nums;
+}
+:where(input[type=checkbox],input[type=radio],progress) { accent-color:var(--accent); }
+:where(input,select,textarea,button,summary,a[href]) { scroll-margin-block:var(--space-3); }
 .ds-skeleton {
   background:var(--skeleton);
   border-radius:var(--skeleton-radius);
@@ -257,9 +264,9 @@
     --font-body:400 .9375rem/1.5rem var(--sans);
     --layout-gutter:20px; --page-gap:24px; --section-gap:16px;
     --panel-pad:20px; --panel-pad-compact:20px; --row-pad:20px;
-    --font-page:500 1.625rem/2rem var(--sans); --font-welcome:400 2.5rem/1.1 var(--sans);
+    --font-page:550 1.625rem/2rem var(--sans); --font-welcome:400 2.5rem/1.1 var(--sans);
     --font-balance:400 2.5rem/3rem var(--sans); --font-asset:500 1.5rem/2rem var(--sans);
-    --font-available:500 2rem/1.25 var(--sans); --font-review:500 1.75rem/1.25 var(--sans);
+    --font-available:500 2rem/1.25 var(--sans); --font-review:550 1.75rem/1.25 var(--sans);
   }
 }
 @media(prefers-reduced-motion:reduce) {

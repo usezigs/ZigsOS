@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +99,7 @@ internal fun Overview(
         }
     }
     if (!zcashOnly && replacementActions != null) ReplacementWalletPanels(page, open, replacementActions)
+    val colors = MaterialTheme.colorScheme
     val zec = assets.first()
     val pending = page.balance?.whole("pending") ?: 0L
     val canSend = page.zcashHistoryCurrent && (page.balance?.whole("spendable") ?: 0L) > 0L
@@ -107,17 +107,8 @@ internal fun Overview(
     var hideBalances by rememberSaveable { mutableStateOf(false) }
     WalletPanel(Modifier.fillMaxWidth()) {
         Box {
-            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.22f), ContentScale.Crop)
+            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.12f), ContentScale.Crop)
             PebbledLeatherGrain(Modifier.matchParentSize(), alpha = 0.06f)
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0x22ECE4FD), Color(0x14CFE6E4), Color(0xCC0A0A0E)),
-                        ),
-                    ),
-            )
             ZebraShimmerSweepOverlay(page.balance, Modifier.matchParentSize())
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
@@ -126,16 +117,15 @@ internal fun Overview(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFCFE6E4)))
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(colors.onSurface))
                         Text(
                             "PRIVATE VAULT · ${page.rules.summary.uppercase()}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.2.sp,
-                            color = Color(0xFFCFE6E4),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurface,
                         )
                     }
                     val homeView = androidx.compose.ui.platform.LocalView.current
@@ -145,16 +135,14 @@ internal fun Overview(
                             hideBalances = !hideBalances
                         },
                         shape = CircleShape,
-                        color = Color(0xFF161622),
-                        border = BorderStroke(1.dp, Color(0x44ECE4FD)),
+                        color = colors.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, colors.outline),
                     ) {
                         Text(
                             if (hideBalances) "SHOW" else "HIDE",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
-                            color = Color(0xFFECE4FD),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -171,7 +159,7 @@ internal fun Overview(
                 ) {
                     if (hideBalances) {
                         QuietText("Private vault balance")
-                        Text("••••••", style = MaterialTheme.typography.displaySmall, color = Color(0xFFF4F3F0))
+                        Text("••••••", style = MaterialTheme.typography.displaySmall, color = colors.onSurface)
                         QuietText("Balances masked for privacy · tap to reveal")
                     } else if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
                         PortfolioOverview(page.portfolio, retryPortfolio ?: {}, engraved = false)
@@ -350,6 +338,7 @@ private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () 
     swap: (() -> Unit)?,
 ) {
     val view = LocalView.current
+    val colors = MaterialTheme.colorScheme
     val actions = buildList {
         if (canSend) {
             add(Triple("Send", R.drawable.zigs_send, send))
@@ -364,6 +353,7 @@ private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () 
         actions.forEachIndexed { index, (label, icon, onClick) ->
             val primary = index == 0
             Column(
+                modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -374,15 +364,16 @@ private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () 
                     },
                     enabled = enabled,
                     shape = CircleShape,
-                    color = if (primary) Color(0xFFF4F3F0) else Color(0xFF161620),
-                    border = if (primary) null else BorderStroke(1.dp, Color(0x44ECE4FD)),
+                    color = if (primary) colors.primary else colors.surfaceContainerHigh,
+                    border = if (primary) null else BorderStroke(1.dp, colors.outline),
                     modifier = Modifier.size(48.dp).semantics { contentDescription = label },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Glyph(icon, description = label, tint = if (primary) Color(0xFF09090B) else Color(0xFFF4F3F0))
+                        Glyph(icon, tint = if (primary) colors.onPrimary else colors.onSurface)
                     }
                 }
-                Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFD5D4DC))
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurface,
+                    textAlign = TextAlign.Center)
             }
         }
     }
@@ -591,7 +582,7 @@ private fun PairedBalance(page: WalletPage, zec: OverviewAssetBalance, actions: 
     WalletPanel(Modifier.fillMaxWidth()) {
         Column {
             Box(Modifier.fillMaxWidth()) {
-                BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.2f), ContentScale.Crop)
+                BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.12f), ContentScale.Crop)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuietText("Total balance")
@@ -615,7 +606,13 @@ private val overviewActionPadding = PaddingValues(horizontal = 6.dp, vertical = 
 @Composable
 private fun IncomingZcashPreview(page: WalletPage) {
     val amount = page.pendingZcashReceipts().sumOf { it.amount }
-    if (amount > 0) StatusText("Not in a block yet: ${formatZec(amount)}")
+    if (amount > 0) {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                StatusText("Not in a block yet: ${formatZec(amount)}")
+            }
+        }
+    }
 }
 
 @Composable
@@ -668,7 +665,7 @@ private fun OverviewNotice(title: String, description: String?, icon: Int) {
             )
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Glyph(icon, tint = Color(0xFFCFE6E4))
+                Glyph(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     description?.let { QuietText(it) }

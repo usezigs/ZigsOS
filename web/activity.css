@@ -63,19 +63,19 @@
 .activity-ledger .money .cur { font-size:13px; color:var(--muted); margin-left:5px; }
 .activity-ledger .badge { font-size:13px; line-height:1.5; padding:3px 8px; border-radius:var(--r-control); min-height:0; white-space:normal; text-align:end; }
 .activity-ledger .privacy-badge {
-  padding:0; border:0; color:var(--muted); background:transparent; font-size:13px; line-height:1.5; gap:5px;
+  padding:0; border:0; color:var(--muted); background:transparent; font-size:.8125rem; line-height:1.5; gap:5px;
 }
 .activity-ledger .privacy-motif { width:12px; height:12px; }
 .activity-ledger .chev { color:var(--muted); font-size:18px; }
 .activity-explorer-mark { display:none; }
-.activity-workspace>.card-pad { padding:0 4px; font-size:13px; line-height:1.7; max-width:75em; }
+.activity-workspace>.card-pad { padding:0 4px; font-size:.8125rem; line-height:1.7; max-width:75em; }
 .activity-history-help { border:0; background:transparent; color:var(--muted); font-size:13px; }
 .activity-history-help>summary { width:fit-content; min-height:48px; padding:10px 4px; }
 .activity-history-help .security-explainer { margin:8px 4px; }
 .activity-limitation { border:0; border-radius:var(--r-md); background:var(--sunk); min-width:0; }
 .activity-limitation>summary {
   display:flex; align-items:center; gap:10px; min-height:48px; padding:12px 16px;
-  color:var(--muted); font-size:13px; line-height:1.5; list-style:none;
+  color:var(--muted); font-size:.8125rem; line-height:1.5; list-style:none;
 }
 .activity-limitation>summary::-webkit-details-marker { display:none; }
 .activity-limitation>summary::after { content:"+"; margin-left:auto; font-size:18px; color:var(--muted); }
@@ -112,7 +112,7 @@
   .activity-toolbar { gap:10px; }
   .activity-filters { width:100%; }
   .activity-filter-chip { flex:1; padding:10px 8px; font-size:13px; }
-  .activity-record-count { font-size:13px; }
+  .activity-record-count { font-size:.8125rem; }
   .activity-ledger .list.stacked .row-item { grid-template-columns:30px minmax(0,1fr) auto; gap:10px; padding:14px; min-height:92px; }
   .activity-ledger .tx-ico { width:30px; height:34px; border-radius:var(--r-control); font-size:17px; }
   .activity-ledger .ri-title { font-size:14px; }
@@ -129,7 +129,7 @@
   }
   .activity-empty { padding:32px 20px 36px; }
   .activity-empty h3 { font-size:19px; }
-  .activity-limitation>summary { padding:12px; font-size:13px; }
+  .activity-limitation>summary { padding:12px; font-size:.8125rem; }
   .activity-limitation-body { padding:0 14px 16px; }
 }
 @media (prefers-reduced-motion:reduce) {

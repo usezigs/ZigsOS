@@ -1,6 +1,8 @@
 /* One local SVG vocabulary shared with the navigation. Brands retain their original artwork. */
 .interface-symbol { display:inline-flex; align-items:center; justify-content:center; width:20px;
   height:20px; flex:none; color:inherit; vertical-align:middle; }
+.recipient-pin-btn[aria-pressed=true] .interface-symbol .interface-glyph-plane { fill-opacity:1; }
+.recipient-pin-btn[aria-pressed=true] .interface-symbol .interface-glyph-detail { stroke:var(--panel); }
 .interface-symbol svg { display:block; width:100%; height:100%; overflow:visible; stroke-width:1.5; }
 .interface-symbol .interface-glyph-plane { fill:currentColor; fill-opacity:.075; stroke:none; }
 .interface-symbol .interface-glyph-body { fill:none; stroke:currentColor; stroke-opacity:.85; }

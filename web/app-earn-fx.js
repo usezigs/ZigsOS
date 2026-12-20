@@ -1,7 +1,6 @@
-// Tactile visual primitives for Zigs Earn: micro-haptics, Aave Pro-style
-// mini sparklines, capacity micro-rings, and pointer-scrubbable SVG charts.
+// Shared feedback, capacity rings and interactive projections for Earn.
 import { el } from "./app-dom.js";
-import { buildProjectionPaths } from "./earn-model.js";
+import { buildProjectionPaths, formatProjection } from "./earn-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -18,28 +17,6 @@ export function svgNode(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   for (const child of children) node.appendChild(child);
   return node;
-}
-
-export function miniSparkline(values, color = "#34d399") {
-  const w = 64;
-  const h = 22;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const pts = values.map((v, i) => [
-    Math.round((2 + (i / (values.length - 1)) * (w - 6)) * 10) / 10,
-    Math.round((h - 3 - ((v - min) / span) * (h - 6)) * 10) / 10,
-  ]);
-  const d = pts.map(([x, y], i) => (i ? "L" : "M") + x + " " + y).join(" ");
-  const [ex, ey] = pts[pts.length - 1];
-  return svgNode("svg", {
-    class: "earn-spark",
-    viewBox: "0 0 " + w + " " + h,
-    "aria-hidden": "true",
-  }, [
-    svgNode("path", { d, fill: "none", stroke: color, "stroke-width": "1.6", "stroke-linecap": "round" }),
-    svgNode("circle", { cx: ex, cy: ey, r: "2.4", fill: color }),
-  ]);
 }
 
 export function capacityRing(pct, color = "#34d399") {
@@ -66,13 +43,13 @@ export function scrubbableChart({
   series,
   width = 460,
   height = 148,
-  stroke = "#34d399",
   gradId = "earnScrubGrad",
   horizonLabel = "1Y",
   unit = "ZEC",
 }) {
+  if (!series[0]?.total) return null;
+  const stroke = "var(--ok)";
   const paths = buildProjectionPaths(series, width, height);
-  const baseAmt = series[0]?.total ?? 0;
   const cross = svgNode("line", { class: "earn-crosshair", x1: "0", y1: "8", x2: "0", y2: String(height - 8) });
   const hoverDot = svgNode("circle", { class: "earn-hover-dot", cx: paths.endX, cy: paths.endY, r: "4.5", fill: stroke });
   const grad = svgNode("linearGradient", { id: gradId, x1: "0", y1: "0", x2: "0", y2: "1" }, [
@@ -92,16 +69,14 @@ export function scrubbableChart({
     svgNode("path", { d: paths.area, fill: "url(#" + gradId + ")" }),
     svgNode("path", { class: "earn-line-path earn-draw-path", d: paths.line, stroke }),
     cross,
-    svgNode("circle", { class: "earn-pulse-ring", cx: paths.endX, cy: paths.endY, r: "8", fill: stroke }),
     hoverDot,
   ]);
   const last = series.length - 1;
   const hint = "Explore the " + horizonLabel + " projection";
   const caption = (idx) => {
     const p = series[idx];
-    const gain = Math.max(0, p.total - baseAmt);
-    return "Day " + Math.round(p.day) + "  ·  +" + gain.toFixed(5) + " " + unit
-      + "  (" + p.total.toFixed(4) + " " + unit + ")";
+    return "Day " + Math.round(p.day) + " · " + formatProjection(p.earned, unit, true)
+      + " (" + formatProjection(p.total, unit) + ")";
   };
   const badge = el("div", { class: "earn-scrub-pill fig", "aria-hidden": "true" }, hint);
   if (last < 1) return svg;

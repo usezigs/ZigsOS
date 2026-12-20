@@ -2,7 +2,7 @@
 #panel-settings { width:100%; max-width:1120px; margin-inline:auto; min-width:0; }
 #panel-settings .preferences-heading { display:grid; gap:8px; margin:0 0 var(--section-gap); }
 #panel-settings .preferences-heading :is(h1,h2) { font:var(--font-page); letter-spacing:-.035em; margin:0; }
-#panel-settings .preferences-heading p { margin:0; font-size:14px; line-height:1.5; }
+#panel-settings .preferences-heading p { margin:0; font-size:.875rem; line-height:1.5; }
 #panel-settings .preferences-page,#panel-settings.preferences-page {
   display:grid; grid-template-columns:minmax(0,840px); justify-content:center;
   gap:var(--page-gap);
@@ -19,11 +19,11 @@
 .preference-row { display:flex; align-items:center; gap:16px; min-height:56px; padding:8px 16px;
   width:100%; text-align:start; min-width:0; margin:0; }
 .preference-label { display:grid; gap:4px; flex:1; min-width:0; }
-.preference-title { font-size:14px; line-height:1.4; font-weight:500; color:var(--text); letter-spacing:0; }
-.preference-description { max-inline-size:58ch; font-size:13px; line-height:1.45; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
+.preference-title { font-size:.875rem; line-height:1.4; font-weight:500; color:var(--text); letter-spacing:0; }
+.preference-description { max-inline-size:58ch; font-size:.8125rem; line-height:1.45; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
 .preference-control { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:0 0 auto;
   max-width:52%; min-width:0; font-size:14px; }
-.preference-control .btn { min-height:38px; min-width:140px; justify-content:center; white-space:normal; }
+.preference-control .btn { min-height:var(--tap-min); min-width:140px; justify-content:center; white-space:normal; }
 .preferences-group--danger > h3 { color:var(--bad); }
 .preferences-group--danger .preferences-surface {
   border-color:color-mix(in srgb,var(--bad) 45%,var(--line));
@@ -42,8 +42,8 @@
 .preference-control .field>span:first-child { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
   overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .preference-control .input { min-height:48px; padding:10px 34px 10px 12px; }
-.preference-state { color:var(--muted); font-size:13px; line-height:1.5; }
-.preference-value { color:var(--text); font-size:14px; font-weight:500; text-align:end;
+.preference-state { color:var(--muted); font-size:.8125rem; line-height:1.5; }
+.preference-value { color:var(--text); font-size:.875rem; font-weight:500; text-align:end;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .preferences-plan { width:100%; table-layout:fixed; border-collapse:collapse; text-align:start; }
 .preferences-plan :is(td,th) {
@@ -55,10 +55,10 @@
 .preferences-plan .badge { display:table; margin-block-start:var(--space-1); }
 .preference-notifications { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .preference-notifications>.preference-state { max-width:240px; text-align:end; }
-.preference-error { color:var(--bad); font-size:13px; line-height:1.5; }
+.preference-error { color:var(--bad); font-size:.8125rem; line-height:1.5; }
 .preference-error:empty { display:none; }
 .preference-notifications>:is(.preference-error,.preference-notification-help) { flex-basis:100%; margin:0; text-align:end; max-width:300px; }
-.preference-notification-help { color:var(--muted); font-size:13px; line-height:1.5; }
+.preference-notification-help { color:var(--muted); font-size:.8125rem; line-height:1.5; }
 .messages-details-body .preference-notifications { flex-direction:row; justify-content:flex-start; align-items:center; }
 .messages-details-body .preference-notifications>:is(.preference-state,.preference-error,.preference-notification-help) { text-align:start; }
 .preference-link { background:none; border:0; border-radius:0; color:var(--text); font:inherit; cursor:pointer; }
@@ -85,7 +85,7 @@
 .description-disclosure:not([open]) .preference-description {
   display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
 }
-.preference-action { color:var(--accent-text); font-size:13px; font-weight:500; }
+.preference-action { color:var(--accent-text); font-size:.8125rem; font-weight:500; }
 .wallet-description-editor { display:grid; gap:12px; min-width:0; }
 .wallet-description-editor>.field { gap:8px; }
 .wallet-description-editor .input { width:100%; min-height:100px; resize:vertical; }
@@ -108,7 +108,7 @@
   }
 }
 .preference-address>.preference-disclosure>summary { padding-top:0; min-height:48px; padding-bottom:12px; }
-.preference-address>.preference-disclosure>summary .preference-title { font-size:13px; font-weight:400; color:var(--muted); }
+.preference-address>.preference-disclosure>summary .preference-title { font-size:.8125rem; font-weight:400; color:var(--muted); }
 .preference-address>.preference-disclosure>summary>.preference-chevron { font-size:18px; }
 .preferences-surface>p { padding:16px 20px; margin:0; }
 @media(hover:hover) {
@@ -121,8 +121,8 @@
   .preference-control { max-width:46%; }
   .preference-control .btn { min-width:0; }
   .preference-control .field { min-width:110px; width:120px; }
-  .preference-title { font-size:14px; }
-  .preference-description { max-inline-size:58ch; font-size:13px; }
+  .preference-title { font-size:.875rem; }
+  .preference-description { max-inline-size:58ch; font-size:.8125rem; }
   .preference-detail { padding:4px 16px 16px; }
   .preference-notifications { flex-direction:column; align-items:flex-end; }
   .preference-control .badge { white-space:normal; text-align:end; }

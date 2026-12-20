@@ -2,7 +2,7 @@
 // Live Solana staking pool metrics, quantized privacy buckets, scrubbable
 // projection curve, and verified Private Ring route guard.
 import { el } from "./app-dom.js";
-import { state } from "./app-state.js";
+import { showBanner, state } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
@@ -10,6 +10,7 @@ import {
   EARN_HORIZONS,
   SOL_PRIVACY_BUCKETS,
   estimateYieldZec,
+  formatProjection,
   formatApy,
   formatSolTvl,
   isQuantizedSolBucket,
@@ -66,7 +67,7 @@ function activeHorizon() {
 }
 
 function activeStrategy(market) {
-  const list = market.metrics?.strategies || DEFAULT_SOL_STRATS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_SOL_STRATS;
   return list.find((s) => s.id === solState.strategyId) || list[0];
 }
 
@@ -100,7 +101,7 @@ function submitSolYield(market, strategy, balanceSol) {
     return;
   }
   solState.error = "";
-  saveEarnPosition(state.gid, {
+  const saved = saveEarnPosition(state.gid, {
     id: "zigs-sol-" + check.quoteId,
     title: market.title + " · " + strategy.label,
     asset: "sol",
@@ -110,6 +111,12 @@ function submitSolYield(market, strategy, balanceSol) {
     status: "pending_approval",
     createdAt: Date.now(),
   });
+  if (!saved) {
+    solState.error = "Couldn’t save the draft. Check browser storage and try again.";
+    render();
+    return;
+  }
+  showBanner("ok", "Draft saved on this device. No funds moved.");
   solState.boundRoute = null;
   solState.confirmOpen = false;
   render();
@@ -118,19 +125,19 @@ function submitSolYield(market, strategy, balanceSol) {
 function solVisualizer(market, strategy) {
   const horizon = activeHorizon();
   const earned = estimateYieldZec(solState.amountSol, strategy.estApyPct, horizon.days);
-  const totalOut = earned != null ? (solState.amountSol + earned).toFixed(4) : "—";
+  const totalOut = earned == null ? "—" : formatProjection(solState.amountSol + earned, "SOL");
   const series = projectionSeries(solState.amountSol, strategy.estApyPct, horizon.days, 24);
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
-        el("span", { class: "earn-bal-label" }, "LIVE SHIELDED STAKING APY"),
+        el("span", { class: "earn-bal-label" }, "Estimated staking APY"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(strategy.estApyPct)),
-          el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
-            "Ring-Shielded Accrual"))),
+          el("span", { class: "earn-pill" }, strategy.rateFromFeed ? "Estimate" : "Example"))),
       el("div", { class: "earn-horizon-pills" },
         EARN_HORIZONS.map((h) => el("button", {
           class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          "aria-pressed": String(h.id === horizon.id),
           type: "button",
           onclick: () => { hapticTap(6); solState.horizonId = h.id; render(); },
         }, h.label)))),
@@ -138,7 +145,6 @@ function solVisualizer(market, strategy) {
       series,
       width: 460,
       height: 140,
-      stroke: "#f59e0b",
       gradId: "earnSolGrad",
       horizonLabel: horizon.label,
       unit: "SOL",
@@ -147,10 +153,10 @@ function solVisualizer(market, strategy) {
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
         el("strong", { class: "fig earn-accent" },
-          earned != null ? "+" + earned.toFixed(4) + " SOL" : "—")),
+          formatProjection(earned, "SOL", true))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
-        el("strong", { class: "fig" }, totalOut + " SOL")),
+        el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Pool Liquidity"),
         el("strong", { class: "fig" },
@@ -161,7 +167,7 @@ function solVisualizer(market, strategy) {
 }
 
 function solControls(market, strategy, balanceSol) {
-  const list = market.metrics?.strategies || DEFAULT_SOL_STRATS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_SOL_STRATS;
   const quantized = isQuantizedSolBucket(solState.amountSol);
   const setAmt = (v) => {
     solState.amountSol = Math.max(0, Number(v) || 0);
@@ -177,6 +183,7 @@ function solControls(market, strategy, balanceSol) {
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),
+        "aria-pressed": String(s.id === strategy.id),
         type: "button",
         onclick: () => {
           hapticTap(10);
@@ -188,7 +195,8 @@ function solControls(market, strategy, balanceSol) {
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),
-        el("span", { class: "fig earn-accent" }, formatApy(s.estApyPct))),
+        el("span", { class: "fig earn-accent" },
+          s.rateFromFeed ? "" : "Example ", formatApy(s.estApyPct))),
       el("span", { class: "small muted" }, s.summary)))),
     el("div", { class: "earn-amount-box" },
       el("span", { class: "pa-coin" }, icon("sol")),
@@ -206,6 +214,7 @@ function solControls(market, strategy, balanceSol) {
     el("div", { class: "earn-preset-row" },
       SOL_PRIVACY_BUCKETS.map((n) => el("button", {
         class: "earn-preset" + (solState.amountSol === n ? " is-active" : ""),
+        "aria-pressed": String(solState.amountSol === n),
         type: "button",
         onclick: () => { hapticTap(8); setAmt(n); },
       }, n + " SOL"))),
@@ -232,7 +241,7 @@ function solControls(market, strategy, balanceSol) {
           type: "button",
           disabled: !state.g,
           onclick: () => submitSolYield(market, strategy, balanceSol),
-        }, state.g ? "Approve Verified Stake" : "Open a wallet to stake")
+        }, state.g ? "Save stake draft on this device" : "Open a wallet to stake")
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
@@ -257,7 +266,7 @@ function solControls(market, strategy, balanceSol) {
           solState.confirmOpen = true;
           requestShieldedSolRoute(strategy);
         },
-      }, "Stake " + solState.amountSol + " SOL Privately"));
+      }, "Request quote for " + solState.amountSol + " SOL"));
 }
 
 export function solCockpitView(market, balanceSol) {

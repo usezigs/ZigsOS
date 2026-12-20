@@ -3,6 +3,17 @@ import { earnMarkets, parseRheaZecAsset, resetEarnCache } from "../src/earn-rhea
 import { parseCreditMarket } from "../src/earn-credit.js";
 import { parseComposableSupply } from "../src/earn-composable.js";
 
+import { parseSolYieldData } from "../src/earn-sol.js";
+import { parseSolUsdVault } from "../src/earn-sol-usd.js";
+
+// Pool size can refresh even when the APY provider is unavailable.
+const partial = parseSolYieldData({ apys: { JitoSOL: 0.061 } }, { tvls: { INF: 1e9 } });
+assert.equal(partial.live, true);
+assert.deepEqual(partial.strategies.map(s => s.rateFromFeed), [false, true, false]);
+const vault = { fallbackApyPct: 4.34 };
+assert.equal(parseSolUsdVault(vault, { tokensInvestedUsd: 10 }).rateFromFeed, false);
+assert.equal(parseSolUsdVault(vault, { apy30d: 0.0434 }).rateFromFeed, true);
+
 const sampleAsset = {
   token_id: "zec.omft.near",
   supply_apr: "0.0185",

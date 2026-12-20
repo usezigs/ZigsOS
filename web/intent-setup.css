@@ -166,12 +166,12 @@
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) > h3,
 .zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) > .guide-step-head h3 {
-  font-size:22px; line-height:1.22; font-weight:600; letter-spacing:-.025em;
+  font-size:1.375rem; line-height:1.22; font-weight:600; letter-spacing:-.025em;
 }
 .intent-policy-unified { display:grid; gap:16px; min-width:0; }
 .intent-policy-unified .intent-rules { gap:6px; }
 .intent-policy-unified .intent-rule { min-height:44px; gap:10px; padding:10px 14px; }
-.intent-policy-unified .intent-rule strong { font-size:14px; line-height:1.35; font-weight:500; }
+.intent-policy-unified .intent-rule strong { font-size:.875rem; line-height:1.35; font-weight:500; }
 .intent-policy-unified .intent-rule .intent-rule-threshold { font-size:12px; }
 .intent-policy-unified .intent-rule:focus-within,
 .intent-policy-unified .intent-rule > input:focus-visible { outline:none; }
@@ -183,7 +183,7 @@
   padding:14px 0 0; border-top:1px solid var(--line); text-align:center;
 }
 .intent-rule-preview > strong { font-size:14px; font-weight:600; }
-.intent-rule-preview > p, .intent-rule-notice > p { margin:0; font-size:13px; line-height:1.45; }
+.intent-rule-preview > p, .intent-rule-notice > p { margin:0; font-size:.8125rem; line-height:1.45; }
 .intent-rule-preview .setup-arrangement { width:100%; }
 .intent-rule-preview .security-nodes {
   width:min(100%, calc(var(--setup-device-count) * 6.5rem)); margin-inline:auto; gap:8px;
@@ -395,7 +395,7 @@
 }
 .intent-rule-configuration > .intent-rule-preview { border:0; padding:0; gap:6px; }
 .intent-rule-configuration > .intent-rule-preview > strong {
-  font-size:14px; line-height:1.35; font-weight:600; color:var(--text);
+  font-size:.875rem; line-height:1.35; font-weight:600; color:var(--text);
 }
 .intent-rule-counts { display:grid; gap:10px 16px; min-width:0; }
 .guided-plan .intent-rule-counts .rule-counter {

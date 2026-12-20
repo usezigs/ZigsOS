@@ -57,6 +57,7 @@ export function parseSolYieldData(apyBody, tvlBody) {
     return {
       id: spec.id,
       label: spec.label,
+      rateFromFeed: hasApy,
       estApyPct: hasApy ? round2(rawApy * 100) : spec.fallbackApyPct,
       tvlSol,
       riskLevel: spec.riskLevel,
@@ -92,6 +93,7 @@ export function buildSolYieldMarket(metrics) {
   const strategies = metrics?.strategies || POOL_SPECS.map((s) => ({
     id: s.id,
     label: s.label,
+    rateFromFeed: false,
     estApyPct: s.fallbackApyPct,
     tvlSol: null,
     riskLevel: s.riskLevel,

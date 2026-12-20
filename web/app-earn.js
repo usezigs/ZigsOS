@@ -2,10 +2,10 @@
 // vault stage, visual confidential routing diagram, and native FROST handoff.
 import { el } from "./app-dom.js";
 import { fmtZec } from "./app-kit.js";
-import { state, ui } from "./app-state.js";
+import { showBanner, state, ui } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { render } from "./app-loop.js";
+import { focusAfter, render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
 import { creditCockpitView } from "./app-earn-credit.js";
@@ -13,12 +13,14 @@ import { composableCockpitView } from "./app-earn-composable.js";
 import { solCockpitView } from "./app-earn-sol.js";
 import { solUsdCockpitView } from "./app-earn-sol-usd.js";
 import { confidentialCockpitView } from "./app-earn-confidential.js";
-import { capacityRing, hapticTap, miniSparkline, scrubbableChart } from "./app-earn-fx.js";
+import { capacityRing, hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
   EARN_OPTION_PROFILES,
   EARN_STATUS_LABELS,
+  earnHeadline,
   estimateYieldZec,
+  formatProjection,
   fallbackEarnMarkets,
   fetchEarnMarkets,
   formatApy,
@@ -33,19 +35,10 @@ import {
 } from "./earn-model.js";
 
 const PRESETS = [5, 25, 100];
-const SPARKS = {
-  "zigs-zec-yield": { pts: [1.4, 1.5, 1.55, 1.7, 1.65, 1.85], color: "#34d399" },
-  "zigs-zec-credit": { pts: [7.8, 8.1, 8.0, 8.4, 8.6, 8.5], color: "#a78bfa" },
-  "zigs-zec-composable": { pts: [5.4, 5.9, 6.2, 6.1, 6.6, 6.8], color: "#38bdf8" },
-  "zigs-sol-yield": { pts: [5.7, 5.9, 6.0, 6.1, 6.3, 6.52], color: "#f59e0b" },
-  "zigs-sol-usd": { pts: [3.8, 4.0, 4.1, 4.2, 4.3, 4.34], color: "#14b8a6" },
-  "zigs-sol-confidential": { pts: [5.2, 5.5, 5.8, 6.0, 6.2, 6.52], color: "#818cf8" },
-};
-
 const ROUTE_STEPS = [
   ["01", "approvals", "Shielded Wallet", "Approved locally by your devices"],
   ["02", "lock", "Private Routing", "Breaks link to your main wallet"],
-  ["03", "key", "Isolated Vault", "Earns native ZEC with instant exit"],
+  ["03", "key", "Isolated Vault", "Withdrawals depend on available liquidity"],
 ];
 const SOL_ROUTE_STEPS = [
   ["01", "lock", "Private Ring Exit", "Quantized SOL leaves via disposable keypair"],
@@ -140,7 +133,9 @@ function submitVaultDeposit(market, balanceZec) {
     status: "pending_approval",
     createdAt: Date.now(),
   };
-  saveEarnPosition(gid, pos);
+  if (!saveEarnPosition(gid, pos)) {
+    showBanner("bad", "Couldn’t save the local Earn note. You can still review the transfer.");
+  }
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Earn · Shielded ZEC Yield · #" + check.quoteId.slice(0, 8),
@@ -167,8 +162,8 @@ function optionIntelSection(market) {
   return el("section", { class: "earn-intel-grid", "aria-label": "Yield, risk, and privacy" },
     el("article", { class: "earn-intel-card card", "data-in-view": "1" },
       el("div", { class: "earn-intel-top" },
-        el("span", { class: "earn-bal-label" }, "EXPECTED YIELD"),
-        el("span", { class: "earn-pill is-live" }, "Live Model")),
+        el("span", { class: "earn-bal-label" }, "HOW IT WORKS"),
+        el("span", { class: "earn-pill" }, "Risk model")),
       el("strong", {}, p.yieldTitle),
       el("p", { class: "small muted" }, p.yieldNote)),
     el("article", { class: "earn-intel-card card", "data-in-view": "1" },
@@ -185,40 +180,50 @@ function optionIntelSection(market) {
       el("p", { class: "small muted" }, p.privacyNote)));
 }
 
-function tabRate(m) {
-  if (m.id === "zigs-zec-yield") return formatApy(m.metrics?.supplyApyPct);
-  if (m.id === "zigs-zec-credit") return formatApy(m.metrics?.borrowAprPct);
-  if (m.id === "zigs-sol-yield") return formatApy(m.metrics?.defaultApyPct ?? 6.52);
-  if (m.id === "zigs-sol-usd") return formatApy(m.metrics?.defaultApyPct ?? 4.34);
-  if (m.id === "zigs-sol-confidential") return formatApy(m.metrics?.defaultApyPct ?? 6.52);
-  return formatApy(m.metrics?.defaultApyPct ?? 6.8);
+function selectVault(id) {
+  if (earnState.activeId === id) return;
+  earnState.activeId = id;
+  earnState.error = "";
+  render();
 }
 
-function vaultTabs(markets) {
+function moveVault(event, markets, index) {
+  const count = markets.length;
+  const keys = {
+    Home: 0, End: count - 1,
+    ArrowLeft: (index + count - 1) % count, ArrowRight: (index + 1) % count,
+  };
+  if (!Object.hasOwn(keys, event.key)) return;
+  event.preventDefault();
+  const next = markets[keys[event.key]].id;
+  if (next === earnState.activeId) return;
+  focusAfter("earn-tab-" + next, true);
+  selectVault(next);
+}
+
+function vaultTabs(markets, active) {
   return el("div", { class: "earn-tabs", role: "tablist", "aria-label": "Yield vaults" },
-    markets.map((m) => {
-      const selected = m.id === earnState.activeId;
-      const badge = m.status === "live" ? "Live"
-        : m.status === "preview" ? "Audit Gate" : "Syncing";
-      const sp = SPARKS[m.id] || SPARKS["zigs-zec-yield"];
+    markets.map((m, index) => {
+      const selected = m.id === active.id;
+      const { rate, badge } = earnHeadline(m);
       return el("button", {
         class: "earn-tab" + (selected ? " is-active" : ""),
         type: "button",
         role: "tab",
+        id: "earn-tab-" + m.id,
+        "data-key": "earn-tab-" + m.id,
+        tabindex: selected ? "0" : "-1",
+        "aria-controls": "earn-vault",
         "aria-selected": String(selected),
-        onclick: () => {
-          hapticTap(10);
-          earnState.activeId = m.id;
-          earnState.error = "";
-          render();
-        },
+        onkeydown: event => moveVault(event, markets, index),
+        onclick: () => { hapticTap(10); selectVault(m.id); },
       },
       el("div", { class: "earn-tab-top" },
         el("span", { class: "earn-tab-title" }, m.title),
-        el("span", { class: "earn-tab-badge " + (m.status === "live" ? "is-live" : "") }, badge)),
+        selected ? icon("check") : null),
       el("div", { class: "earn-tab-bot" },
-        el("strong", { class: "earn-tab-rate fig" }, tabRate(m)),
-        miniSparkline(sp.pts, sp.color)));
+        el("strong", { class: "earn-tab-rate fig" }, rate),
+        el("span", { class: "earn-tab-badge" }, badge)));
     }));
 }
 
@@ -228,7 +233,6 @@ function projectionChart(amountZec, apyPct, horizon) {
     series,
     width: 460,
     height: 148,
-    stroke: "#34d399",
     gradId: "earnAreaGrad",
     horizonLabel: horizon.label,
   });
@@ -237,48 +241,50 @@ function projectionChart(amountZec, apyPct, horizon) {
 function visualizerPane(market) {
   const m = market.metrics;
   const horizon = activeHorizon();
-  const apy = m?.supplyApyPct ?? null;
+  const apy = Number.isFinite(m?.supplyApyPct) ? m.supplyApyPct : null;
   const earned = apy != null ? estimateYieldZec(earnState.simAmount, apy, horizon.days) : null;
-  const totalOut = earned != null ? (earnState.simAmount + earned).toFixed(4) : "—";
+  const totalOut = earned == null ? "—" : formatProjection(earnState.simAmount + earned, "ZEC");
   const availZec = m?.suppliedZec != null && m?.borrowedZec != null
-    ? Math.max(0, m.suppliedZec - m.borrowedZec) : m?.suppliedZec;
+    ? Math.max(0, m.suppliedZec - m.borrowedZec) : null;
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
-        el("span", { class: "earn-bal-label" }, "LIVE VARIABLE YIELD"),
+        el("span", { class: "earn-bal-label" }, "Variable yield · APY"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(m?.supplyApyPct)),
           el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
-            market.live ? "Live Vault" : "Syncing"))),
+            apy == null ? "Rate unavailable" : market.live ? "Variable" : "Example"))),
       el("div", { class: "earn-horizon-pills" },
         EARN_HORIZONS.map((h) => el("button", {
           class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          "aria-pressed": String(h.id === horizon.id),
           type: "button",
           onclick: () => { earnState.horizonId = h.id; render(); },
         }, h.label)))),
-    projectionChart(earnState.simAmount, apy ?? 0, horizon),
+    apy == null ? null : projectionChart(earnState.simAmount, apy, horizon),
     el("div", { class: "earn-viz-stats" },
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
         el("strong", { class: "fig earn-accent" },
-          earned != null ? "+" + earned.toFixed(6) + " ZEC" : "—")),
+          formatProjection(earned, "ZEC", true))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
-        el("strong", { class: "fig" }, earned != null ? totalOut + " ZEC" : "—")),
+        el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Available Liquidity"),
         el("div", { class: "earn-ring-val" },
-          capacityRing(100 - (m?.utilizationPct ?? 5), "#34d399"),
+          availZec != null && m.suppliedZec > 0
+            ? capacityRing(100 * availZec / m.suppliedZec, "var(--ok)") : null,
           el("strong", { class: "fig" }, formatZecTvl(availZec)))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Collateral Capacity"),
         el("div", { class: "earn-ring-val" },
-          capacityRing(m?.maxLtvPct ?? 70, "#a78bfa"),
-          el("strong", { class: "fig" }, (m?.maxLtvPct ?? 70) + "% LTV")))));
+          m?.maxLtvPct == null ? null : capacityRing(m.maxLtvPct, "var(--accent)"),
+          el("strong", { class: "fig" }, m?.maxLtvPct == null ? "—" : m.maxLtvPct + "% LTV")))));
 }
 
 function depositCockpit(market, balanceZec) {
-  const maxSlider = Math.max(250, Math.ceil(balanceZec || 0));
+  const maxSlider = Math.max(250, Math.ceil(balanceZec || 0), Math.ceil(earnState.simAmount));
   const setAmt = (val) => {
     earnState.simAmount = Math.max(0, Number(val) || 0);
     earnState.boundRoute = null;
@@ -307,16 +313,18 @@ function depositCockpit(market, balanceZec) {
       class: "earn-slider",
       "data-key": "earn-amount-slider",
       type: "range",
-      min: "1",
+      min: "0",
       max: String(maxSlider),
-      step: "1",
-      value: String(Math.min(maxSlider, Math.max(1, earnState.simAmount))),
+      step: "any",
+      value: String(earnState.simAmount),
+      "aria-valuetext": fmtBalance(earnState.simAmount),
       "aria-label": "Adjust ZEC deposit amount",
       oninput: (e) => setAmt(e.target.value),
     }),
     el("div", { class: "earn-preset-row" },
       PRESETS.map((n) => el("button", {
         class: "earn-preset" + (earnState.simAmount === n ? " is-active" : ""),
+        "aria-pressed": String(earnState.simAmount === n),
         type: "button",
         onclick: () => setAmt(n),
       }, n + " ZEC")),
@@ -325,7 +333,7 @@ function depositCockpit(market, balanceZec) {
         type: "button",
         disabled: balanceZec == null || balanceZec <= 0,
         onclick: () => setAmt(Math.floor((balanceZec || 0) * 9900) / 10000),
-      }, "Max")),
+      }, "≈99%")),
     el("div", { class: "earn-summary-list" },
       el("div", { class: "earn-sum-row" },
         el("span", { class: "muted" }, "Privacy isolation"),
@@ -335,7 +343,7 @@ function depositCockpit(market, balanceZec) {
         el("strong", {}, "Your device approval rule")),
       el("div", { class: "earn-sum-row" },
         el("span", { class: "muted" }, "Withdrawals"),
-        el("strong", {}, "Instant to shielded ZEC"))),
+        el("strong", {}, "Subject to pool liquidity"))),
     earnState.confirmOpen ? el("div", { class: "earn-inline-route" },
       earnState.boundRoute ? el("div", { class: "earn-summary-list" },
         el("div", { class: "earn-sum-row" },
@@ -355,7 +363,7 @@ function depositCockpit(market, balanceZec) {
           type: "button",
           disabled: !state.g,
           onclick: () => submitVaultDeposit(market, balanceZec),
-        }, state.g ? "Approve Verified Deposit" : "Open a wallet to deposit")
+        }, state.g ? "Review deposit in Send" : "Open a wallet to deposit")
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
@@ -380,7 +388,7 @@ function depositCockpit(market, balanceZec) {
           earnState.confirmOpen = true;
           requestYieldRoute();
         },
-      }, "Deposit " + earnState.simAmount + " ZEC Privately"));
+      }, "Request quote for " + earnState.simAmount + " ZEC"));
 }
 
 const PIPELINE_MAP = {
@@ -404,36 +412,47 @@ function privacyPipeline(active) {
         el("p", { class: "small muted" }, body)))));
 }
 
+function editNote(id, status) {
+  const saved = status ? updateEarnPositionStatus(state.gid, id, status)
+    : removeEarnPosition(state.gid, id);
+  if (!saved) showBanner("bad", "Couldn’t change the note. Check browser storage and try again.");
+  render();
+}
+
 function positionsSection() {
   const positions = loadEarnPositions(state.gid);
+  if (!positions) {
+    return el("p", { class: "earn-error small", role: "status" },
+      "Couldn’t read the Earn notes on this device. Check browser storage and refresh.");
+  }
   if (!positions.length) return null;
-  return el("section", { class: "card pa-card earn-positions", "aria-label": "Active positions" },
+  return el("section", { class: "card pa-card earn-positions", "aria-label": "Local Earn notes" },
     el("div", { class: "pa-card-head" },
-      el("h2", {}, "Active yield positions"),
-      el("span", { class: "small muted" }, "Saved locally on this device")),
+      el("h2", {}, "Earn notes"),
+      el("span", { class: "small muted" }, "Only on this device. Check Activity to verify transfers.")),
     el("div", { class: "earn-pos-list" }, positions.map((pos) => {
       const next = pos.status === "pending_approval" ? "deposited"
         : pos.status === "deposited" ? "settled" : null;
-      const lbl = pos.status === "pending_approval" ? "Mark earning"
-        : pos.status === "deposited" ? "Mark withdrawn" : null;
+      const lbl = pos.status === "pending_approval" ? "Note as earning"
+        : pos.status === "deposited" ? "Note as withdrawn" : null;
       const unit = pos.asset === "sol" ? " SOL" : pos.asset === "usdc" ? " USDC" : " ZEC";
       return el("div", { class: "earn-pos-row" },
         el("div", {},
           el("strong", {}, pos.amountZec + unit + " · " + (pos.title || "Shielded ZEC Yield")),
           el("p", { class: "small muted" },
-            (EARN_STATUS_LABELS[pos.status] || pos.status)
+            (EARN_STATUS_LABELS[pos.status] || "Unverified note")
             + " · " + pos.depositAddress)),
         el("div", { class: "earn-pos-actions" },
           next ? el("button", {
             class: "btn sm",
             type: "button",
-            onclick: () => { updateEarnPositionStatus(state.gid, pos.id, next); render(); },
+            onclick: () => editNote(pos.id, next),
           }, lbl) : null,
           el("button", {
             class: "btn sm",
             type: "button",
-            onclick: () => { removeEarnPosition(state.gid, pos.id); render(); },
-          }, "Dismiss")));
+            onclick: () => editNote(pos.id),
+          }, "Remove note")));
     })));
 }
 
@@ -459,10 +478,13 @@ export function earnView() {
   const usdcBal = byId.get("usdc") ?? null;
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
-  const zecPrice = snap.prices?.zec?.usd ?? 50;
-  const totalVaultZec = (markets[0]?.metrics?.suppliedZec ?? 0)
-    + (markets[1]?.metrics?.collateralZec ?? 0)
-    + (markets[2]?.metrics?.backedSupplyZec ?? 0);
+  const zecPrice = snap.prices?.zec?.usd;
+  const balances = [
+    markets.find(m => m.id === "zigs-zec-yield")?.metrics?.suppliedZec,
+    markets.find(m => m.id === "zigs-zec-credit")?.metrics?.collateralZec,
+    markets.find(m => m.id === "zigs-zec-composable")?.metrics?.backedSupplyZec,
+  ];
+  const totalVaultZec = balances.every(Number.isFinite) ? balances.reduce((a, b) => a + b) : null;
   return el("section", {
     class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title",
@@ -472,13 +494,12 @@ export function earnView() {
       el("span", { class: "earn-eyebrow" },
         el("span", { class: "earn-dot", "aria-hidden": "true" }),
         "Zigs Private Yield & Credit"),
-      el("h1", { id: "earn-page-title" }, "Put private Zcash & Solana to work"),
+      el("h1", { id: "earn-page-title" }, "Earn and borrow"),
       el("p", { class: "small muted" },
-        "Simulate shielded yield or private dollar credit, verify your privacy boundary, "
-        + "and approve directly with your devices.")),
+        "Compare projected returns and borrowing costs before you approve.")),
     el("div", { class: "earn-hero-right" },
       totalVaultZec > 0 ? el("div", { class: "earn-tvl-kpi" },
-        el("span", { class: "earn-bal-label" }, "POOLED VAULT LIQUIDITY"),
+        el("span", { class: "earn-bal-label" }, "Total across ZEC vaults"),
         el("strong", { class: "earn-tvl-num fig" }, formatZecTvl(totalVaultZec))) : null,
       el("div", { class: "earn-hero-actions" },
         el("button", {
@@ -491,10 +512,17 @@ export function earnView() {
           type: "button",
           onclick: () => { hapticTap(8); ui.tab = "portfolio"; render(); },
         }, icon("portfolio"), "Portfolio")))),
-  vaultTabs(markets),
-  active ? el("section", { class: "earn-cockpit card", "data-in-view": "1" },
+  active ? vaultTabs(markets, active) : el("p", { class: "small muted", role: "status" },
+    earnState.loading ? "Checking markets…" : "Markets unavailable. Select Refresh to try again."),
+  active ? el("section", {
+    class: "earn-cockpit card", "data-in-view": "1", role: "tabpanel",
+    id: "earn-vault", "aria-labelledby": "earn-tab-" + active.id,
+  },
+    active.id === "zigs-zec-credit" && !zecPrice
+      ? el("p", { class: "earn-price-note" }, "ZEC price unavailable. This simulation assumes $50 per ZEC.")
+      : null,
     activeCockpit(active, { zecBal, solBal, usdcBal, zecPrice })) : null,
   active ? optionIntelSection(active) : null,
   positionsSection(),
-  privacyPipeline(active));
+  active ? privacyPipeline(active) : null);
 }

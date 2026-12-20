@@ -17,6 +17,7 @@ internal data class EarnStrategyItem(
     val tvlLabel: String? = null,
     val exitLiquidityLabel: String? = null,
     val badge: String? = null,
+    val rateFromFeed: Boolean = false,
 )
 
 internal data class EarnVaultMarket(
@@ -58,7 +59,7 @@ internal fun estimateEarnReturn(principal: Double, apyPct: Double?, days: Int): 
 }
 
 internal fun formatEarnRate(pct: Double?): String {
-    if (pct == null || !pct.isFinite()) return "Live —"
+    if (pct == null || !pct.isFinite()) return "—"
     if (pct > 0.0 && pct < 0.01) return "<0.01%"
     return String.format(Locale.US, "%.2f%%", pct)
 }
@@ -85,24 +86,24 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
     EarnVaultMarket(
         id = "zigs-zec-yield",
         title = "Shielded ZEC Yield",
-        subtitle = "Native Zcash Vault · Instant Exit",
+        subtitle = "Native Zcash Vault",
         asset = OverviewAsset.Zec,
         status = "live",
         live = false,
         headlineRatePct = 1.85,
-        rateLabel = "LIVE VARIABLE YIELD",
+        rateLabel = "Variable yield · APY",
         privacyBadge = "Zero Main-Wallet Linkage",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
-        riskNote = "Smart-contract and utilization risk. High borrowing demand can briefly delay instant exits.",
+        riskNote = "Smart-contract and utilization risk. High borrowing demand can delay withdrawals.",
         yieldTitle = "Variable Native ZEC Yield",
-        yieldNote = "Compounds continuously from live borrowing demand with instant withdrawal whenever liquidity is available.",
+        yieldNote = "Borrowing demand determines the rate. Withdrawals depend on pool liquidity.",
         privacyNote = "Funds leave your shielded balance through your device approval rule into an isolated vault.",
         flowTitle = "Confidential yield flow",
         flowSteps = listOf(
             "Shielded Wallet" to "Approved locally by your devices",
             "Private Routing" to "Breaks link to your main wallet",
-            "Isolated Vault" to "Earns native ZEC with instant exit",
+            "Isolated Vault" to "Withdrawals depend on pool liquidity",
         ),
         strategies = emptyList(),
         presets = listOf(5.0, 25.0, 100.0),
@@ -116,7 +117,7 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         status = "live",
         live = false,
         headlineRatePct = 8.50,
-        rateLabel = "ISOLATED BORROW APR",
+        rateLabel = "Borrowing APR",
         privacyBadge = "Isolated Position",
         riskScore = 3,
         riskLabel = "Moderate Risk (Liquidation)",
@@ -142,12 +143,12 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         status = "live",
         live = false,
         headlineRatePct = 6.80,
-        rateLabel = "EST. COMPOSABLE APY",
+        rateLabel = "Estimated APY",
         privacyBadge = "Disposable Sub-Account",
         riskScore = 4,
         riskLabel = "Elevated Risk",
         riskNote = "Cross-chain bridge, smart-contract, and liquidity-pool impermanent loss risk.",
-        yieldTitle = "4.2% – 9.8% Multi-Strategy Yield",
+        yieldTitle = "Multi-Strategy Yield",
         yieldNote = "Captures deeper cross-chain lending and liquidity-pool returns via isolated sub-accounts.",
         privacyNote = "Each position runs in a disposable sub-account so your main Zigs wallet stays unlinked.",
         flowTitle = "Isolated composable flow",
@@ -172,12 +173,12 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         status = "live",
         live = false,
         headlineRatePct = 6.52,
-        rateLabel = "LIVE SHIELDED STAKING APY",
+        rateLabel = "Staking APY",
         privacyBadge = "Ring-Shielded Accrual",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
         riskNote = "Validator slashing, staking pool smart-contract, and secondary-market exit-spread risk.",
-        yieldTitle = "5.9% – 6.5% Native SOL Staking",
+        yieldTitle = "Native SOL Staking",
         yieldNote = "Appreciating liquid-staking balance compounds validator and MEV rewards with zero claim pings.",
         privacyNote = "Quantized SOL exits your Private Ring via a disposable keypair and re-enters encrypted.",
         flowTitle = "Ring-to-Ring private staking flow",
@@ -197,17 +198,17 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
     EarnVaultMarket(
         id = "zigs-sol-usd",
         title = "Private Dollar Yield",
-        subtitle = "Solana USDC Vaults · Live Exit Liquidity",
+        subtitle = "Solana USDC Vaults",
         asset = OverviewAsset.Usdc,
         status = "live",
         live = false,
         headlineRatePct = 4.34,
-        rateLabel = "30-DAY REALIZED DOLLAR APY",
+        rateLabel = "Dollar yield · APY",
         privacyBadge = "Ring-Shielded Shares",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
-        riskNote = "Borrower utilization can temporarily cap instant withdrawals; check live exit liquidity first.",
-        yieldTitle = "4.3% – 5.4% Private Dollar Yield",
+        riskNote = "Borrowing can limit withdrawals. Check available liquidity first.",
+        yieldTitle = "Private Dollar Yield",
         yieldNote = "Overcollateralized USDC vaults compound continuously into an appreciating receipt share.",
         privacyNote = "Quantized USDC deposits via a disposable account and re-enters encrypted as vault shares.",
         flowTitle = "Ring-shielded dollar vault flow",
@@ -232,12 +233,12 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         status = "preview",
         live = false,
         headlineRatePct = 6.52,
-        rateLabel = "BENCHMARK CONFIDENTIAL APY",
+        rateLabel = "Benchmark APY",
         privacyBadge = "Zero Public Hop",
         riskScore = 3,
         riskLabel = "Audit-Gated Preview",
         riskNote = "Emerging ZK and MPC vault contracts carry novel cryptography risk; locked pending formal audits.",
-        yieldTitle = "4.3% – 6.5% Encrypted Benchmark",
+        yieldTitle = "Encrypted Benchmark",
         yieldNote = "Targets native staking and dollar yield directly inside encrypted on-chain state.",
         privacyNote = "No plaintext conversion hop: deposit size, share balance, and yield stay encrypted end-to-end.",
         flowTitle = "End-to-end encrypted vault flow",
@@ -296,12 +297,14 @@ internal class EarnMarketsClient(
                 "zigs-zec-yield" -> optFinite(metrics, "supplyApyPct")
                 "zigs-zec-credit" -> optFinite(metrics, "borrowAprPct")
                 else -> optFinite(metrics, "defaultApyPct")
-            } ?: base.headlineRatePct
+            }
             val strategies = parseStrategies(metrics?.optJSONArray("strategies"), base)
+            val sourced = if (base.strategies.isEmpty()) remote.optBoolean("live", false)
+                else strategies.firstOrNull()?.let { it.rateFromFeed && it.estApyPct == rate } == true
             base.copy(
                 status = remote.optString("status", base.status),
-                live = remote.optBoolean("live", false),
-                headlineRatePct = rate,
+                live = rate != null && sourced,
+                headlineRatePct = rate ?: base.headlineRatePct,
                 strategies = strategies,
             )
         }
@@ -320,11 +323,13 @@ internal class EarnMarketsClient(
                 tvlUsd != null -> formatCompactDollar(tvlUsd)
                 else -> null
             }
+            val apy = optFinite(o, "estApyPct")
             out += EarnStrategyItem(
                 id = o.optString("id", "strat-$i"),
                 label = o.optString("label", base.title),
                 assetSymbol = o.optString("asset", base.asset.symbol),
-                estApyPct = optFinite(o, "estApyPct") ?: (base.headlineRatePct ?: 0.0),
+                estApyPct = apy ?: (base.headlineRatePct ?: 0.0),
+                rateFromFeed = apy != null && o.optBoolean("rateFromFeed", false),
                 summary = o.optString("summary", ""),
                 tvlLabel = tvlLabel,
                 exitLiquidityLabel = availUsd?.let(::formatCompactDollar),

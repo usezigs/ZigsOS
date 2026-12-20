@@ -1,6 +1,8 @@
 // Command menu: Ctrl/Cmd+K lists the places and wallets the page already offers and
 // activates the chosen control. It holds no wallet state and performs no action of its
 // own. Folded Settings destinations reuse the current rail's navigation handlers.
+import { interfaceIcon } from "./sidebar-icons.js";
+
 const doc = document;
 let dialog = null, input = null, list = null, tabs = null;
 let commands = [], shown = [], active = 0, activeGroup = "All";
@@ -44,7 +46,8 @@ function places() {
     const label = words(node.querySelector(".side-name,.tab-label")?.textContent
       ?? node.getAttribute("aria-label") ?? "");
     const alias = id === "send" ? "Send Payments" : id === "overview" ? "Home Overview" : "";
-    return { label, alias, group: "Go to", current: node.getAttribute("aria-current") === "page",
+    const glyph = node.querySelector("[data-sidebar-icon]")?.dataset.icon;
+    return { label, alias, glyph, group: "Go to", current: node.getAttribute("aria-current") === "page",
       find: () => destinations().get(id) };
   });
   for (const { id, label } of subpages()) {
@@ -58,7 +61,7 @@ function wallets() {
   return [...doc.querySelectorAll('#wallet-switch-menu [role="menuitemradio"]')]
     .filter(usable)
     .map(node => ({ label: words(node.dataset.name ?? ""),
-      group: "Switch wallet", current: node.getAttribute("aria-checked") === "true",
+      group: "Switch wallet", glyph: "wallet", current: node.getAttribute("aria-checked") === "true",
       find: finder("#wallet-switch-menu", "data-key", node.dataset.key ?? "") }));
 }
 
@@ -107,13 +110,16 @@ function option(command, index) {
   row.style.setProperty("--stagger", String(Math.min(index, 12)));
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", index === active ? "true" : "false");
-  const group = doc.createElement("span");
-  group.className = "command-menu-group";
-  group.textContent = command.group;
   const label = doc.createElement("span");
   label.className = "command-menu-label";
   label.textContent = command.label;
-  row.append(group, label);
+  row.append(interfaceIcon(command.glyph || "chevronRight"), label);
+  if (command.group !== "Go to") {
+    const group = doc.createElement("span");
+    group.className = "command-menu-group";
+    group.textContent = command.group;
+    label.append(group);
+  }
   if (command.current) {
     const mark = doc.createElement("span");
     mark.className = "command-menu-current";

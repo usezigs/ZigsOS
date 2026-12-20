@@ -368,7 +368,7 @@ const cmdkButton = () => el("button", {
   "aria-label": "Search sections and wallets (" + CMDK_KEY + ")",
   title: "Quick jump (" + CMDK_KEY + ")",
   onclick: () => openCommandMenu(),
-}, el("span", { class: "wallet-cmdk-label" }, "Jump"),
+}, icon("search"), el("span", { class: "wallet-cmdk-label" }, "Search"),
   el("kbd", { class: "kbd-hint", "aria-hidden": "true" }, CMDK_KEY));
 
   const warnings = persistent || overview

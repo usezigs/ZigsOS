@@ -47,7 +47,7 @@
   font:400 clamp(44px,4.7vw,70px)/1.05 var(--sans); letter-spacing:-.045em; text-wrap:balance; }
 .lobby-home .home-hero .welcome-title-accent { display:block; color:var(--home-muted); }
 .lobby-home .home-hero .welcome-summary { color:var(--home-muted); max-width:34ch;
-  font:400 16px/25px var(--sans); text-wrap:pretty; }
+  font:400 1rem/1.5625rem var(--sans); text-wrap:pretty; }
 .lobby-home .welcome-entry-paths { display:grid; gap:16px; width:100%; min-width:0; }
 .lobby-home .welcome-actions { display:flex; align-items:flex-start; flex-wrap:wrap; gap:12px; margin:8px 0 0; }
 .lobby-home .welcome-actions>.btn { display:inline-flex; align-items:center; justify-content:center;
@@ -109,7 +109,7 @@
   pointer-events:auto;
 }
 .lobby-home .welcome-new .home-hero h1 {
-  font:500 clamp(38px,17.8cqi,68px)/1.04 var(--sans);
+  font:500 clamp(2.375rem,17.8cqi,4.25rem)/1.04 var(--sans);
   letter-spacing:-.04em;
 }
 .lobby-home .welcome-new .welcome-title-accent { font-weight:400; }
@@ -179,7 +179,7 @@
   justify-content:space-between;
   border-radius:var(--r-control);
   padding-inline:16px;
-  font:600 15px/22px var(--sans);
+  font:600 .9375rem/1.375rem var(--sans);
 }
 .lobby-home .welcome-new .welcome-actions>.btn[aria-busy="true"] {
   justify-content:center;
@@ -214,7 +214,7 @@
   border-radius:var(--r-control);
   background:var(--panel);
   color:var(--text);
-  font:500 13px/18px var(--sans);
+  font:500 .8125rem/1.125rem var(--sans);
   text-wrap:balance;
   white-space:normal;
 }
@@ -228,7 +228,7 @@
   outline-offset:3px;
 }
 .lobby-home .welcome-new .welcome-entry-meta { padding-top:12px; border-top:1px solid var(--line); gap:0; }
-.lobby-home .welcome-new .welcome-restore-guidance { max-width:none; font:400 12px/18px var(--sans); }
+.lobby-home .welcome-new .welcome-restore-guidance { max-width:none; font:var(--font-small); }
 .lobby-home .welcome-new .welcome-secondary-actions { gap:4px 8px; }
 .lobby-home .welcome-new .welcome-secondary-actions>.btn {
   justify-content:flex-start;
@@ -404,7 +404,7 @@
 .wallet-new-tile-body { display:grid; justify-items:center; gap:6px; text-align:center; padding:16px; }
 .wallet-new-tile-icon { display:grid; place-items:center; width:36px; height:36px;
   border-radius:var(--r-pill); border:1px solid var(--line); color:currentColor; }
-.wallet-new-tile-title { font:500 15px/20px var(--sans); color:var(--text); }
+.wallet-new-tile-title { font:500 .9375rem/1.25rem var(--sans); color:var(--text); }
 @media(hover:hover) and (pointer:fine) {
   .lobby-home .welcome-wallet-list .wallet-vault-card:hover:not(:disabled) {
     background:var(--vault-face);
@@ -413,7 +413,7 @@
 }
 .home-wallet-note { display:grid; align-content:center; gap:12px; padding:32px; background:var(--sunk); border-radius:var(--r-md); }
 .home-wallet-note>.label { color:var(--quiet); }
-.home-wallet-note h3 { font:400 24px/32px var(--sans); letter-spacing:-.025em; }
+.home-wallet-note h3 { font:400 1.5rem/2rem var(--sans); letter-spacing:-.025em; }
 .home-wallet-note h3>span { display:block; color:var(--muted); }
 .home-wallet-note>p:last-child { max-width:38ch; color:var(--muted); font:400 13px/20px var(--sans); }
 .lobby-home .welcome-returning>.welcome-entry-paths { padding:0; border:0; }
@@ -446,7 +446,7 @@
     mask-image:linear-gradient(180deg,transparent,#000 16%,#000 70%,transparent 100%); }
   .home-hero::after { display:none; }
   .lobby-home .home-hero h1 { font-size:40px; max-width:16ch; }
-  .lobby-home .home-hero .welcome-summary { font-size:14px; line-height:24px; max-width:34ch; }
+  .lobby-home .home-hero .welcome-summary { font-size:.875rem; line-height:1.5rem; max-width:34ch; }
   .lobby-home .welcome-actions { gap:8px; margin:0; width:100%; }
   .lobby-home .welcome-actions>.btn { flex:1 1 auto; padding:12px 16px; gap:12px; }
   .lobby-home .welcome-secondary-actions { gap:8px 24px; }
@@ -477,7 +477,7 @@
     max-width:520px;
     padding:clamp(18px,5vw,32px);
   }
-  .lobby-home .welcome-new .home-hero h1 { font-size:clamp(38px,9vw,58px); }
+  .lobby-home .welcome-new .home-hero h1 { font-size:clamp(2.375rem,9vw,3.625rem); }
   .lobby-home .welcome-new .welcome-entry-paths { margin:0; max-width:none; }
   .lobby-home .welcome-new .welcome-brand {
     order:1;

@@ -25,8 +25,8 @@ extension Color {
     static let smoke=palette(0x08080d,0xeceef1)
     static let heroSurface=palette(0x0d0e16,0xf7f8fa)
     static let line=palette(0x1b1c26,0xe2e5ea)
-    static let controlBoundary=palette(0x282936,0x606e80)
-    static let buttonBoundary=palette(0x2e3040,0x606e80)
+    static let controlBoundary=palette(0x696979,0x606e80)
+    static let buttonBoundary=palette(0x696979,0x606e80)
     static let zigsLavender=palette(0xece4fd,0x4c3f7a)
     static let zigsMint=palette(0xcfe6e4,0x1d685e)
     static let signal=palette(0xf3b186,0x9f481d)
@@ -350,11 +350,11 @@ struct Badge: View {
         case .bad: .bad
         }
         Text(text)
-            .font(.nativeCaption.weight(.semibold))
+            .font(.nativeCaption.weight(.semibold)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(color.opacity(0.16), in: Capsule())
-            .overlay(Capsule().strokeBorder(color.opacity(0.25)).allowsHitTesting(false))
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.25)).allowsHitTesting(false))
             .foregroundStyle(color)
     }
 }
@@ -386,11 +386,12 @@ struct Money: View {
 
     var body: some View {
         let pre = sign == "out" ? "−" : sign == "in" ? "+" : ""
-        let v = (Double(zat) / 100_000_000).formatted(.number.precision(.fractionLength(2...8)))
+        let v = (Decimal(zat) / 100_000_000).formatted(.number.precision(.fractionLength(2...8)))
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(pre + v).font(.system(size: size * scale, weight: .semibold).monospacedDigit()).fixedSize()
-                Text("ZEC").font(.system(size: max(12, size * scale * 0.55), weight: .semibold)).foregroundStyle(Color.mist)
+                Text("ZEC").font(.system(size: max(13, size * 0.55) * scale, weight: .medium))
+                    .foregroundStyle(Color.mist).fixedSize()
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(pre + v).font(.system(size: size * scale, weight: .semibold).monospacedDigit())
@@ -608,7 +609,7 @@ extension Font {
     }
     static var nativeCaption: Font {
         #if os(macOS)
-        .system(size: 12)
+        .system(size: 13)
         #else
         .caption
         #endif

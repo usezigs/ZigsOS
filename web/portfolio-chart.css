@@ -80,7 +80,7 @@
 .overview-detail-popover { position:fixed; inset:auto; margin:0; padding:18px;
   max-height:min(320px,calc(100dvh - 32px)); overflow:auto; border:1px solid var(--line);
   border-radius:var(--r-md); background:var(--panel); color:var(--text);
-  font:400 12px/19px var(--sans); box-shadow:var(--shadow-floating); }
+  font:400 .75rem/1.1875rem var(--sans); box-shadow:var(--shadow-floating); }
 .overview-detail-popover>p,.overview-detail-popover>h3 { margin:0 0 12px; }
 .overview-detail-popover>a { color:var(--muted); text-decoration:underline;
   text-underline-offset:3px; }

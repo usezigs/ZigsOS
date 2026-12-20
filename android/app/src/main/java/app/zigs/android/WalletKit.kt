@@ -89,7 +89,7 @@ private val dark = darkColorScheme(
     surface = Color(0xFF0D0D14), onSurface = Color(0xFFF4F3F0),
     surfaceVariant = Color(0xFF0E0E16), onSurfaceVariant = Color(0xFFA9A9B8),
     surfaceContainer = Color(0xFF08080D), surfaceContainerHigh = Color(0xFF151520),
-    outline = Color(0x24FFFFFF), outlineVariant = Color(0x13FFFFFF),
+    outline = Color(0xFF686878), outlineVariant = Color(0x13FFFFFF),
     primary = Color(0xFFF3F2EE), onPrimary = Color(0xFF09090B),
     secondary = Color(0xFFECE4FD), onSecondary = Color(0xFF09090B),
     secondaryContainer = Color(0xFF191A26), onSecondaryContainer = Color(0xFFF4F3F0),
@@ -114,12 +114,12 @@ private val typography = Typography(
     headlineMedium = type(28, 36, FontWeight.Medium, -0.45),
     titleLarge = type(20, 28, FontWeight.SemiBold, -0.2),
     titleMedium = type(17, 24, FontWeight.SemiBold, -0.1),
-    bodyLarge = type(15, 24, tracking = 0.09),
+    bodyLarge = type(16, 24),
     bodyMedium = type(14, 22, tracking = 0.08),
     bodySmall = type(13, 20, tracking = 0.08),
     labelLarge = type(14, 20, FontWeight.SemiBold, 0.05),
-    labelMedium = type(13, 18, FontWeight.Medium, 0.05),
-    labelSmall = type(12, 16, FontWeight.Medium, 0.05),
+    labelMedium = type(13, 20, FontWeight.Medium, 0.05),
+    labelSmall = type(12, 18, FontWeight.Medium, 0.05),
 )
 
 @Composable
@@ -331,7 +331,7 @@ internal fun WalletField(
         trailingIcon = trailing,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = if (isDark) Color(0xFF292935) else scheme.outline,
+            unfocusedBorderColor = scheme.outline,
             focusedBorderColor = if (isDark) Color(0xFFECE4FD) else scheme.primary,
             unfocusedContainerColor = if (isDark) Color(0xFF0A0A0E) else scheme.surfaceVariant,
             focusedContainerColor = if (isDark) Color(0xFF101016) else scheme.surfaceVariant,

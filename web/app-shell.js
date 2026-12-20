@@ -344,7 +344,7 @@ function renderTabBar(pending, selected, allowed) {
       onclick: (ev) => {
         ev.stopPropagation();
         ui.menu = !ui.menu;
-        focusAfter(ui.menu ? "tab-portfolio" : "tabbar-more", true);
+        focusAfter(ui.menu ? "tab-swap" : "tabbar-more", true);
         render();
       } },
     sidebarIcon("menu"), el("span", { class: "tab-label" }, "More")));

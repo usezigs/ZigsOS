@@ -2,7 +2,7 @@
 // Live vault APY, instant withdrawable liquidity ring, quantized USD buckets,
 // scrubbable USD curve, and verified Private Ring route guard.
 import { el } from "./app-dom.js";
-import { state } from "./app-state.js";
+import { showBanner, state } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { capacityRing, hapticTap, scrubbableChart } from "./app-earn-fx.js";
@@ -10,6 +10,7 @@ import {
   EARN_HORIZONS,
   USD_PRIVACY_BUCKETS,
   estimateYieldZec,
+  formatProjection,
   formatApy,
   formatCompactUsd,
   formatUsd,
@@ -73,7 +74,7 @@ function activeHorizon() {
 }
 
 function activeVault(market) {
-  const list = market.metrics?.strategies || DEFAULT_USD_VAULTS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_USD_VAULTS;
   return list.find((s) => s.id === usdState.strategyId) || list[0];
 }
 
@@ -107,7 +108,7 @@ function submitUsdDeposit(market, vault, balanceUsd) {
     return;
   }
   usdState.error = "";
-  saveEarnPosition(state.gid, {
+  const saved = saveEarnPosition(state.gid, {
     id: "zigs-usd-" + check.quoteId,
     title: market.title + " · " + vault.label,
     asset: "usdc",
@@ -117,6 +118,12 @@ function submitUsdDeposit(market, vault, balanceUsd) {
     status: "pending_approval",
     createdAt: Date.now(),
   });
+  if (!saved) {
+    usdState.error = "Couldn’t save the draft. Check browser storage and try again.";
+    render();
+    return;
+  }
+  showBanner("ok", "Draft saved on this device. No funds moved.");
   usdState.boundRoute = null;
   usdState.confirmOpen = false;
   render();
@@ -125,21 +132,21 @@ function submitUsdDeposit(market, vault, balanceUsd) {
 function usdVisualizer(market, vault) {
   const horizon = activeHorizon();
   const earned = estimateYieldZec(usdState.amountUsd, vault.estApyPct, horizon.days);
-  const totalOut = earned != null ? formatUsd(usdState.amountUsd + earned) : "—";
+  const totalOut = earned == null ? "—" : formatProjection(usdState.amountUsd + earned, "USDC");
   const series = projectionSeries(usdState.amountUsd, vault.estApyPct, horizon.days, 24);
-  const availPct = vault.availablePct ?? 8;
-  const ringTone = availPct >= 10 ? "#14b8a6" : "#f59e0b";
+  const availPct = vault.availablePct;
+  const ringTone = availPct >= 10 ? "var(--ok)" : "var(--warning)";
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
-        el("span", { class: "earn-bal-label" }, "30-DAY REALIZED DOLLAR APY"),
+        el("span", { class: "earn-bal-label" }, "Estimated dollar APY"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(vault.estApyPct)),
-          el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
-            "Ring-Shielded Shares"))),
+          el("span", { class: "earn-pill" }, vault.rateFromFeed ? "Estimate" : "Example"))),
       el("div", { class: "earn-horizon-pills" },
         EARN_HORIZONS.map((h) => el("button", {
           class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          "aria-pressed": String(h.id === horizon.id),
           type: "button",
           onclick: () => { hapticTap(6); usdState.horizonId = h.id; render(); },
         }, h.label)))),
@@ -147,7 +154,6 @@ function usdVisualizer(market, vault) {
       series,
       width: 460,
       height: 140,
-      stroke: "#14b8a6",
       gradId: "earnUsdGrad",
       horizonLabel: horizon.label,
       unit: "USDC",
@@ -156,14 +162,14 @@ function usdVisualizer(market, vault) {
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
         el("strong", { class: "fig earn-accent" },
-          earned != null ? "+" + formatUsd(earned) : "—")),
+          formatProjection(earned, "USDC", true))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
         el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Instant Exit Liquidity"),
+        el("span", { class: "earn-bal-label" }, "Available liquidity"),
         el("div", { class: "earn-ring-val" },
-          capacityRing(Math.max(4, Math.min(100, availPct * 4)), ringTone),
+          availPct == null ? null : capacityRing(availPct, ringTone),
           el("strong", { class: "fig" }, formatCompactUsd(vault.availableUsd)))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Vault TVL"),
@@ -171,7 +177,7 @@ function usdVisualizer(market, vault) {
 }
 
 function usdControls(market, vault, balanceUsd) {
-  const list = market.metrics?.strategies || DEFAULT_USD_VAULTS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_USD_VAULTS;
   const quantized = isQuantizedUsdBucket(usdState.amountUsd);
   const setAmt = (v) => {
     usdState.amountUsd = Math.max(0, Number(v) || 0);
@@ -187,6 +193,7 @@ function usdControls(market, vault, balanceUsd) {
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === vault.id ? " is-active" : ""),
+        "aria-pressed": String(s.id === vault.id),
         type: "button",
         onclick: () => {
           hapticTap(10);
@@ -198,7 +205,8 @@ function usdControls(market, vault, balanceUsd) {
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),
-        el("span", { class: "fig earn-accent" }, formatApy(s.estApyPct))),
+        el("span", { class: "fig earn-accent" },
+          s.rateFromFeed ? "" : "Example ", formatApy(s.estApyPct))),
       el("span", { class: "small muted" }, s.summary)))),
     el("div", { class: "earn-amount-box" },
       el("span", { class: "pa-coin" }, icon("usdc")),
@@ -216,6 +224,7 @@ function usdControls(market, vault, balanceUsd) {
     el("div", { class: "earn-preset-row" },
       USD_PRIVACY_BUCKETS.map((n) => el("button", {
         class: "earn-preset" + (usdState.amountUsd === n ? " is-active" : ""),
+        "aria-pressed": String(usdState.amountUsd === n),
         type: "button",
         onclick: () => { hapticTap(8); setAmt(n); },
       }, "$" + n.toLocaleString("en-US")))),
@@ -242,7 +251,7 @@ function usdControls(market, vault, balanceUsd) {
           type: "button",
           disabled: !state.g,
           onclick: () => submitUsdDeposit(market, vault, balanceUsd),
-        }, state.g ? "Approve Verified Deposit" : "Open a wallet to deposit")
+        }, state.g ? "Save deposit draft on this device" : "Open a wallet to deposit")
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
@@ -267,7 +276,7 @@ function usdControls(market, vault, balanceUsd) {
           usdState.confirmOpen = true;
           requestUsdRoute(vault);
         },
-      }, "Deposit " + formatUsd(usdState.amountUsd) + " Privately"));
+      }, "Request quote for " + formatUsd(usdState.amountUsd)));
 }
 
 export function solUsdCockpitView(market, balanceUsd) {

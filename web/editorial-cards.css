@@ -139,7 +139,7 @@ body {
   border: 1px solid var(--line);
   background: var(--sunk);
   color: var(--quiet);
-  font: 500 11px/1 var(--mono);
+  font: 500 .6875rem/1 var(--mono);
 }
 
 .wallet-topbar > .privacy-mode-toggle + .wallet-header-warnings {
@@ -321,7 +321,7 @@ body {
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-title h3 {
-  font-size: 15px !important;
+  font-size: .9375rem !important;
   font-weight: 600 !important;
   line-height: 1.35 !important;
   letter-spacing: -0.01em;
@@ -345,7 +345,7 @@ body {
 }
 
 #wallet-asset-rows.asset-rows .asset-row .balance-privacy-line .privacy-badge {
-  font-size: 12px !important;
+  font-size: .75rem !important;
   line-height: 1.35 !important;
   color: var(--quiet) !important;
   white-space: normal !important;
@@ -368,7 +368,7 @@ body {
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-side-split .side-legend {
-  font-size: 12px !important;
+  font-size: .75rem !important;
   line-height: 1.35 !important;
   color: var(--quiet) !important;
   white-space: normal !important;
@@ -393,7 +393,7 @@ body {
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-balance-block > .money.xl {
-  font-size: 17px !important;
+  font-size: 1.0625rem !important;
   font-weight: 600 !important;
   line-height: 1.3 !important;
   letter-spacing: -0.02em !important;
@@ -404,7 +404,7 @@ body {
 #wallet-asset-rows.asset-rows .asset-row .asset-balance-block > .money.xl .cur {
   min-width: 0 !important;
   margin-left: 5px;
-  font-size: 12px;
+  font-size: .75rem;
   font-weight: 500;
   color: var(--quiet);
 }
@@ -562,14 +562,14 @@ body {
 }
 
 #panel-overview .portfolio-chart-ranges > button {
-  min-height: 32px !important;
-  height: 32px !important;
+  min-height: max(36px, 2em) !important;
+  height: auto !important;
   padding: 0 8px !important;
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent !important;
   color: var(--quiet) !important;
-  font-size: 11.5px !important;
+  font-size: .75rem !important;
   font-weight: 500 !important;
   letter-spacing: 0.02em;
   transition: color 180ms ease, background-color 180ms ease !important;
@@ -611,10 +611,8 @@ body {
 #wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-zec)::after,
 #wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-sol)::after,
 #wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-usdc)::after {
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 20px;
-  color: var(--quiet);
+  font: var(--font-meta);
+  color: var(--muted);
   letter-spacing: 0;
   white-space: nowrap;
 }
@@ -802,8 +800,9 @@ dialog::backdrop {
    ========================================================================== */
 
 .wallet-cmdk-trigger {
-  min-width: 210px !important;
-  height: 36px !important;
+  min-width: 13rem !important;
+  min-height: var(--tap-min) !important;
+  height: auto !important;
   padding: 0 10px 0 12px !important;
   border-radius: 999px !important;
   border: 1px solid var(--line) !important;
@@ -813,8 +812,8 @@ dialog::backdrop {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 10px !important;
-  color: var(--quiet) !important;
-  font-size: 12.5px !important;
+  color: var(--muted) !important;
+  font-size: .875rem !important;
 }
 
 .wallet-cmdk-trigger:hover {
@@ -822,29 +821,13 @@ dialog::backdrop {
   color: var(--text) !important;
 }
 
-.wallet-cmdk-trigger .wallet-cmdk-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 400;
-}
-
-.wallet-cmdk-trigger .wallet-cmdk-label::before {
-  content: "";
-  width: 13px;
-  height: 13px;
-  flex: none;
-  opacity: 0.72;
-  background-color: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20L16.2 16.2'/%3E%3C/svg%3E") center / contain no-repeat;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20L16.2 16.2'/%3E%3C/svg%3E") center / contain no-repeat;
-}
+.wallet-cmdk-trigger .wallet-cmdk-label { margin-inline-end:auto; }
+.wallet-cmdk-trigger .symbol { flex:none; width:var(--icon-20); height:var(--icon-20); }
 
 .wallet-cmdk-trigger .kbd-hint {
   border-radius: 6px !important;
   padding: 2px 6px !important;
-  font-size: 12px !important;
-  line-height: 14px !important;
+  font: var(--font-small) !important;
   background: rgba(255, 255, 255, 0.06) !important;
   border: 1px solid var(--line) !important;
   color: var(--quiet) !important;
@@ -886,11 +869,11 @@ dialog::backdrop {
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  min-width: 36px;
-  min-height: 40px !important;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min) !important;
   height: auto !important;
-  padding: 6px 0 9px !important;
-  font: 500 12px/16px var(--sans) !important;
+  padding: 6px 4px !important;
+  font: 500 .75rem/1rem var(--sans) !important;
   color: var(--muted) !important;
   cursor: pointer;
   position: relative;
@@ -916,8 +899,8 @@ dialog::backdrop {
 .command-menu-foot {
   padding: 9px 16px;
   border-top: 1px solid var(--line);
-  font: 400 11px/14px var(--sans);
-  color: var(--quiet);
+  font: var(--font-small);
+  color: var(--muted);
   letter-spacing: 0.01em;
 }
 
@@ -986,11 +969,10 @@ dialog::backdrop {
 .side-collapse-btn {
   appearance: none;
   position: absolute;
-  top: 22px;
-  right: 12px;
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
+  top: 15px;
+  right: 8px;
+  width: var(--tap-min);
+  height: var(--tap-min);
   padding: 0;
   flex: none;
   display: inline-grid;
@@ -1036,9 +1018,8 @@ dialog::backdrop {
 
 #side-nav .nav-group-label,
 #side-nav .side-section-label {
-  font-size: 10.5px;
-  letter-spacing: 0.085em;
-  opacity: 0.72;
+  font-size: .75rem;
+  letter-spacing: var(--tracking-caps);
 }
 
 @media (min-width: 761px) {
@@ -1138,13 +1119,13 @@ dialog::backdrop {
 
 #panel-activity .activity-filter-chip {
   height: auto !important;
-  min-height: 38px !important;
-  padding: 0 12px !important;
+  min-height: var(--tap-min) !important;
+  padding: 4px 10px !important;
   border-radius: 999px !important;
   border: 0 !important;
   background: transparent !important;
   color: var(--muted) !important;
-  font: 500 12px/1 var(--sans) !important;
+  font: var(--font-label) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -1169,9 +1150,9 @@ dialog::backdrop {
 }
 
 #panel-activity .activity-filter-badge {
-  font: 500 12px/1 var(--sans);
+  font: var(--font-small);
   font-variant-numeric: tabular-nums;
-  opacity: 0.72;
+  height: auto;
 }
 
 .activity-search-pill {
@@ -1197,15 +1178,15 @@ dialog::backdrop {
 
 .activity-search-input {
   width: 100%;
-  height: 36px !important;
-  min-height: 36px !important;
+  height: auto !important;
+  min-height: var(--tap-min) !important;
   padding: 0 12px 0 32px !important;
   border-radius: 999px !important;
   border: 1px solid var(--line) !important;
   background: var(--zigs-sunken-bg) !important;
   box-shadow: var(--zigs-sunken-shadow) !important;
   color: var(--text) !important;
-  font: 400 12.5px/1 var(--sans) !important;
+  font: var(--font-input) !important;
   transition:
     border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
     background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy);
@@ -1216,8 +1197,9 @@ dialog::backdrop {
 }
 
 .activity-search-input:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus) !important;
   background: var(--zigs-hover-fill) !important;
 }
 
@@ -1234,23 +1216,22 @@ dialog::backdrop {
 
 #panel-activity .activity-csv-btn,
 #panel-activity .activity-history-help > summary {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: auto !important;
+  min-height: var(--tap-min) !important;
   padding: 0 13px !important;
   border-radius: 999px !important;
   border: 1px solid var(--line) !important;
   background: var(--zigs-sunken-bg) !important;
-  font: 500 12px/1 var(--sans) !important;
+  font: var(--font-label) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
 }
 
 #panel-activity .activity-day-heading {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--quiet);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--muted);
 }
 
 #panel-approvals .btn {
@@ -1279,9 +1260,10 @@ dialog::backdrop {
 }
 
 :is(.dialog, .dialog-form) > .card-head .icon-btn {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
   border-radius: 999px !important;
   border: 1px solid transparent;
   background: transparent;
@@ -1310,7 +1292,7 @@ dialog::backdrop {
   min-height: 44px;
   border-radius: 999px !important;
   border: 0 !important;
-  font-size: 12.5px !important;
+  font-size: .78125rem !important;
   font-weight: 500 !important;
 }
 
@@ -1384,24 +1366,13 @@ dialog::backdrop {
     justify-content: center !important;
   }
 
-  .wallet-cmdk-trigger .wallet-cmdk-label {
-    font-size: 12px !important;
-    gap: 0 !important;
-    width: 15px;
-    overflow: hidden;
-  }
-
-  .wallet-cmdk-trigger .wallet-cmdk-label::before {
-    width: 15px !important;
-    height: 15px !important;
-    opacity: 0.85 !important;
-  }
+  .wallet-cmdk-trigger .wallet-cmdk-label { display:none; }
 
   #zigs-privacy-mode-toggle {
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 0 11px !important;
-    font-size: 12px !important;
+    height: auto !important;
+    min-height: 44px !important;
+    padding: 6px 11px !important;
+    font-size: .75rem !important;
   }
 
   .side-brand-row {
@@ -1604,7 +1575,7 @@ dialog::backdrop {
     align-items:flex-start; flex-direction:column; gap:2px; min-width:0;
   }
   :root #app > .wallet-topbar.dashboard-wallet-header .wallet-name-line > h1 {
-    font-size:clamp(15px,2.1vw,21px); line-height:1.3;
+    font-size:clamp(.9375rem,2.1vw,1.3125rem); line-height:1.3;
   }
   :root #app > .wallet-topbar.dashboard-wallet-header > .ph-meta { grid-row:3; }
   :root #app > .wallet-topbar.dashboard-wallet-header .wallet-header-warnings {
@@ -1616,7 +1587,7 @@ dialog::backdrop {
 }
 
 @media (max-width: 760px) {
-  #panel-activity .activity-search-input { font-size: 16px !important; }
+  #panel-activity .activity-search-input { font-size: 1rem !important; }
 }
 #panel-overview .overview-actions .btn:not(.primary) {
   --interaction-edge: var(--muted);
@@ -1697,6 +1668,17 @@ dialog::backdrop {
 }
 
 /* Compact account headers keep the jump shortcut with the other actions. */
+/* A single warning fits beside Search at normal text size. Two warnings or
+   enlarged type keep the dedicated warning row above. */
+@media (min-width:24rem) and (max-width:1240px) {
+  :root #app > .wallet-context-header.dashboard-wallet-header:has(.wallet-warning-control:first-child + .wallet-cmdk-trigger) {
+    grid-template-columns:minmax(0,1fr) auto auto !important;
+  }
+  :root #app > .wallet-context-header.dashboard-wallet-header >
+    .wallet-header-warnings:has(.wallet-warning-control:first-child + .wallet-cmdk-trigger) {
+    grid-area:1 / 3 !important; align-self:center; width:auto;
+  }
+}
 @media (min-width:375px) and (max-width:1240px) {
   :root #app > .wallet-context-header.dashboard-wallet-header:has(.wallet-cmdk-trigger:only-child) {
     grid-template-columns:minmax(0,1fr) auto auto !important;

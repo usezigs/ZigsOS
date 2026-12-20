@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+import { fallbackEarnMarkets } from "../earn-model.js";
 
 const objects = {
   overview: [".overview-approvals .transaction-empty-plate", "approvals"],
@@ -143,6 +144,10 @@ async function check(width, height, colorScheme, reduced) {
     page.setDefaultTimeout(6000);
     page.on("pageerror", error => errors.push(error.name));
     await overviewFixture(context, page, { messaging: true, staticChain: true });
+    // A missing APY deliberately hides the projection. Supply a synthetic rate for scrubbing.
+    const data = fallbackEarnMarkets();
+    data.markets[0].metrics = { supplyApyPct: 1.85 };
+    await page.route("**/earn/markets", route => route.fulfill({ json: data }));
     await page.route("**/api/giftcards/products?*", route => route.fulfill({ json: { products: [] } }));
     for (const tab of tabs) {
       const panel = await show(page, tab);
@@ -175,6 +180,10 @@ async function check(width, height, colorScheme, reduced) {
           return Math.hypot(end.x - dot.cx.baseVal.value, end.y - dot.cy.baseVal.value) < .1;
         });
         assert.ok(pointsMatch, "The marker follows the plotted endpoint");
+        await panel.locator('[data-key="earn-amount-input"]').fill("0.00001");
+        await settleOverview(page);
+        assert.equal(await panel.locator('[data-key="earn-amount-slider"]').inputValue(), "0.00001");
+        assert.match(await chart.getAttribute("aria-valuetext"), /<0\.000001 ZEC/);
         const overflow = await panel.locator(".earn-tab").evaluateAll(nodes =>
           nodes.some(el => el.scrollWidth > el.clientWidth + 2));
         assert.ok(!overflow, "Vault controls fit at " + width);

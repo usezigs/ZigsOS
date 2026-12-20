@@ -82,7 +82,7 @@ async function moreSheet() {
   const more = page.locator("#tabbar-more");
   await more.focus();
   await page.keyboard.press("Enter");
-  await page.locator("#tab-portfolio:focus").waitFor();
+  await page.locator("#tab-swap:focus").waitFor();
   const sheet = page.locator(".side.menu-open .side-sheet");
   assert.ok(await sheet.evaluate(node => node.querySelector("#side-nav").getBoundingClientRect()
     .bottom <= node.querySelector(".side-foot").getBoundingClientRect().top + 1));
@@ -259,8 +259,8 @@ async function navigationUpdates(width) {
   });
   await page.locator(".receive-unified").waitFor();
   assert.ok(await old.evaluate(node => !node.isConnected));
-  for (const prefix of ["#tab-", "#tabbar-"]) {
-    assert.match(await page.locator(prefix + "approvals").getAttribute("aria-label"), /1 waiting/);
+  for (const destination of ["#tab-activity", "#tabbar-approvals"]) {
+    assert.match(await page.locator(destination).getAttribute("aria-label"), /1 waiting/);
   }
   await page.keyboard.press("Escape");
   await page.locator(".receive-unified").waitFor({ state: "detached" });
@@ -270,8 +270,8 @@ async function navigationUpdates(width) {
     (await import("/app-loop.js")).draw();
   });
   await settleOverview(page);
-  for (const prefix of ["#tab-", "#tabbar-"]) {
-    assert.doesNotMatch(await page.locator(prefix + "approvals").getAttribute("aria-label") || "", /waiting/);
+  for (const destination of ["#tab-activity", "#tabbar-approvals"]) {
+    assert.doesNotMatch(await page.locator(destination).getAttribute("aria-label") || "", /waiting/);
   }
 }
 
@@ -294,7 +294,7 @@ async function changeWallet() {
     window.zigsPrivateSession = true;
     (await import("/app-loop.js")).draw();
   });
-  assert.equal(await page.locator("#tab-portfolio, #tabbar-more").count(), 0);
+  assert.equal(await page.locator("#tab-earn, #tab-portfolio, #tabbar-more").count(), 0);
 }
 
 

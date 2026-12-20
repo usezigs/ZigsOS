@@ -16,8 +16,8 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.sol-receive-heading h3 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 500; }
-.sol-receive-heading > span { font-size: 12px; line-height: 20px; }
+.sol-receive-heading h3 { margin: 0; font-size: 1.25rem; line-height: 1.4; font-weight: 500; }
+.sol-receive-heading > span { font-size: .75rem; line-height: 1.25rem; }
 .sol-receive-card p { margin: 0; }
 .sol-receive-body { display: flex; flex-wrap: wrap; align-items: center; gap: 32px; min-width: 0; }
 .sol-receive-code {
@@ -65,14 +65,14 @@
 .sol-receive-card .btn.primary:hover:not(:disabled), .sol-receive-card .btn.primary:active:not(:disabled) {
   background: var(--text); color: var(--bg); box-shadow: none;
 }
-.sol-receive-card > p { font-size: 13px; line-height: 20px; }
+.sol-receive-card > p { font-size: .8125rem; line-height: 1.25rem; }
 .sol-receive-card > p:last-child { padding-top: 16px; border-top: 1px solid var(--sol-receive-line); color: var(--muted); }
 .sol-receive-note { max-width: 68ch; }
 .receive-address { min-width: 0; width: 100%; }
 .receive-address > summary { display: grid; gap: 8px; min-height: 48px; align-content: center; cursor: pointer; list-style: none; }
 .receive-address > summary::-webkit-details-marker { display: none; }
 .receive-address-preview { font-size: 14px; line-height: 24px; overflow-wrap: anywhere; }
-.receive-address-show, .receive-address-hide { color: var(--muted); font-size: 12px; line-height: 20px; }
+.receive-address-show, .receive-address-hide { color: var(--muted); font-size: .75rem; line-height: 1.25rem; }
 .receive-address-hide { display: none; }
 .receive-address[open] .receive-address-show, .receive-address[open] .receive-address-preview { display: none; }
 .receive-address[open] .receive-address-hide { display: inline; }

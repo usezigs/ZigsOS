@@ -3,7 +3,7 @@
 // isolation indicator, and native FROST approval handoff.
 import { el } from "./app-dom.js";
 import { fmtZec } from "./app-kit.js";
-import { state, ui } from "./app-state.js";
+import { showBanner, state, ui } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
@@ -12,6 +12,7 @@ import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
   estimateYieldZec,
+  formatProjection,
   formatApy,
   formatZecTvl,
   projectionSeries,
@@ -65,7 +66,7 @@ function activeHorizon() {
 }
 
 function activeStrategy(market) {
-  const list = market.metrics?.strategies || DEFAULT_STRATEGIES;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_STRATEGIES;
   return list.find((s) => s.id === compState.strategyId) || list[1] || list[0];
 }
 
@@ -75,7 +76,6 @@ function projectionSvg(amountZec, apyPct, horizon) {
     series,
     width: 460,
     height: 140,
-    stroke: "#38bdf8",
     gradId: "earnCompGrad",
     horizonLabel: horizon.label,
   });
@@ -124,7 +124,9 @@ function submitComposableDeposit(market, strategy, balanceZec) {
     status: "pending_approval",
     createdAt: Date.now(),
   };
-  saveEarnPosition(gid, pos);
+  if (!saveEarnPosition(gid, pos)) {
+    showBanner("bad", "Couldn’t save the local Earn note. You can still review the transfer.");
+  }
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Composable Vault · " + strategy.label + " · #" + check.quoteId.slice(0, 8),
@@ -141,18 +143,18 @@ function submitComposableDeposit(market, strategy, balanceZec) {
 function compVisualizer(market, strategy) {
   const horizon = activeHorizon();
   const earned = estimateYieldZec(compState.amountZec, strategy.estApyPct, horizon.days);
-  const totalOut = earned != null ? (compState.amountZec + earned).toFixed(4) : "—";
+  const totalOut = earned == null ? "—" : formatProjection(compState.amountZec + earned, "ZEC");
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
         el("span", { class: "earn-bal-label" }, "EST. STRATEGY APY"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(strategy.estApyPct)),
-          el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
-            "Disposable Sub-Account"))),
+          el("span", { class: "earn-pill" }, strategy.rateFromFeed ? "Estimate" : "Example"))),
       el("div", { class: "earn-horizon-pills" },
         EARN_HORIZONS.map((h) => el("button", {
           class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          "aria-pressed": String(h.id === horizon.id),
           type: "button",
           onclick: () => { compState.horizonId = h.id; render(); },
         }, h.label)))),
@@ -161,10 +163,10 @@ function compVisualizer(market, strategy) {
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
         el("strong", { class: "fig earn-accent" },
-          earned != null ? "+" + earned.toFixed(4) + " ZEC" : "—")),
+          formatProjection(earned, "ZEC", true))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
-        el("strong", { class: "fig" }, totalOut + " ZEC")),
+        el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "1:1 Backed Supply"),
         el("strong", { class: "fig" }, formatZecTvl(market.metrics?.backedSupplyZec))),
@@ -174,7 +176,7 @@ function compVisualizer(market, strategy) {
 }
 
 function compControls(market, strategy, balanceZec) {
-  const list = market.metrics?.strategies || DEFAULT_STRATEGIES;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_STRATEGIES;
   const setAmt = (v) => {
     compState.amountZec = Math.max(0, Number(v) || 0);
     compState.boundRoute = null;
@@ -189,6 +191,7 @@ function compControls(market, strategy, balanceZec) {
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),
+        "aria-pressed": String(s.id === strategy.id),
         type: "button",
         onclick: () => {
           hapticTap(10);
@@ -200,7 +203,8 @@ function compControls(market, strategy, balanceZec) {
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),
-        el("span", { class: "fig earn-accent" }, formatApy(s.estApyPct))),
+        el("span", { class: "fig earn-accent" },
+          s.rateFromFeed ? "" : "Example ", formatApy(s.estApyPct))),
       el("span", { class: "small muted" }, s.summary)))),
     el("div", { class: "earn-amount-box" },
       el("span", { class: "pa-coin" }, icon("zec")),
@@ -218,6 +222,7 @@ function compControls(market, strategy, balanceZec) {
     el("div", { class: "earn-preset-row" },
       PRESETS.map((n) => el("button", {
         class: "earn-preset" + (compState.amountZec === n ? " is-active" : ""),
+        "aria-pressed": String(compState.amountZec === n),
         type: "button",
         onclick: () => setAmt(n),
       }, n + " ZEC")),
@@ -226,7 +231,7 @@ function compControls(market, strategy, balanceZec) {
         type: "button",
         disabled: balanceZec == null || balanceZec <= 0,
         onclick: () => setAmt(Math.floor((balanceZec || 0) * 9900) / 10000),
-      }, "Max")),
+      }, "≈99%")),
     compState.confirmOpen ? el("div", { class: "earn-inline-route" },
       compState.boundRoute ? el("div", { class: "earn-summary-list" },
         el("div", { class: "earn-summary-row" },
@@ -247,7 +252,7 @@ function compControls(market, strategy, balanceZec) {
           type: "button",
           disabled: !state.g,
           onclick: () => submitComposableDeposit(market, strategy, balanceZec),
-        }, state.g ? "Approve Verified Allocation" : "Open a wallet to deploy")
+        }, state.g ? "Review allocation in Send" : "Open a wallet to deploy")
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
@@ -272,7 +277,7 @@ function compControls(market, strategy, balanceZec) {
           compState.confirmOpen = true;
           requestStrategyRoute(strategy);
         },
-      }, "Deploy " + compState.amountZec + " ZEC to Isolated Vault"));
+      }, "Request quote for " + compState.amountZec + " ZEC"));
 }
 
 export function composableCockpitView(market, balanceZec) {

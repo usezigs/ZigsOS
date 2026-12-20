@@ -8,8 +8,8 @@ import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
   estimateYieldZec,
+  formatProjection,
   formatApy,
-  formatUsd,
   projectionSeries,
 } from "./earn-model.js";
 
@@ -50,11 +50,10 @@ const confState = {
   horizonId: "1y",
   amountSol: 10,
   amountUsd: 1000,
-  notified: false,
+  reminderError: "",
 };
 
 function isNotified() {
-  if (confState.notified) return true;
   try {
     return globalThis.localStorage?.getItem(NOTIFY_KEY) === "1";
   } catch {
@@ -64,11 +63,13 @@ function isNotified() {
 
 function toggleNotify() {
   const next = !isNotified();
-  confState.notified = next;
   try {
-    globalThis.localStorage?.setItem(NOTIFY_KEY, next ? "1" : "0");
-  } catch { /* ignore storage restrictions */ }
-  hapticTap(10);
+    globalThis.localStorage.setItem(NOTIFY_KEY, next ? "1" : "0");
+    confState.reminderError = "";
+    hapticTap(10);
+  } catch {
+    confState.reminderError = "Couldn’t update the reminder. Check browser storage and try again.";
+  }
   render();
 }
 
@@ -77,13 +78,8 @@ function activeHorizon() {
 }
 
 function activeVault(market) {
-  const list = market.metrics?.strategies || DEFAULT_CONF_VAULTS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_CONF_VAULTS;
   return list.find((s) => s.id === confState.strategyId) || list[0];
-}
-
-function fmtAmount(val, asset) {
-  if (val == null || !Number.isFinite(Number(val))) return "—";
-  return asset === "USDC" ? formatUsd(val) : Number(val).toFixed(4) + " SOL";
 }
 
 function confVisualizer(vault) {
@@ -91,18 +87,19 @@ function confVisualizer(vault) {
   const isUsd = vault.asset === "USDC";
   const amt = isUsd ? confState.amountUsd : confState.amountSol;
   const earned = estimateYieldZec(amt, vault.estApyPct, horizon.days);
-  const totalOut = earned != null ? fmtAmount(amt + earned, vault.asset) : "—";
+  const totalOut = earned == null ? "—" : formatProjection(amt + earned, vault.asset);
   const series = projectionSeries(amt, vault.estApyPct, horizon.days, 24);
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
-        el("span", { class: "earn-bal-label" }, "BENCHMARK CONFIDENTIAL APY"),
+        el("span", { class: "earn-bal-label" }, "Illustrative APY"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(vault.estApyPct)),
-          el("span", { class: "earn-pill" }, vault.privacyScore))),
+          el("span", { class: "earn-pill" }, "Preview only"))),
       el("div", { class: "earn-horizon-pills" },
         EARN_HORIZONS.map((h) => el("button", {
           class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          "aria-pressed": String(h.id === horizon.id),
           type: "button",
           onclick: () => { hapticTap(6); confState.horizonId = h.id; render(); },
         }, h.label)))),
@@ -110,7 +107,6 @@ function confVisualizer(vault) {
       series,
       width: 460,
       height: 140,
-      stroke: "#818cf8",
       gradId: "earnConfGrad",
       horizonLabel: horizon.label,
       unit: vault.asset,
@@ -119,20 +115,20 @@ function confVisualizer(vault) {
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
         el("strong", { class: "fig earn-accent" },
-          earned != null ? "+" + fmtAmount(earned, vault.asset) : "—")),
+          formatProjection(earned, vault.asset, true))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
         el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Public Conversion Hop"),
-        el("strong", { class: "fig earn-accent" }, "None (0 Hops)")),
+        el("span", { class: "earn-bal-label" }, "Planned conversion"),
+        el("strong", { class: "fig earn-accent" }, "No public hop")),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Activation Gate"),
         el("strong", {}, vault.readinessLabel))));
 }
 
 function confControls(market, vault) {
-  const list = market.metrics?.strategies || DEFAULT_CONF_VAULTS;
+  const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_CONF_VAULTS;
   const isUsd = vault.asset === "USDC";
   const amt = isUsd ? confState.amountUsd : confState.amountSol;
   const presets = isUsd ? [100, 500, 1000, 5000] : [1, 5, 10, 25];
@@ -150,6 +146,7 @@ function confControls(market, vault) {
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === vault.id ? " is-active" : ""),
+        "aria-pressed": String(s.id === vault.id),
         type: "button",
         onclick: () => {
           hapticTap(10);
@@ -177,26 +174,28 @@ function confControls(market, vault) {
     el("div", { class: "earn-preset-row" },
       presets.map((n) => el("button", {
         class: "earn-preset" + (amt === n ? " is-active" : ""),
+        "aria-pressed": String(amt === n),
         type: "button",
         onclick: () => { hapticTap(8); setAmt(n); },
       }, isUsd ? "$" + n.toLocaleString("en-US") : n + " SOL"))),
     el("div", { class: "earn-inline-route" },
       el("div", { class: "earn-summary-list" },
         el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Privacy guarantee"),
+          el("span", { class: "muted" }, "Privacy design"),
           el("strong", { class: "earn-accent" }, vault.privacyScore)),
         el("div", { class: "earn-sum-row" },
           el("span", { class: "muted" }, "Execution status"),
           el("strong", {}, "Locked pending mainnet audit"))),
       el("p", { class: "small muted" },
-        "Zigs keeps zero-public-hop confidential vaults locked until independent "
-        + "cryptographic audits and verified mainnet route contracts are published."),
+        "Deposits are unavailable pending audit. Reminders appear only here on this device."),
+      confState.reminderError
+        ? el("p", { class: "earn-error small", role: "alert" }, confState.reminderError) : null,
       el("button", {
         class: "btn sm earn-cta-btn earn-cta-full",
         "data-key": "conf-notify",
         type: "button",
         onclick: toggleNotify,
-      }, notified ? "Activation Alert Saved Locally" : "Notify Me When Audit Gate Opens")));
+      }, notified ? "Remove local reminder" : "Save a reminder on this device")));
 }
 
 export function confidentialCockpitView(market) {

@@ -22,7 +22,7 @@
 .approval-ring-pill {
   display:inline-flex; align-items:center; gap:8px; width:fit-content;
   padding:4px 10px 4px 6px; border-radius:999px; border:1px solid var(--line);
-  background:var(--sunk); font:500 12px/1 var(--sans); color:var(--muted);
+  background:var(--sunk); font:500 .75rem/1 var(--sans); color:var(--muted);
 }
 .approval-ring-avatars { display:inline-flex; align-items:center; }
 .approval-ring-dot {

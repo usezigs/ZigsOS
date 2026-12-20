@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,9 +135,9 @@ internal fun EarnScreen(page: WalletPage, portfolio: () -> Unit) {
         },
         onVerifyRoute = {
             routeNotice = if (active.id == "zigs-sol-usd") {
-                "Verified Private USDC Ring routing activates once staging audit completes. Unverified transfers are blocked."
+                "USDC deposits require an audited route. Deposits are currently unavailable."
             } else {
-                "Verified route quote required before deploying funds. Zigs blocks unverified transfers so funds cannot leave without a bound route."
+                "A verified quote is required before transferring funds. This view only simulates amounts."
             }
         },
         onToggleAuditAlert = {
@@ -184,7 +184,7 @@ private fun EarnHeaderCopy() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         QuietText("Zigs Private Yield & Credit")
         ScreenTitle(
-            "Put private Zcash & Solana to work",
+            "Earn and borrow",
             "Simulate shielded yield, private credit, or encrypted vaults and verify your privacy boundary.",
         )
     }
@@ -220,10 +220,11 @@ private fun EarnVaultTile(
     val accent = accentForVault(market.id)
     val colors = MaterialTheme.colorScheme
     val border = if (isActive) accent else colors.outlineVariant
-    val badge = when (market.status) {
-        "live" -> "Live"
-        "preview" -> "Audit Gate"
-        else -> "Syncing"
+    val badge = when {
+        market.status == "preview" -> "Audit gate"
+        market.headlineRatePct == null -> "Unavailable"
+        market.live -> "Estimate"
+        else -> "Example"
     }
     Surface(
         modifier = modifier
@@ -243,18 +244,11 @@ private fun EarnVaultTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(market.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(market.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Text(formatEarnRate(market.headlineRatePct), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold)
-                QuietText(badge)
-            }
+            Text(formatEarnRate(market.headlineRatePct), style = MaterialTheme.typography.titleLarge)
+            QuietText(badge)
         }
     }
 }
@@ -300,18 +294,20 @@ private fun EarnCockpitPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     QuietText(market.rateLabel)
+                    if (!(strategy?.rateFromFeed ?: market.live)) QuietText("Illustrative rate")
                     Text(formatEarnRate(ratePct), style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold, color = accent)
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = accent.copy(alpha = 0.14f),
+                    modifier = Modifier.weight(1f, fill = false),
+                    shape = RoundedCornerShape(12.dp),
+                    color = accent.copy(alpha = 0.08f),
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                 ) {
                     Text(market.privacyBadge, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall, color = accent)
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
@@ -343,7 +339,8 @@ private fun EarnCockpitPanel(
                 earnHorizons.forEach { h ->
                     val on = h.id == horizon.id
                     Surface(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                        Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = on }
+                            .clip(RoundedCornerShape(10.dp)).clickable {
                             ZigsHapticGrammar.tick(view)
                             onHorizon(h)
                         },
@@ -364,17 +361,19 @@ private fun EarnCockpitPanel(
                     market.strategies.forEach { s ->
                         val picked = s.id == strategy?.id
                         Surface(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onStrategy(s) },
+                            Modifier.fillMaxWidth().semantics { selected = picked }
+                                .clip(RoundedCornerShape(12.dp)).clickable { onStrategy(s) },
                             shape = RoundedCornerShape(12.dp),
                             color = if (picked) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, if (picked) accent else MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(s.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(s.label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text(formatEarnRate(s.estApyPct), style = MaterialTheme.typography.titleSmall,
-                                        color = accent, fontWeight = FontWeight.Bold)
+                                        color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                 }
+                                if (!s.rateFromFeed) QuietText("Illustrative rate")
                                 QuietText(s.summary)
                             }
                         }
@@ -389,7 +388,8 @@ private fun EarnCockpitPanel(
                     val lbl = if (unitSymbol == "USDC") String.format(Locale.US, "$%,.0f", n)
                     else "${n.toInt()} $unitSymbol"
                     Surface(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onPreset(n) },
+                        Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = on }
+                            .clip(RoundedCornerShape(10.dp)).clickable { onPreset(n) },
                         shape = RoundedCornerShape(10.dp),
                         color = if (on) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, if (on) accent else MaterialTheme.colorScheme.outlineVariant),
@@ -404,14 +404,14 @@ private fun EarnCockpitPanel(
 
             if (market.quantizedBuckets) {
                 Text("Quantized privacy bucket · reduces amount-correlation across Ring exits.",
-                    style = MaterialTheme.typography.bodySmall, color = accent)
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             val isCredit = market.id == "zigs-zec-credit"
             WalletFact(if (isCredit) "Simulated ZEC collateral" else "Simulated deposit", fmtAmt(simAmount))
             if (isCredit) {
-                WalletFact("Est. borrow cost (${horizon.label})", ratePct?.let {
-                    String.format(Locale.US, "%.2f%% APR (variable)", it)
+                WalletFact("Borrowing APR", ratePct?.let {
+                    String.format(Locale.US, "%.2f%% (variable)", it)
                 } ?: "—")
                 WalletFact("Max LTV / Liquidation", "66.7% / 71.4%")
             } else {
@@ -429,14 +429,14 @@ private fun EarnCockpitPanel(
 
             if (market.status == "preview") {
                 WalletAction(
-                    if (auditAlert) "Activation Alert Saved Locally" else "Notify Me When Audit Gate Opens",
+                    if (auditAlert) "Remove local reminder" else "Save a reminder on this device",
                     Modifier.fillMaxWidth(),
                     primary = !auditAlert,
                     action = onToggleAuditAlert,
                 )
             } else {
                 WalletAction(
-                    "Verify Route & Deploy ${fmtAmt(simAmount)}",
+                    "View transfer requirements",
                     Modifier.fillMaxWidth(),
                     primary = true,
                     action = onVerifyRoute,
@@ -452,7 +452,7 @@ private fun EarnProfileMatrix(market: EarnVaultMarket) {
     WalletPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Yield, Risk & Privacy Breakdown", style = MaterialTheme.typography.titleMedium)
-            WalletFact("Expected yield", "${market.yieldTitle} — ${market.yieldNote}")
+            WalletFact("How it works", "${market.yieldTitle} — ${market.yieldNote}")
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),

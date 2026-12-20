@@ -1,5 +1,6 @@
 // The device's payment-recipient book. General chat contacts have their own workspace.
 import { el, copyBtn, emptyPanel } from "./app-dom.js";
+import { interfaceIcon } from "./sidebar-icons.js";
 import { ui } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import {
@@ -129,7 +130,7 @@ function recipientRows(search, why, { add, clear }) {
             "aria-label": (pinned ? "Unpin " : "Pin ") + entry.name,
             title: pinned ? "Unpin favourite" : "Pin favourite",
             onclick: () => togglePin(entry.id),
-          }, pinned ? "★" : "☆"))),
+          }, interfaceIcon("favourite")))),
       el("div", { class: "addr-full" }, entry.address),
       deleting?.previous.id === entry.id ? removeConfirmation(deleting) : el("div", { class: "row-actions" },
         copyBtn(entry.address, "Copy address"),

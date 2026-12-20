@@ -168,7 +168,8 @@ export function businessNavigation() {
   if (!business) return [];
   const entries = [["business-overview", "Business overview"], ...BUSINESS_TOOLS].map(([tab, label]) => business
     ? businessTabPermission(tab, snapshot) ? el("button", { class: "side-item" + (ui.tab === tab ? " active" : ""),
-      type: "button", id: "tab-" + tab, "data-sidebar-nav": tab, "aria-current": ui.tab === tab ? "page" : null,
+      type: "button", id: "tab-" + tab, "data-sidebar-nav": tab, "aria-label": label,
+      "aria-current": ui.tab === tab ? "page" : null,
       onclick: () => openBusinessTab(tab) }, sidebarIcon(businessToolGlyphs[tab]), el("span", { class: "side-name" }, label))
       : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", businessToolGlyphs[tab])
     : featureEntry("feature-" + tab));

@@ -110,7 +110,8 @@
     left: 12px;
     right: 12px;
     bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-    height: 60px;
+    min-height: 60px;
+    height: auto;
     padding: 0 6px;
     border: 0;
     border-radius: 30px;
@@ -135,6 +136,7 @@
 
   :root[data-tab-bar] .tab-bar.openglass-sheet .tab-item {
     min-height: 50px;
+    padding-block: 2px;
     border-radius: 24px;
     margin: 5px 1px;
   }
@@ -171,12 +173,12 @@ dialog.command-menu.openglass-sheet .command-menu-input {
 }
 
 dialog.command-menu.openglass-sheet .command-menu-option {
-  border-radius: 12px;
+  border-radius: var(--r-control);
 }
 
 dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
-  background: var(--lg-glass-active);
-  box-shadow: inset 0 0.5px 0 var(--lg-rim-top);
+  background: var(--nav-selected);
+  box-shadow: inset 3px 0 var(--focus);
 }
 
 /* Phase 2A: Floating Liquid Glass banners and toasts. */
@@ -190,7 +192,7 @@ dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
 :is(#banner, .toast, #toast, .ws-toast).openglass-sheet
   > .openglass-backdrop-slot
   > .zigs-glisse-material.lg-glass {
-  background-color: var(--lg-chrome-glass);
+  background-color: var(--panel);
 }
 
 /* Dialog and drawer sheets (Phase 2C: Send Review, Approvals, Receive QR, Enterprise). */
@@ -210,7 +212,7 @@ dialog::backdrop {
   :is(dialog, [role="dialog"], .drawer).openglass-sheet
   > .openglass-backdrop-slot
   > .zigs-glisse-material.lg-glass {
-  background-color: color-mix(in srgb, var(--sheet) 82%, transparent);
+  background-color: var(--sheet);
 }
 
 /* Phase 2B: Liquid Glass segmented controls, tab rails, and sliding lens pills. */
@@ -288,17 +290,16 @@ dialog::backdrop {
   min-width: 18px;
   margin: 0;
   border-radius: 6px;
-  border: 1px solid var(--lg-edge);
-  background: var(--lg-glass);
-  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), 0 1px 3px -1px var(--lg-drop);
+  border: 1px solid var(--line-field);
+  background: var(--sunk);
   cursor: pointer;
   vertical-align: middle;
   transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
 
 :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]):checked {
-  background: var(--lg-fill);
-  border-color: var(--lg-fill);
+  background: var(--primary);
+  border-color: var(--primary);
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.24), 0 2px 6px -2px var(--lg-drop);
 }
 
@@ -334,7 +335,7 @@ dialog::backdrop {
 :is(.wallet-picker-panel, .utility-popover, .row-menu).openglass-sheet
   > .openglass-backdrop-slot
   > .zigs-glisse-material.lg-glass {
-  background-color: var(--lg-chrome-glass);
+  background-color: var(--panel);
 }
 
 :is(.wallet-picker-panel, .row-menu).openglass-sheet
@@ -345,8 +346,8 @@ dialog::backdrop {
 
 :is(.wallet-picker-panel, .row-menu).openglass-sheet
   :is(.wallet-picker-row, .row-menu-item):is(:hover, :focus-visible, [aria-checked="true"]) {
-  background: var(--lg-glass-active);
-  box-shadow: inset 0 0.5px 0 var(--lg-rim-top);
+  background: var(--nav-selected);
+  box-shadow: inset 3px 0 var(--focus);
 }
 
 /* macOS Glisse capsule SearchField styling on native search inputs. */
@@ -358,6 +359,11 @@ dialog.command-menu.openglass-sheet .command-menu-input {
   box-shadow: inset 0 0.5px 0 var(--lg-rim-top), 0 2px 8px -4px var(--lg-drop);
   backdrop-filter: blur(12px) saturate(1.3);
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
 }
 
 /* macOS Glisse capsule Stepper for Setup approval-rule counters (Devices / Approvals needed). */

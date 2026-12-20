@@ -22,7 +22,7 @@
 }
 .wallet-context-header>.openglass-backdrop-slot { display:none; }
 .zigs-openglass .wallet-context-header .wallet-name-block h1 {
-  font-size:24px; line-height:32px; font-weight:500; letter-spacing:-.035em;
+  font-size:1.5rem; line-height:2rem; font-weight:500; letter-spacing:-.035em;
 }
 .zigs-openglass .ogui-button:not(.side-item):not(.wallet-menu) { border-radius:var(--r-md); }
 .zigs-openglass .ogui-button { transition:background-color var(--motion-selection) var(--ease),
@@ -114,7 +114,7 @@
 .approval-quorum-value { stroke:currentColor; stroke-width:4; stroke-linecap:round; }
 .approval-quorum-center { width:4px; height:4px; border-radius:50%; background:var(--line-2); }
 .approval-count { gap:4px; align-items:start; flex-direction:column; }
-.approval-count strong { font-size:28px; line-height:34px; font-weight:500; letter-spacing:-.035em; }
+.approval-count strong { font-size:1.75rem; line-height:2.125rem; font-weight:500; letter-spacing:-.035em; }
 .approval-current { grid-column:2; font-size:13px; line-height:20px; }
 .approval-stage>.small { grid-column:2; }
 .approval-visualization.checking .approval-quorum,.approval-visualization.attention .approval-quorum { color:var(--muted); }
@@ -156,7 +156,7 @@
 @media(max-width:760px) {
   .dialog.payment-surface { width:100%; }
   .zigs-openglass .wallet-context-header { padding:4px 0 12px; }
-  .zigs-openglass .wallet-context-header .wallet-name-block h1 { font-size:16px; line-height:24px; letter-spacing:-.02em; }
+  .zigs-openglass .wallet-context-header .wallet-name-block h1 { font-size:1rem; line-height:1.5rem; letter-spacing:-.02em; }
   .zigs-openglass .premium-overview-grid .overview-hero.overview-portfolio { padding:16px; gap:12px; border-radius:var(--r); }
   .portfolio-chart .portfolio-chart-value { height:44px; font-size:36px; }
   .portfolio-chart-change { gap:0; min-height:40px; }
@@ -179,7 +179,7 @@
   .approval-visualization { padding:20px 16px; gap:20px; }
   .approval-stage { grid-template-columns:52px minmax(0,1fr); column-gap:12px; }
   .approval-quorum { width:52px; height:52px; }
-  .approval-count strong { font-size:24px; line-height:30px; }
+  .approval-count strong { font-size:1.5rem; line-height:1.875rem; }
   .approval-visualization .approval-constellation { gap:20px; }
   .approval-visualization .approval-device { grid-template-columns:56px minmax(0,1fr); gap:4px 16px; }
   .approval-visualization .signer-node .signer-hardware { width:56px; height:56px; }
@@ -237,7 +237,7 @@
 .payment-journey { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px;
   list-style:none; margin:0; padding:0 0 8px; border-bottom:1px solid var(--line); }
 .payment-journey-step { position:relative; display:grid; gap:4px; padding:8px 0 12px;
-  color:var(--muted); font-size:13px; line-height:20px; min-width:0; }
+  color:var(--muted); font-size:.8125rem; line-height:1.25rem; min-width:0; }
 .payment-journey-number { font:400 11px/16px var(--mono); }
 .payment-journey-step[aria-current=location] { color:var(--text); }
 .payment-journey-step[aria-current=location] .payment-journey-number { color:var(--accent-text); }
@@ -250,7 +250,7 @@
 .zigs-openglass :is(.dialog,.drawer).payment-surface { background:var(--sheet); }
 .payment-surface>.openglass-backdrop-slot { display:none; }
 .payment-surface #review-title:focus { outline:none; }
-.payment-surface .wallet-context-label { gap:10px; font-size:13px; line-height:20px; }
+.payment-surface .wallet-context-label { gap:10px; font-size:.8125rem; line-height:1.25rem; }
 .payment-surface .wallet-context-label img { width:32px; height:32px; }
 .payment-surface .review-hero { padding:20px; border:1px solid var(--line); border-radius:var(--r-hero);
   background:var(--panel); box-shadow:inset 0 1px 0 var(--studio-rim); }
@@ -290,7 +290,7 @@
 .guided-setup .guided-card.card,.guided-setup .hero-card { padding:24px; border-radius:var(--r-sheet); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--studio-rim); }
 .guided-setup .guided-card>h2 { font:500 28px/36px var(--sans); letter-spacing:-.035em; }
-.guided-setup .setup-verification .hero-card h2 { font:500 26px/34px var(--sans); letter-spacing:-.03em; }
+.guided-setup .setup-verification .hero-card h2 { font:500 1.625rem/2.125rem var(--sans); letter-spacing:-.03em; }
 .guided-setup .safety { padding:24px 16px; gap:12px; border-radius:var(--r-md); font-size:26px;
   line-height:38px; letter-spacing:.02em; background:var(--sunk); }
 .setup-context>summary { min-height:48px; align-content:center; cursor:pointer; color:var(--muted); font-size:13px; }
@@ -311,7 +311,7 @@
   .guided-setup .setup-wallet-status,.guided-setup .guided-card.card,.guided-setup .hero-card,
   .guided-setup .setup-completion-actions { padding:20px 16px; border-radius:var(--r-hero); }
   .guided-setup .guided-card>h2 { font-size:24px; line-height:32px; }
-  .guided-setup .setup-verification .hero-card h2 { font-size:24px; line-height:32px; }
+  .guided-setup .setup-verification .hero-card h2 { font-size:1.5rem; line-height:2rem; }
   .guided-setup .safety { padding:20px 12px; gap:8px; font-size:22px; line-height:34px;
     grid-template-columns:repeat(auto-fit,minmax(min(100%,7ch),1fr)); }
   .guided-setup .setup-device-row { padding:12px; }
@@ -328,27 +328,27 @@
   background:var(--panel); box-shadow:inset 0 1px 0 var(--studio-rim); }
 .activity-day-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px;
   padding:16px 24px; border-bottom:1px solid var(--line); background:var(--sunk); }
-.activity-day-heading h3 { font:500 14px/22px var(--sans); letter-spacing:0; }
-.activity-day-heading>span { color:var(--muted); font-size:12px; line-height:20px; }
+.activity-day-heading h3 { font:500 .875rem/1.375rem var(--sans); letter-spacing:0; }
+.activity-day-heading>span { color:var(--muted); font-size:.75rem; line-height:1.25rem; }
 .activity-ledger .list.stacked .row-item { grid-template-columns:40px minmax(0,1fr) minmax(160px,.3fr) 16px;
   min-height:112px; padding:20px 24px; gap:16px; }
 .activity-ledger .tx-ico { border-radius:50%; color:var(--muted); background:var(--sunk); }
-.activity-ledger .ri-title { font-weight:500; font-size:15px; line-height:24px; }
-.activity-ledger .ri-sub { font-size:13px; line-height:22px; }
+.activity-ledger .ri-title { font-weight:500; font-size:.9375rem; line-height:1.5rem; }
+.activity-ledger .ri-sub { font-size:.8125rem; line-height:1.375rem; }
 .activity-ledger .ri-end { font-variant-numeric:tabular-nums; }
-.activity-ledger .money { font-size:22px; line-height:30px; font-weight:500; color:var(--text);
+.activity-ledger .money { font-size:1.375rem; line-height:1.875rem; font-weight:500; color:var(--text);
   white-space:normal; overflow-wrap:anywhere; overflow:visible; }
-.activity-ledger .money .cur { font-size:12px; }
+.activity-ledger .money .cur { font-size:.75rem; }
 .activity-ledger .badge { border-radius:var(--r-control); padding:4px 8px; font-size:12px; line-height:20px; }
 .activity-ledger .privacy-badge { padding:0; border-radius:0; }
-.activity-date-note { font-size:12px; line-height:20px; padding-inline:4px; }
+.activity-date-note { font-size:.75rem; line-height:1.25rem; padding-inline:4px; }
 @media(max-width:600px) {
   .activity-ledger { gap:16px; }
   .activity-day-heading { padding:12px 16px; }
   .activity-ledger .list.stacked .row-item { grid-template-columns:32px minmax(0,1fr) minmax(90px,.8fr);
     padding:16px; gap:8px 12px; min-height:112px; }
   .activity-ledger .tx-ico { width:32px; height:32px; }
-  .activity-ledger .money { font-size:18px; line-height:26px; }
+  .activity-ledger .money { font-size:1.125rem; line-height:1.625rem; }
 }
 @media(max-width:360px) {
   .activity-ledger .list.stacked .row-item { grid-template-columns:32px minmax(0,1fr); }
@@ -362,13 +362,13 @@
 .security-dashboard { gap:32px; max-width:1200px; }
 .security-dashboard .security-overview { padding:28px; border-radius:var(--r-sheet); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--studio-rim); }
-.security-overview h3,.security-section-head h3 { font:500 18px/26px var(--sans); letter-spacing:-.02em; }
+.security-overview h3,.security-section-head h3 { font:500 1.125rem/1.625rem var(--sans); letter-spacing:-.02em; }
 .security-metrics { gap:24px; margin:28px 0; }
-.security-metrics dd { font-size:24px; line-height:32px; font-weight:500; letter-spacing:-.03em; overflow-wrap:anywhere; }
-.security-metrics>div:first-child dd { font-size:28px; line-height:36px; }
-.security-metrics dt,.security-metrics p { font-size:13px; line-height:20px; }
+.security-metrics dd { font-size:1.5rem; line-height:2rem; font-weight:500; letter-spacing:-.03em; overflow-wrap:anywhere; }
+.security-metrics>div:first-child dd { font-size:1.75rem; line-height:2.25rem; }
+.security-metrics dt,.security-metrics p { font-size:.8125rem; line-height:1.25rem; }
 .security-next-action { display:grid; gap:8px; justify-items:end; flex:none; }
-.security-next-action>span { color:var(--muted); font-size:12px; line-height:20px; }
+.security-next-action>span { color:var(--muted); font-size:.75rem; line-height:1.25rem; }
 .security-dashboard .security-signer-list { gap:12px; }
 .security-dashboard .security-signer { border-radius:var(--r); box-shadow:inset 0 1px 0 var(--studio-rim); }
 .security-signer[data-next-device=true] { border-color:var(--accent-edge); }
@@ -381,15 +381,15 @@
   color:var(--text); box-shadow:inset 0 1px 0 var(--studio-rim); font:400 16px/1 var(--mono); }
 .security-signer[data-next-device=true] .security-device-avatar { border-color:var(--accent-edge); }
 .security-dashboard .security-signer-name { grid-column:2; grid-row:1/span 2; padding:0; gap:4px; }
-.security-dashboard .security-signer-name strong { font-size:16px; line-height:24px; font-weight:500; }
-.security-dashboard .security-signer-name>span { font-size:13px; line-height:20px; }
+.security-dashboard .security-signer-name strong { font-size:1rem; line-height:1.5rem; font-weight:500; }
+.security-dashboard .security-signer-name>span { font-size:.8125rem; line-height:1.25rem; }
 .security-dashboard .security-file-previews { display:grid; gap:4px; margin-top:8px; }
-.security-file-preview { display:grid; grid-template-columns:48px minmax(0,1fr); gap:12px; font-size:12px; line-height:20px; }
+.security-file-preview { display:grid; grid-template-columns:48px minmax(0,1fr); gap:12px; font-size:.75rem; line-height:1.25rem; }
 .security-file-preview>span:first-child { color:var(--text); }
 .security-dashboard .security-signer-status { position:static; grid-column:3; grid-row:1;
   justify-self:end; align-self:start; float:none; margin:0; max-width:240px; border-radius:var(--r-control); }
 .security-dashboard .security-details-link { grid-column:3; grid-row:2; align-self:end;
-  padding-top:0; gap:12px; font-size:13px; line-height:20px; }
+  padding-top:0; gap:12px; font-size:.8125rem; line-height:1.25rem; }
 .security-dashboard .security-signer-body { padding:24px; }
 .security-dashboard .security-access-list { box-shadow:inset 0 1px 0 var(--studio-rim); }
 .security-dashboard .security-access-entry>summary { padding:24px; }
@@ -401,8 +401,8 @@
   .security-dashboard .security-metrics>div { display:grid; grid-template-columns:minmax(0,1fr);
     gap:4px 12px; padding:16px 0; border-left:0; }
   .security-dashboard .security-metrics>div+div { padding-left:0; border-top:1px solid var(--line); }
-  .security-dashboard .security-metrics dd { font-size:20px; line-height:28px; text-align:start; }
-  .security-dashboard .security-metrics>div:first-child dd { font-size:24px; line-height:32px; }
+  .security-dashboard .security-metrics dd { font-size:1.25rem; line-height:1.75rem; text-align:start; }
+  .security-dashboard .security-metrics>div:first-child dd { font-size:1.5rem; line-height:2rem; }
   .security-metrics p { grid-column:1/-1; margin:0; }
   .security-overview-footer { display:grid; gap:20px; }
   .security-next-action { justify-items:stretch; }
@@ -610,7 +610,7 @@
   .hw-toolbar .hw-view-choices button { min-width:0; padding:8px 6px; white-space:normal; font-size:12px; border-radius:var(--r-control); }
   .premium-overview-grid .shared-control { padding:16px; }
   .payment-journey { gap:8px; }
-  .payment-journey-step { font-size:12px; }
+  .payment-journey-step { font-size:.75rem; }
   .dialog.payment-surface { gap:16px; }
   .hw-story-choice { padding:8px 6px; font-size:11px; }
   .hw-story-devices { gap:8px; }

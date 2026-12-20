@@ -65,6 +65,11 @@ export const SIDEBAR_GLYPHS = Object.freeze({
   play: { body: "", detail: "m8 5 11 7-11 7Z" },
   pause: { body: "", detail: "M7 5h3v14H7zM14 5h3v14h-3z" },
   fingerprint: { body: "M4.5 8A8 8 0 0 1 20 11v2M4 12v2M7 17c.7-1.2 1-2.6 1-4v-2a4 4 0 0 1 8 0v3c0 2-.4 4-1.1 6", detail: "M11 19c1-2 1-4 1-7M5 18l-1 2M19 16l-1 4" },
+  favourite: {
+    surface: true,
+    body: "M12 3l3 6 6 1-4.5 4.5 1 6L12 18l-5.5 2.5 1-6L3 10l6-1Z",
+    detail: "m10 11 2-4",
+  },
   search: { surface: true, body: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z", detail: "m14.5 14.5 5 5" },
   minus: { body: "M5 12h14", detail: "" },
   key: { body: "M14.75 3.5A5.25 5.25 0 1 1 13 13.7l-2.25 2.3H8.5v2.25H6.25v2.25H3.5v-3l6.3-6.3a5.25 5.25 0 0 1 4.95-7.7Z", detail: "M17 8.75a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" },

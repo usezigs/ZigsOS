@@ -40,6 +40,7 @@ export function parseSolUsdVault(spec, m) {
     return {
       id: spec.id,
       label: spec.label,
+      rateFromFeed: false,
       estApyPct: spec.fallbackApyPct,
       tvlUsd: null,
       availableUsd: null,
@@ -51,8 +52,8 @@ export function parseSolUsdVault(spec, m) {
     };
   }
   const rawApy = Number(m.apy30d ?? m.apy90d ?? m.apyActual);
-  const apyPct = Number.isFinite(rawApy) && rawApy > 0 && rawApy < 1
-    ? round2(rawApy * 100) : spec.fallbackApyPct;
+  const rateFromFeed = Number.isFinite(rawApy) && rawApy > 0 && rawApy < 1;
+  const apyPct = rateFromFeed ? round2(rawApy * 100) : spec.fallbackApyPct;
   const tvl = Number(m.tokensInvestedUsd);
   const avail = Number(m.tokensAvailableUsd);
   const tvlUsd = Number.isFinite(tvl) && tvl > 0 ? Math.round(tvl) : null;
@@ -63,6 +64,7 @@ export function parseSolUsdVault(spec, m) {
   return {
     id: spec.id,
     label: spec.label,
+    rateFromFeed,
     estApyPct: apyPct,
     tvlUsd,
     availableUsd,

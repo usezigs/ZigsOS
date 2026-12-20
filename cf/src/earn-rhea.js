@@ -118,7 +118,7 @@ export function buildEarnPayload(
         phase: 1,
         status: liveYield && zecMetrics.canDeposit ? "live" : "degraded",
         title: "Shielded ZEC Yield",
-        subtitle: "Native Zcash Vault · Instant Exit",
+        subtitle: "Native Zcash Vault",
         asset: "zec",
         assetLabel: "Private ZEC",
         kind: "supply",

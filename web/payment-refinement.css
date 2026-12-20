@@ -17,12 +17,12 @@
   background:none; box-shadow:none;
 }
 .payment-flow h2,.approval-review .review-heading h2 {
-  font-size:26px; line-height:1.2; font-weight:500; letter-spacing:-.02em;
+  font-size:1.625rem; line-height:1.2; font-weight:500; letter-spacing:-.02em;
 }
 .payment-flow .dialog-wallet-context { font-size:13px; color:var(--pay-secondary); }
 .payment-flow>.small { margin:0; font-size:13px; line-height:1.6; }
 .payment-flow .field { gap:8px; }
-.payment-flow .field>label,.payment-flow .field>span { font-size:14px; }
+.payment-flow .field>label,.payment-flow .field>span { font-size:.875rem; }
 :is(.payment-flow,.approval-review,.payment-inline-form) .input {
   min-height:48px; border:1px solid var(--pay-control-line); border-radius:var(--r-control);
   background:var(--pay-raised); color:var(--pay-ink); box-shadow:none; font-size:16px;
@@ -32,7 +32,7 @@
 }
 .payment-flow .summary {
   padding:20px 0 0; gap:16px; border:0; border-top:1px solid var(--pay-line);
-  border-radius:0; background:none; box-shadow:none; font-size:14px;
+  border-radius:0; background:none; box-shadow:none; font-size:.875rem;
 }
 .payment-flow .summary>div { gap:16px; align-items:baseline; }
 .payment-flow .summary .total { padding-top:16px; border-top:1px solid var(--pay-line); }
@@ -49,7 +49,7 @@
 }
 .payment-flow .kv { font-size:14px; gap:12px 24px; }
 .payment-flow .workflow-details>summary,
-.approval-review .review-funding-details>summary { min-height:44px; align-content:center; cursor:pointer; font-size:13px; }
+.approval-review .review-funding-details>summary { min-height:44px; align-content:center; cursor:pointer; font-size:.8125rem; }
 .payment-flow .workflow-details { padding:0; border:0; background:none; }
 .payment-flow .callout.ok { border:0; border-left:2px solid var(--ok); border-radius:0; background:none; padding:0 0 0 16px; }
 :is(.payment-flow,.approval-review) .callout.bad { border-radius:var(--r-control); box-shadow:none; }
@@ -110,22 +110,22 @@
 .approval-review .transaction-receipt::before { display:none; }
 .approval-review .review-context { padding-bottom:20px; font-size:13px; }
 .approval-review .transaction-receipt .leaves { padding-bottom:24px; }
-.approval-review .transaction-receipt .leaves .money.lg { font-size:40px; line-height:1.2; font-weight:450; }
+.approval-review .transaction-receipt .leaves .money.lg { font-size:2.5rem; line-height:1.2; font-weight:450; }
 .approval-review .review-costs { padding-top:24px; }
-.approval-review .review-costs h3 { font-size:16px; font-weight:500; }
+.approval-review .review-costs h3 { font-size:1rem; font-weight:500; }
 .approval-review .review-costs .lines { margin:16px 0; font-size:14px; }
 .approval-review .review-funding-details { border-bottom:1px solid var(--pay-line); }
 .approval-review .review-funding-details .lines { margin-top:12px; }
 .approval-review .approval-verify {
   padding:0 0 0 16px; background:none; border:0; border-left:2px solid var(--pay-line); border-radius:0;
 }
-.approval-review .approval-verify h3 { font-size:14px; font-weight:500; }
-.approval-review .approval-verify p { font-size:13px; }
+.approval-review .approval-verify h3 { font-size:.875rem; font-weight:500; }
+.approval-review .approval-verify p { font-size:.8125rem; }
 .approval-review .pay-status[data-outcome-kind] {
   padding:20px; gap:16px; border:0; border-radius:var(--r-control); background:var(--pay-raised); box-shadow:none;
 }
-.approval-review .pay-status h3 { font-size:20px; line-height:1.35; font-weight:500; }
-.approval-review .pay-status p { font-size:13px; line-height:1.6; }
+.approval-review .pay-status h3 { font-size:1.25rem; line-height:1.35; font-weight:500; }
+.approval-review .pay-status p { font-size:.8125rem; line-height:1.6; }
 .approval-review .outcome-seal {
   width:32px; height:32px; border:0; border-radius:0; background:none; box-shadow:none;
 }
@@ -143,11 +143,11 @@
   border:1px solid var(--pay-line); border-radius:var(--r-md); background:var(--pay-ground); box-shadow:none;
 }
 .approvals-layout .approval-request { padding:24px; }
-.approvals-layout .approval-request-amount .money { font-size:32px; font-weight:500; letter-spacing:0; }
+.approvals-layout .approval-request-amount .money { font-size:2rem; font-weight:500; letter-spacing:0; }
 .approvals-layout .shared-control { padding:24px; gap:24px; }
 .approvals-layout .threshold-numeral { border:0; border-radius:0; padding:0; min-width:56px; box-shadow:none; }
 .approvals-layout .shared-control-heading { gap:8px; }
-.approvals-layout .shared-control-heading h3 { font-size:18px; font-weight:500; }
+.approvals-layout .shared-control-heading h3 { font-size:1.125rem; font-weight:500; }
 .approvals-layout .shared-control-nodes { row-gap:24px; }
 .approvals-layout .signer-connection { top:18px; left:calc(50% + 22px); width:calc(100% - 44px); background:var(--pay-line); }
 .sol-review { padding:24px; border:1px solid var(--pay-line); border-radius:var(--r-md); background:var(--pay-ground); box-shadow:none; }
@@ -193,8 +193,8 @@
     width:100%; max-height:calc(var(--visual-height,100dvh) - 24px - env(safe-area-inset-top,0px));
     padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px)); border:0; border-radius:0; gap:24px;
   }
-  .payment-flow h2,.approval-review .review-heading h2 { font-size:24px; }
-  .payment-flow .summary { font-size:13px; }
+  .payment-flow h2,.approval-review .review-heading h2 { font-size:1.5rem; }
+  .payment-flow .summary { font-size:.8125rem; }
   .payment-flow .summary>div { align-items:flex-start; }
   .payment-flow .summary>div>span:first-child { max-width:60%; }
   .payment-flow .review-hero .money.lg { font-size:32px; }
@@ -203,7 +203,7 @@
     max-height:calc(var(--visual-height,100dvh) - 12px); border:0; border-radius:0;
   }
   .approval-review :is(.drawer-head,.drawer-body,.drawer-foot) { padding:20px; }
-  .approval-review .transaction-receipt .leaves .money.lg { font-size:32px; }
+  .approval-review .transaction-receipt .leaves .money.lg { font-size:2rem; }
   .approval-review .pay-status[data-outcome-kind] { padding:16px; }
   .approvals-layout :is(.approval-request,.shared-control) { padding:20px; }
   .approvals-layout .signer-connection { display:none; }

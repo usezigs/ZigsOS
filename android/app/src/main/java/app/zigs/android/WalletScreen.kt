@@ -2411,22 +2411,13 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
         }
     } else {
         val typography = MaterialTheme.typography.labelSmall
-        val labelStyle = typography.copy(fontSize = if (compact) 10.sp else typography.fontSize, letterSpacing = 0.sp)
+        val labelStyle = typography.copy(fontSize = if (compact) 11.sp else typography.fontSize, letterSpacing = 0.sp)
         val view = androidx.compose.ui.platform.LocalView.current
         Surface(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-            shape = CircleShape,
-            color = androidx.compose.ui.graphics.Color(0xEB0C0C12),
-            border = BorderStroke(
-                1.dp,
-                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(
-                        androidx.compose.ui.graphics.Color(0x33ECE4FD),
-                        androidx.compose.ui.graphics.Color(0x44CFE6E4),
-                        androidx.compose.ui.graphics.Color(0x33ECE4FD),
-                    ),
-                ),
-            ),
+            shape = RoundedCornerShape(32.dp),
+            color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant),
         ) {
             val barTabs = if (zcashOnly) sections else mobileTabs
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp).selectableGroup(),
@@ -2436,19 +2427,10 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                     val selected = route == section || section == Route.More && (route in portfolioRoutes || route == Route.Cards)
                     val shape = RoundedCornerShape(24.dp)
                     val state = if (selected) {
-                        Modifier
-                            .background(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(
-                                        androidx.compose.ui.graphics.Color(0x2AECE4FD),
-                                        androidx.compose.ui.graphics.Color(0x2ACFE6E4),
-                                    ),
-                                ),
-                                shape,
-                            )
-                            .border(1.dp, androidx.compose.ui.graphics.Color(0x66CFE6E4), shape)
+                        Modifier.background(scheme.surfaceContainerHigh, shape)
+                            .border(1.dp, scheme.outline, shape)
                     } else Modifier
-                    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFF4F3F0) else scheme.onSurfaceVariant
+                    val tint = if (selected) scheme.onSurface else scheme.onSurfaceVariant
                     val onTap = {
                         ZigsHaptics.tick(view)
                         select(section)
@@ -2467,7 +2449,7 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                         SectionGlyph(item.icon, section, unread, approvalsWaiting, tint)
                         Text(if (section == Route.Send) "Pay" else item.label,
                             sectionLabelSemantics(section, approvalsWaiting), style = labelStyle,
-                            textAlign = TextAlign.Center, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            textAlign = TextAlign.Center, color = tint)
                     }
                 }
             }

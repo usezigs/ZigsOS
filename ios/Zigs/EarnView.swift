@@ -4,7 +4,8 @@ struct EarnVaultStrategy: Identifiable {
     let id: String
     let label: String
     let assetSymbol: String
-    let estApyPct: Double
+    var estApyPct: Double
+    var rateFromFeed = false
     let summary: String
     var tvlLabel: String? = nil
     var exitLiquidityLabel: String? = nil
@@ -31,6 +32,11 @@ struct EarnVaultOption: Identifiable {
     let presets: [Double]
     let quantized: Bool
     let accent: Color
+
+    var rateBadge: String {
+        if status == "preview" { return "Audit gate" }
+        return live ? "Estimate" : "Example"
+    }
 }
 
 private let earnHorizons: [(id: String, label: String, days: Double)] = [
@@ -43,21 +49,21 @@ private let earnHorizons: [(id: String, label: String, days: Double)] = [
 private func defaultNativeEarnVaults() -> [EarnVaultOption] {
     [
         EarnVaultOption(
-            id: "zigs-zec-yield", title: "Shielded ZEC Yield", subtitle: "Native Zcash Vault · Instant Exit",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 1.85, rateLabel: "LIVE VARIABLE YIELD",
+            id: "zigs-zec-yield", title: "Shielded ZEC Yield", subtitle: "Native Zcash Vault",
+            assetSymbol: "ZEC", status: "live", live: false, ratePct: 1.85, rateLabel: "Variable yield · APY",
             privacyBadge: "Zero Main-Wallet Linkage", riskScore: 2, riskLabel: "Low–Moderate Risk",
-            riskNote: "Smart-contract and utilization risk; high utilization can briefly delay instant exits.",
-            yieldNote: "Variable native ZEC yield compounding continuously with instant withdrawal.",
+            riskNote: "Smart-contract and utilization risk; high utilization can delay withdrawals.",
+            yieldNote: "Borrowing demand determines the rate. Withdrawals depend on pool liquidity.",
             privacyNote: "Funds leave your shielded balance through your device approval rule into an isolated vault.",
             flowTitle: "Confidential yield flow",
             flowSteps: [("Shielded Wallet", "Approved locally by your devices"),
                         ("Private Routing", "Breaks link to your main wallet"),
-                        ("Isolated Vault", "Earns native ZEC with instant exit")],
+                        ("Isolated Vault", "Withdrawals depend on pool liquidity")],
             strategies: [], presets: [5, 25, 100], quantized: false, accent: Color.zigsMint
         ),
         EarnVaultOption(
             id: "zigs-zec-credit", title: "Private Dollar Credit", subtitle: "ZEC Collateral · Isolated Line",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 8.50, rateLabel: "ISOLATED BORROW APR",
+            assetSymbol: "ZEC", status: "live", live: false, ratePct: 8.50, rateLabel: "Borrowing APR",
             privacyBadge: "Isolated Position", riskScore: 3, riskLabel: "Moderate Risk (Liquidation)",
             riskNote: "If ZEC drops near your liquidation price, collateral may be liquidated to cover debt.",
             yieldNote: "Unlock private dollars against shielded ZEC without selling your position.",
@@ -70,7 +76,7 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
         ),
         EarnVaultOption(
             id: "zigs-zec-composable", title: "Composable Yield Vault", subtitle: "Automated Multi-Strategy · Isolated",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 6.80, rateLabel: "EST. COMPOSABLE APY",
+            assetSymbol: "ZEC", status: "live", live: false, ratePct: 6.80, rateLabel: "Estimated APY",
             privacyBadge: "Disposable Sub-Account", riskScore: 4, riskLabel: "Elevated Risk",
             riskNote: "Cross-chain bridge, smart-contract, and liquidity-pool impermanent loss risk.",
             yieldNote: "Captures multi-strategy lending and LP returns via an isolated disposable sub-account.",
@@ -87,7 +93,7 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
         ),
         EarnVaultOption(
             id: "zigs-sol-yield", title: "Shielded SOL Yield", subtitle: "Private Ring Staking · Zero Claim Pings",
-            assetSymbol: "SOL", status: "live", live: false, ratePct: 6.52, rateLabel: "LIVE SHIELDED STAKING APY",
+            assetSymbol: "SOL", status: "live", live: false, ratePct: 6.52, rateLabel: "Staking APY",
             privacyBadge: "Ring-Shielded Accrual", riskScore: 2, riskLabel: "Low–Moderate Risk",
             riskNote: "Validator slashing, staking pool smart-contract, and exit-spread risk during volatility.",
             yieldNote: "Appreciating liquid-staking balance compounds validator and MEV rewards with zero claim pings.",
@@ -103,10 +109,10 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
             ], presets: [1, 5, 10, 25], quantized: true, accent: Color(red: 0.96, green: 0.62, blue: 0.04)
         ),
         EarnVaultOption(
-            id: "zigs-sol-usd", title: "Private Dollar Yield", subtitle: "Solana USDC Vaults · Live Exit Liquidity",
-            assetSymbol: "USDC", status: "live", live: false, ratePct: 4.34, rateLabel: "30-DAY REALIZED DOLLAR APY",
+            id: "zigs-sol-usd", title: "Private Dollar Yield", subtitle: "Solana USDC Vaults",
+            assetSymbol: "USDC", status: "live", live: false, ratePct: 4.34, rateLabel: "Dollar yield · APY",
             privacyBadge: "Ring-Shielded Shares", riskScore: 2, riskLabel: "Low–Moderate Risk",
-            riskNote: "Borrower utilization can temporarily cap instant withdrawals; verify exit liquidity first.",
+            riskNote: "Borrowing can limit withdrawals. Check available liquidity first.",
             yieldNote: "Overcollateralized USDC vaults compound continuously into an appreciating receipt share.",
             privacyNote: "Quantized USDC deposits via a disposable account and re-enters encrypted as vault shares.",
             flowTitle: "Ring-shielded dollar vault flow",
@@ -121,7 +127,7 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
         ),
         EarnVaultOption(
             id: "zigs-sol-confidential", title: "Confidential Vaults", subtitle: "Encrypted State · Zero Public Hop",
-            assetSymbol: "SOL", status: "preview", live: false, ratePct: 6.52, rateLabel: "BENCHMARK CONFIDENTIAL APY",
+            assetSymbol: "SOL", status: "preview", live: false, ratePct: 6.52, rateLabel: "Benchmark APY",
             privacyBadge: "Zero Public Hop", riskScore: 3, riskLabel: "Audit-Gated Preview",
             riskNote: "Emerging ZK and MPC vault contracts carry novel cryptography risk; locked pending audits.",
             yieldNote: "Targets native staking and dollar yield directly inside encrypted on-chain state.",
@@ -181,9 +187,9 @@ struct NativeEarnView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("ZIGS PRIVATE YIELD & CREDIT")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.zigsMint)
-                Text("Put private Zcash & Solana to work").font(.title2.weight(.semibold))
+                    .font(.system(.caption, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(Color.mist)
+                Text("Earn and borrow").font(.title2.weight(.semibold))
                 Text("Simulate shielded yield, private credit, or encrypted vaults and verify your privacy boundary.")
                     .font(.nativeSubheadline).foregroundStyle(Color.mist)
             }
@@ -202,24 +208,21 @@ struct NativeEarnView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text(v.title).font(.caption.weight(.semibold)).lineLimit(1)
+                                    Text(v.title).font(.nativeSubheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 4)
                                     Circle().fill(v.accent).frame(width: 7, height: 7)
                                 }
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(String(format: "%.2f%%", v.ratePct)).font(.headline.monospacedDigit())
-                                    Spacer()
-                                    Text(v.status == "preview" ? "Audit Gate" : "Live")
-                                        .font(.caption2).foregroundStyle(Color.mist)
-                                }
+                                Text(String(format: "%.2f%%", v.ratePct)).font(.headline.monospacedDigit())
+                                Text(v.rateBadge).font(.nativeCaption).foregroundStyle(Color.mist)
                             }
-                            .frame(width: 164)
+                            .frame(minWidth: 164, alignment: .leading)
                             .padding(12)
-                            .background(Color.white.opacity(isOn ? 0.09 : 0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(isOn ? Color.inset : Color.room, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(isOn ? v.accent : Color.white.opacity(0.1), lineWidth: isOn ? 1.5 : 1))
+                                .strokeBorder(isOn ? Color.primary : Color.line, lineWidth: isOn ? 1.5 : 1))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                 }
             }
@@ -228,17 +231,20 @@ struct NativeEarnView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(active.rateLabel).font(.caption2).foregroundStyle(Color.mist)
+                            Text(active.rateLabel).font(.nativeCaption).foregroundStyle(Color.mist)
+                            if !(activeStrategy?.rateFromFeed ?? active.live) {
+                                Text("Illustrative rate").font(.nativeCaption).foregroundStyle(Color.mist)
+                            }
                             Text(String(format: "%.2f%%", ratePct))
-                                .font(.system(size: 30, weight: .bold, design: .rounded))
-                                .foregroundStyle(active.accent)
+                                .font(.title.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Color.primary)
                         }
                         Spacer()
                         Text(active.privacyBadge)
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(active.accent.opacity(0.15), in: Capsule())
-                            .foregroundStyle(active.accent)
+                            .foregroundStyle(Color.primary)
                     }
 
                     if compoundingCurve.count >= 2 {
@@ -254,7 +260,7 @@ struct NativeEarnView: View {
                                      ? String(format: "$%.2f (+$%.2f)", valAt, gainAt)
                                      : String(format: "%.4f %@ (+%.4f)", valAt, unit, gainAt))
                                     .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(active.accent)
+                                    .foregroundStyle(Color.primary)
                             }
                             ZigsScrubChart(values: compoundingCurve, accent: active.accent, scrubIndex: $scrubIdx)
                         }
@@ -268,10 +274,11 @@ struct NativeEarnView: View {
                                 scrubIdx = nil
                             }
                                 .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 7)
-                                .background(horizonId == h.id ? active.accent.opacity(0.2) : Color.white.opacity(0.05),
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                                .background(horizonId == h.id ? active.accent.opacity(0.2) : Color.inset,
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(horizonId == h.id ? .isSelected : [])
                         }
                     }
 
@@ -289,16 +296,20 @@ struct NativeEarnView: View {
                                             Text(s.label).font(.subheadline.weight(.semibold))
                                             Spacer()
                                             Text(String(format: "%.2f%%", s.estApyPct))
-                                                .font(.subheadline.weight(.bold)).foregroundStyle(active.accent)
+                                                .font(.subheadline.weight(.bold)).foregroundStyle(Color.primary)
+                                        }
+                                        if !s.rateFromFeed {
+                                            Text("Illustrative rate").font(.nativeCaption).foregroundStyle(Color.mist)
                                         }
                                         Text(s.summary).font(.caption).foregroundStyle(Color.mist)
                                     }
                                     .padding(10)
-                                    .background(Color.white.opacity(on ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 10))
+                                    .background(on ? Color.inset : Color.room, in: RoundedRectangle(cornerRadius: 10))
                                     .overlay(RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(on ? active.accent : Color.white.opacity(0.08), lineWidth: 1))
+                                        .strokeBorder(on ? Color.primary : Color.line, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
                     }
@@ -309,16 +320,17 @@ struct NativeEarnView: View {
                             let label = unit == "USDC" ? String(format: "$%.0f", p) : "\(Int(p)) \(unit)"
                             Button(label) { amount = p; routeNotice = nil }
                                 .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 7)
-                                .background(amount == p ? active.accent.opacity(0.2) : Color.white.opacity(0.05),
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                                .background(amount == p ? active.accent.opacity(0.2) : Color.inset,
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(amount == p ? .isSelected : [])
                         }
                     }
 
                     if active.quantized {
                         Text("Quantized privacy bucket · reduces amount-correlation across Ring exits.")
-                            .font(.caption).foregroundStyle(active.accent)
+                            .font(.caption).foregroundStyle(Color.primary)
                     }
 
                     if active.id == "zigs-zec-credit" {
@@ -335,15 +347,15 @@ struct NativeEarnView: View {
                     }
 
                     if active.status == "preview" {
-                        Button(auditAlertSaved ? "Activation Alert Saved Locally" : "Notify Me When Audit Gate Opens") {
+                        Button(auditAlertSaved ? "Remove local reminder" : "Save a reminder on this device") {
                             auditAlertSaved.toggle()
                         }
                         .primaryButton()
                     } else {
-                        Button("Verify Route & Deploy \(formatValue(amount, plus: false))") {
+                        Button("View transfer requirements") {
                             routeNotice = active.id == "zigs-sol-usd"
-                                ? "Verified Private USDC Ring routing activates once staging audit completes. Unverified transfers are blocked."
-                                : "Verified route quote required before deploying funds. Zigs blocks unverified transfers."
+                                ? "USDC deposits require an audited route. Deposits are currently unavailable."
+                                : "A verified quote is required before transferring funds. This view only simulates amounts."
                         }
                         .primaryButton()
                     }
@@ -353,7 +365,7 @@ struct NativeEarnView: View {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Yield, Risk & Privacy Breakdown").font(.nativeHeadline)
-                    Text("Expected yield: \(active.yieldNote)").font(.nativeCaption).foregroundStyle(Color.mist)
+                    Text("How it works: \(active.yieldNote)").font(.nativeCaption).foregroundStyle(Color.mist)
                     Text("Risk profile (\(active.riskLabel)): \(active.riskNote)").font(.nativeCaption).foregroundStyle(Color.mist)
                     Text("Privacy (\(active.privacyBadge)): \(active.privacyNote)").font(.nativeCaption).foregroundStyle(Color.mist)
                 }
@@ -389,14 +401,31 @@ struct NativeEarnView: View {
         var byId: [String: [String: Any]] = [:]
         for item in list { if let id = item["id"] as? String { byId[id] = item } }
         await MainActor.run {
-            vaults = vaults.map { base in
+            vaults = defaultNativeEarnVaults().map { base in
                 guard let remote = byId[base.id] else { return base }
                 var copy = base
                 if let st = remote["status"] as? String { copy.status = st }
-                if let lv = remote["live"] as? Bool { copy.live = lv }
-                if let m = remote["metrics"] as? [String: Any] {
-                    if let r = (m["supplyApyPct"] ?? m["borrowAprPct"] ?? m["defaultApyPct"]) as? Double {
-                        copy.ratePct = r
+                guard let metrics = remote["metrics"] as? [String: Any] else { return copy }
+                let key: String
+                switch base.id {
+                case "zigs-zec-yield": key = "supplyApyPct"
+                case "zigs-zec-credit": key = "borrowAprPct"
+                default: key = "defaultApyPct"
+                }
+                let strategies = metrics["strategies"] as? [[String: Any]] ?? []
+                for index in base.strategies.indices {
+                    let id = base.strategies[index].id
+                    guard let item = strategies.first(where: { $0["id"] as? String == id }),
+                          let apy = item["estApyPct"] as? Double, apy.isFinite else { continue }
+                    copy.strategies[index].estApyPct = apy
+                    copy.strategies[index].rateFromFeed = item["rateFromFeed"] as? Bool == true
+                }
+                if let rate = metrics[key] as? Double, rate.isFinite {
+                    copy.ratePct = rate
+                    if let first = copy.strategies.first {
+                        copy.live = first.rateFromFeed && first.estApyPct == rate
+                    } else {
+                        copy.live = remote["live"] as? Bool == true
                     }
                 }
                 return copy

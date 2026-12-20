@@ -182,10 +182,10 @@
 }
 #panel-overview .overview-hero .overview-funding { margin-top:2px; }
 #panel-overview .overview-hero .overview-funding > summary {
-  display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 12px;
+  display:inline-flex; align-items:center; gap:6px; min-height:var(--tap-min); padding:4px 12px;
   border-radius:var(--r-pill); border:1px solid var(--line-2);
   background:color-mix(in srgb, var(--panel) 86%, var(--text) 6%);
-  color:var(--text) !important; font:500 13px/20px var(--sans);
+  color:var(--text) !important; font:var(--font-label);
 }
 #panel-overview .overview-hero .overview-funding > summary:hover {
   border-color:var(--text); background:var(--raised);
@@ -199,6 +199,7 @@
   grid-template-columns:minmax(0,1fr);
   align-items:center;
   gap:0;
+  min-width:0;
 }
 .overview-vault-engraving {
   display:none;
@@ -234,7 +235,7 @@
 #panel-overview .overview-actions .btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 @media(max-width:480px) {
   #panel-overview .overview-actions { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  #panel-overview .overview-actions .btn { padding-inline:4px; gap:4px; font-size:14px; }
+  #panel-overview .overview-actions .btn { padding-inline:4px; gap:4px; font-size:.875rem; }
 }
 
 #panel-overview .portfolio-chart {
@@ -387,14 +388,14 @@
 #panel-overview .transaction-empty-mark>.icon-object { width:40px; height:40px; }
 #panel-overview .transaction-empty-plate { display:grid; place-items:center; color:var(--muted); }
 #panel-overview .transaction-empty-plate>.symbol { width:24px; height:24px; }
-#panel-overview .transaction-empty-label { font:600 13px/18px var(--sans); }
+#panel-overview .transaction-empty-label { font:600 .8125rem/1.125rem var(--sans); }
 #panel-overview .transaction-empty-detail {
   position:static;
   width:auto;
   height:auto;
   clip-path:none;
   margin:3px 0 0;
-  font:400 12px/18px var(--sans);
+  font:var(--font-small);
 }
 #panel-overview .asset-rows {
   gap:0;
@@ -416,7 +417,7 @@
 #panel-overview :is(.asset-helius-credit,.asset-privacy-caption) {
   display:block;
   color:var(--muted);
-  font:400 12px/16px var(--sans);
+  font:400 .75rem/1rem var(--sans);
 }
 #panel-overview .asset-row .asset-position { gap:5px; }
 #panel-overview .asset-helius-credit .swap-helius-credit { gap:5px; font-size:12px; line-height:16px; }
@@ -512,7 +513,7 @@
   }
   .overview-vault-engraving { min-height:110px; background-size:contain; background-position:center bottom; }
   #panel-overview .overview-vault-face .openglass-balance-stat>strong {
-    font-size:clamp(26px,9vw,40px);
+    font-size:clamp(1.625rem,9vw,2.5rem);
     white-space:normal;
   }
   #panel-overview .portfolio-chart { --portfolio-balance-base:40px; }
@@ -540,12 +541,12 @@
 @media (max-width:600px) {
   #panel-overview .overview-vault-face { grid-template-columns:minmax(0,1fr); }
   #panel-overview .overview-vault-face .openglass-balance-stat>strong {
-    font-size:40px; line-height:48px;
+    font-size:2.5rem; line-height:1.2; font-weight:550;
   }
 }
 @media (max-width:340px) {
   #panel-overview .overview-vault-face .openglass-balance-stat>strong {
-    font-size:32px; line-height:40px;
+    font-size:2rem; line-height:2.5rem;
   }
 }
 @media (max-width:359px), (max-width:760px) and (max-height:630px) {
@@ -582,14 +583,14 @@
   }
 }
 
-/* A long total keeps its number on one line: the size follows the width of the balance block.
+/* Fit ordinary totals to one line and allow reflow at larger text settings.
    8.5 and 10.5 are the widths, in em, of a 15-character and a 19-character figure. */
 #panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length] { container-type:inline-size; }
 #panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length]>strong {
-  font-size:clamp(22px,calc(100cqi / 8.5),40px); line-height:1.2; overflow-wrap:normal;
+  font-size:clamp(1.375rem,calc(100cqi / 8.5),2.5rem); line-height:1.2; overflow-wrap:anywhere;
 }
 #panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length="longest"]>strong {
-  font-size:clamp(20px,calc(100cqi / 10.5),40px);
+  font-size:clamp(1.25rem,calc(100cqi / 10.5),2.5rem);
 }
 
 /* Keep the first observation visible without suggesting a flat trend. */
@@ -642,9 +643,9 @@
   display:flex; justify-content:space-between; align-items:center; gap:8px;
   min-height:48px; padding:8px 16px; width:100%; cursor:pointer;
   border:1px solid var(--line); border-radius:var(--r-md); background:var(--panel);
-  color:var(--text); font:600 14px/20px var(--sans); text-align:start;
+  color:var(--text); font:600 .875rem/1.25rem var(--sans); text-align:start;
 }
-.support-row-action { color:var(--muted); font:500 13px/18px var(--sans); }
+.support-row-action { color:var(--muted); font:500 .8125rem/1.125rem var(--sans); }
 @media (hover:hover) {
   .overview-support-row:hover { background:var(--raised); }
   .overview-support-row:hover .support-row-action { color:var(--text); }
@@ -723,5 +724,5 @@
   display:flex; align-items:center; justify-content:space-between; gap:12px;
 }
 .support-chat-status {
-  margin:0; color:var(--muted); font:400 12px/16px var(--sans); min-height:16px;
+  margin:0; color:var(--muted); font:var(--font-small); min-height:16px;
 }

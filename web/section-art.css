@@ -217,7 +217,6 @@
   font-size:12px;
   line-height:1.4;
 }
-#panel-earn .earn-tab-badge.is-live { color:var(--ok); }
 #panel-earn .earn-grid-line { stroke:var(--line); }
 #panel-earn .earn-crosshair { stroke:var(--muted); }
 #panel-earn .earn-line-path { stroke:var(--ok); }
@@ -244,19 +243,17 @@
 #panel-feature-plans .plan-card .plan-list { align-content:start; }
 @media (min-width:360px) and (max-width:960px) {
   #panel-earn .earn-tabs {
-    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
     gap:8px;
-    padding:6px;
+    padding:0;
   }
   #panel-earn .earn-tab { min-width:0; gap:8px; padding:10px; justify-content:space-between; }
-  #panel-earn .earn-tab-top { flex-wrap:wrap; gap:5px; }
+  #panel-earn .earn-tab-top { gap:5px; }
   #panel-earn .earn-tab-title { text-align:left; }
   #panel-earn .earn-tab-bot { gap:4px; }
-  #panel-earn .earn-tab-bot svg { min-width:0; flex-shrink:1; }
-  #panel-earn .earn-tab-rate { white-space:nowrap; font-size:16px; }
+  #panel-earn .earn-tab-rate { white-space:nowrap; font-size:1rem; }
 }
 @media (min-width:360px) and (max-width:550px) {
-  #panel-earn .earn-tab-top { flex-direction:column; align-items:flex-start; }
   #panel-earn .earn-tab-title { min-height:2.6em; }
 }
 

@@ -128,6 +128,7 @@ struct NativeWelcome: View {
     let restore: () -> Void
     let learn: () -> Void
     var returning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var slide = 0
     @ScaledMetric(relativeTo: .body) private var pagerHeight: CGFloat = 196
 
@@ -188,14 +189,15 @@ struct NativeWelcome: View {
                         ZigsHaptics.tick()
                     } label: {
                         Capsule()
-                            .fill(slide == i ? Color.zigsMint : Color.primary.opacity(0.22))
+                            .fill(slide == i ? Color.zigsMint : Color.mist)
                             .frame(width: slide == i ? 24 : 6, height: 6)
-                            .animation(.spring(response: 0.28, dampingFraction: 0.8), value: slide)
-                            .padding(.vertical, 8)
+                            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8), value: slide)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Slide \(i + 1) of \(slides.count)")
+                    .accessibilityAddTraits(slide == i ? .isSelected : [])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -205,7 +207,7 @@ struct NativeWelcome: View {
     private func slideCard(_ item: (eyebrow: String, title: String, body: String)) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(item.eyebrow)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(.caption, design: .monospaced).weight(.medium))
                 .tracking(1.3)
                 .foregroundStyle(Color.zigsMint)
             Text(item.title)
@@ -221,7 +223,7 @@ struct NativeWelcome: View {
     private var returningIntro: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("PRIVATE MULTISIG NEOBANK")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(.caption, design: .monospaced).weight(.medium))
                 .tracking(1.4)
                 .foregroundStyle(Color.zigsMint)
             Text("Your wallets.\nShared control.")
@@ -364,6 +366,7 @@ struct NativeSavedWalletSummary: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.nativeCaption).foregroundStyle(Color.mist)
+                    .accessibilityHidden(true)
             }
             AdaptiveRow(spacing: 8) {
                 if let amount { Money(zat: amount, size: 15) }

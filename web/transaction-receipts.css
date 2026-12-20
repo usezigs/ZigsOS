@@ -8,14 +8,14 @@
 .transaction-receipt .review-context { padding-bottom:20px; border-bottom:1px solid var(--line); }
 .transaction-receipt .review-context strong { flex-basis:100%; overflow-wrap:anywhere; }
 .transaction-receipt .pay-status { gap:8px; }
-.transaction-receipt .pay-status h3 { font-size:18px; line-height:1.5; }
+.transaction-receipt .pay-status h3 { font-size:1.125rem; line-height:1.5; }
 .drawer .transaction-receipt .leaves {
   padding:0 0 var(--section-gap); border:0; border-bottom:1px solid var(--line);
   border-radius:0; background:transparent; gap:10px;
 }
 .drawer .transaction-receipt .leaves .money.lg {
   font:var(--font-review); line-height:1.3; font-variant-numeric:tabular-nums;
-  letter-spacing:-.035em; overflow-wrap:anywhere; max-width:100%;
+  letter-spacing:var(--tracking-tight); overflow-wrap:anywhere; max-width:100%;
 }
 .transaction-receipt .to-box { padding:0; border:0; border-radius:0; background:transparent; gap:16px; }
 .transaction-receipt .to-box .card-head { align-items:start; flex-wrap:wrap; gap:8px; }
@@ -66,7 +66,7 @@
 .transaction-receipt::before { content:""; width:32px; height:2px; background:var(--accent); position:absolute; top:0; left:24px; }
 .transaction-receipt .review-context { gap:6px 10px; }
 .transaction-receipt .privacy-notice { padding:14px; background:var(--sunk); border:0; border-radius:var(--r-md); }
-.transaction-receipt .privacy-notice p { font-size:13px; line-height:1.7; }
+.transaction-receipt .privacy-notice p { font-size:.8125rem; line-height:1.7; }
 .transaction-receipt .pay-status h3 { font-size:17px; }
 .transaction-receipt .review-costs { font-variant-numeric:tabular-nums; }
 @supports (backdrop-filter:blur(1px)) {
