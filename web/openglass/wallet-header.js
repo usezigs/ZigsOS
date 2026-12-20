@@ -7,7 +7,18 @@ export function watchWalletHeader(root) {
     header.toggleAttribute("data-flow", header.offsetHeight > window.innerHeight / 3);
   }
   const observer = new ResizeObserver(fit);
-  window.addEventListener("resize", fit);
+  function resize() {
+    fit();
+    const field = document.activeElement;
+    if (!root.contains(field)) return;
+    if (!field.matches("#app :is(input,textarea,[contenteditable])")) return;
+    if (field.closest("dialog, .dialog, .drawer, [popover]")) return;
+    requestAnimationFrame(() => {
+      if (field === document.activeElement) reveal(field, header);
+    });
+  }
+  window.addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("resize", resize);
   root.addEventListener("focusin", ({ target }) => {
     if (!target.closest("#app")) return;
     // Activity and Solana own the scroll position of a focused receipt while
@@ -35,12 +46,19 @@ function dockEdge() {
   return dock?.height ? dock.top : window.innerHeight;
 }
 
-function reveal(target, header) {
-  const box = target.getBoundingClientRect();
-  const bottom = dockEdge() - 6;
+function visibleBounds(target, header) {
+  const viewport = window.visualViewport;
+  const start = viewport?.offsetTop ?? 0;
+  const bottom = Math.min(dockEdge(), start + (viewport?.height ?? window.innerHeight)) - 6;
   const pinned = header && !header.contains(target)
     && getComputedStyle(header).position === "sticky";
-  const top = pinned ? header.getBoundingClientRect().bottom + 6 : 6;
+  const top = Math.max(start, pinned ? header.getBoundingClientRect().bottom : 0) + 6;
+  return { top, bottom };
+}
+
+function reveal(target, header) {
+  const box = target.getBoundingClientRect();
+  const { top, bottom } = visibleBounds(target, header);
   const delta = box.height > bottom - top ? box.top - top
     : Math.min(0, box.top - top) + Math.max(0, box.bottom - bottom);
   if (delta) window.scrollBy({ top: delta, behavior: "instant" });

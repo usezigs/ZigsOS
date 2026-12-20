@@ -77,7 +77,10 @@ assert.equal(solMode(priv), "unserved", "the probe has not answered yet");
 assert.equal(t.plainOn(priv), false, "and the wallet is not plain meanwhile");
 await answered();
 assert.equal(solMode(priv), "unserved", "a 404 means that the server serves no private wallet");
-assert.deepEqual(probe.calls, [{ method: "HEAD", cache: "no-store" }], "one HEAD, not cached");
+const { signal } = probe.calls[0];
+assert.ok(signal instanceof AbortSignal);
+assert.deepEqual(probe.calls, [{ method: "HEAD", cache: "no-store", signal }],
+  "one HEAD, not cached");
 assert.deepEqual([t.plainOn(priv), t.solOn(priv)], [false, false], "neither controller");
 noPlain("an unserved wallet");
 await probeWith(200);

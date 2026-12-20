@@ -215,7 +215,7 @@
 .compact-backup-list { display:grid; gap:8px; min-width:0; }
 .compact-backup-device { display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center;
   gap:8px; min-width:0; }
-.compact-backup-device>h4 { font-size:13px; font-weight:500; line-height:1.4; margin:0; }
+.compact-backup-device>h3 { font-size:13px; font-weight:500; line-height:1.4; margin:0; }
 .compact-backup-chains { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; }
 .compact-backup-chains[data-chains="1"] { grid-template-columns:minmax(0,1fr); }
 .compact-backup-chains>.btn { width:100%; padding:8px; min-height:48px; white-space:normal; }

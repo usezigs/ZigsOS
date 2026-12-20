@@ -203,9 +203,14 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
     const { backup } = await waitForCeremonyResult(page);
     if (await backup.isVisible()) check(await backup.getByRole("heading", {
       name: "Backup & recovery" }).isVisible(), `${label}: recovery precedes the wallet reveal`);
-    if (n > 1) check((await page.locator(".setup-wallet-status").innerText())
-      .includes(`This browser holds ${n} of ${n} signing shares`),
-    `${label}: completed setup identifies shares held together in this browser`);
+    if (n > 1) {
+      // Zcash can be ready while optional Solana setup still shows the device list.
+      const warning = backup.or(page.locator(".setup-wallet-status"))
+        .getByText(`This browser holds ${n} of ${n} signing shares`);
+      await warning.waitFor();
+      check(await warning.isVisible(),
+        `${label}: setup identifies shares held together in this browser`);
+    }
     await readyCeremonyOverview(page);
     check(await page.locator(".overview-hero").isVisible(),
       `${label}: solo setup reaches the normal wallet Overview`);

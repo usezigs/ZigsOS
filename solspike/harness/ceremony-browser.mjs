@@ -18,7 +18,7 @@ export async function continueCeremonyAsset(route) {
   const { pathname, hostname } = new URL(route.request().url());
   if (pathname !== "/pkg/zigs_engine_bg.wasm") return route.continue();
   assert.equal(hostname, "localhost");
-  const response = await route.fetch({ maxRedirects: 0 });
+  const response = await route.fetch({ maxRedirects: 0, maxRetries: 2 });
   try {
     assert.equal(response.status(), 200);
     assert.match(response.headers()["content-type"], /^application\/wasm\b/);

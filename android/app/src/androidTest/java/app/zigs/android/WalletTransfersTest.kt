@@ -42,8 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -87,6 +89,27 @@ class WalletTransfersTest {
         rules = WalletRules(3, 2, WalletNetwork.Mainnet), setup = SetupState("Wallet ready"),
         address = zecAddress, publicSolana = SolanaSetupState("Public Solana address ready",
             identity = PublicSolanaIdentity("synthetic-key", solAddress, "synthetic-token", "synthetic-fee")))
+
+    @Test
+    fun receiveAssetsReflowAtLargeText() = withActivity { activity ->
+        val asset = mutableStateOf(ReceiveAsset.Zec)
+        show(activity) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                Box(Modifier.widthIn(max = 246.dp)) {
+                    ReceiveAssetTabs(asset.value, true) { asset.value = it }
+                }
+            }
+        }
+        waitFor("USDC", AccessibilityNodeInfo.ACTION_CLICK)
+        automation.waitForIdle(300, 2_000)
+        val zec = Rect().also(waitFor("ZEC")::getBoundsInScreen)
+        val usdc = Rect().also(waitFor("USDC")::getBoundsInScreen)
+        capture(activity, "receive-large-text")
+        assertTrue("USDC needs a separate row at 200%", usdc.top >= zec.bottom)
+        assertTrue(waitFor("USDC", AccessibilityNodeInfo.ACTION_CLICK)
+            .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        awaitOnMain { asset.value == ReceiveAsset.Usdc }
+    }
 
     @Test
     fun shortTabletRailScrollsToEveryDestination() = withActivity { activity ->
@@ -4969,7 +4992,7 @@ class WalletTransfersTest {
         waitFor(requestMainAddress)
         press("Public")
         waitFor(shown)
-        waitFor("0.00025 ZEC")
+        reveal("0.00025 ZEC")
         waitUntilHidden(requestMainAddress)
         capture(activity, "public-zec")
         press("Private")

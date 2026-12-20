@@ -75,6 +75,9 @@ signed.body = 'cd'.repeat(104) + '00';
 signed.account = key(25);
 signed.digest = c.W.sol_approval_digest(labelOf(c), signed.account, signed.body);
 const run = async () => {
+  // The synthetic group subscription can replace the local snapshot during journal writes.
+  // Reconciliation requires the exact signed proposal to still be in the open wallet.
+  c.sessions = [signed];
   launchRun = null;
   maybeExecute(c, signed, { launch: (_c, _name, fn) => { launchRun = fn(); }, failSession: () => assert.fail('must remain uncertain') });
   assert.ok(launchRun, 'signed candidate scheduled');

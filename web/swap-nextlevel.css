@@ -107,6 +107,30 @@
   #swap-panel-private:has(>.swap-deposit:not([hidden])) .swap-grid { min-height:520px; max-height:none; }
   #swap-panel-private:has(>.swap-deposit:not([hidden])) :is(.swap-composer,.swap-privacy-explainer) { height:auto; }
 }
+/* Give enlarged amounts their own line when the asset would crowd out the digits. */
+.swap-page .swap-composer { container:swap-form / inline-size; }
+.swap-amount-field { flex:1; min-width:0; container-type:inline-size; }
+.swap-page .swap-amount-field .swap-amount {
+  font-size:clamp(1rem, calc(165cqi / var(--amount-length,1)), 2.125rem);
+}
+.swap-output {
+  display:block; overflow-wrap:anywhere; user-select:all; text-wrap:balance;
+}
+.swap-exact {
+  display:block; padding-block:4px; font:500 1rem/1.35 var(--sans);
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere; user-select:text;
+}
+.swap-exact[hidden] { display:none; }
+.swap-page :is(.swap-composer-tools,.swap-pane-label,.swap-network-row,.swap-presets) { flex-wrap:wrap; }
+@container swap-form (width < 14rem) {
+  .swap-page .swap-amount-row { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+  .swap-page .swap-amount { line-height:1.3; }
+  .swap-page .swap-asset-button { justify-self:start; }
+  .swap-page .swap-composer-tools > * { width:100%; }
+  .swap-page .swap-composer-tools :is(.swap-details-open,summary) {
+    flex-wrap:wrap; white-space:normal; line-height:1.35;
+  }
+}
 @media(max-width:360px) {
   .swap-page .swap-composer-tools { gap:4px; }
   .swap-page :is(.swap-details-open,.swap-settings > summary) { padding-inline:5px; }

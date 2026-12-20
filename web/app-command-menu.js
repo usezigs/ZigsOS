@@ -245,6 +245,9 @@ function build() {
   tabs.className = "command-menu-tabs";
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Filter command categories");
+  tabs.addEventListener("focusin", event => {
+    event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   const foot = doc.createElement("div");
   foot.className = "command-menu-foot";
   foot.setAttribute("aria-hidden", "true");

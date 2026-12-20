@@ -670,7 +670,7 @@ const backupCheckButtons = (b) => [el("button", {
 }, "Check device recovery file")];
 function compactBackupRow(b, check = false) {
   return el("section", { class: "compact-backup-device", "data-backup-seat": String(b.seat) },
-    el("h4", {}, "Device " + b.seat),
+    el("h3", {}, "Device " + b.seat),
     el("div", { class: "compact-backup-chains", "data-chains": "1" },
       check ? backupCheckButtons(b) : backupSaveButton(b, "device", true)));
 }
@@ -732,6 +732,9 @@ function guidedReady(f) {
     "data-device-count": String(f.n) },
     el("section", { class: "setup-action-column setup-completion-actions surface-quiet" },
       el("h2", { "data-key": "setup-completion-title", tabindex: "-1" }, "Backup & recovery"),
+      local.length > 1 ? el("p", { class: "callout warn" },
+        "This browser holds " + local.length + " of " + f.n + " signing shares. "
+        + "They do not provide separate-device protection.") : null,
       el("p", { class: "small muted" }, localLabel + " Keep recovery files and passphrases apart. "
         + "Each file restores one existing share."),
       el("div", { class: "compact-backup-list", "aria-label": "Backup shares on this browser" },

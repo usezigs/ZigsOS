@@ -210,6 +210,7 @@ import "./app-swap-privacy-art.js";
 import "./app-swap-privacy-motion.js";
 import "./app-status-pill.js";
 import "./app-drawer.js";
+import "./app-support.js";
 import "./app-loop.js";
 import { watchSetupLink } from "./app-setup.js";
 import "./app-sol-create-store.js";

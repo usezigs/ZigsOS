@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,21 +46,25 @@ internal fun WalletReceiveSheet(name: String, busy: Boolean, dismiss: () -> Unit
     WalletModalSheet("Receive", "Close Receive", busy, dismiss, name = name, centerOnWide = true, content = content)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReceiveAssetTabs(selected: ReceiveAsset, enabled: Boolean, pick: (ReceiveAsset) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp), Arrangement.spacedBy(3.dp)) {
+        FlowRow(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
             ReceiveAsset.entries.forEach { asset ->
                 val active = asset == selected
-                Surface(Modifier.weight(1f), shape = RoundedCornerShape(10.dp),
+                Surface(Modifier.widthIn(min = 44.dp + 30.dp * LocalDensity.current.fontScale).weight(1f),
+                    shape = WalletInsetShape,
                     color = if (active) colors.surfaceVariant else colors.surface,
                     border = if (active) BorderStroke(1.dp, colors.outline) else null) {
                     Row(Modifier.selectable(active, enabled, Role.Tab) { pick(asset) }
-                        .heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                        .heightIn(min = WalletChoiceHeight).padding(horizontal = 4.dp, vertical = 6.dp),
                         Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         Glyph(asset.icon, tint = Color.Unspecified)
-                        Text(asset.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(asset.label, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -76,7 +82,7 @@ internal fun ReceiveAddressPanel(
     WalletPanel(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(16.dp)) {
             val wide = maxWidth >= 600.dp && LocalDensity.current.fontScale <= 1.3f
-            val showQr = qrOverride ?: true
+            val showQr = qrOverride ?: wide
             val view = androidx.compose.ui.platform.LocalView.current
             val shareAddress: () -> Unit = {
                 ZigsHapticGrammar.select(view)
@@ -131,7 +137,7 @@ private fun ReceiveAddressDetails(
                 QuietText(network)
             }
             TextButton(enabled = !busy, onClick = toggleQr) {
-                Text(if (showQr) "Hide QR" else "Show QR")
+                Text(if (showQr) "Hide QR code" else "Show QR code")
             }
         }
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = colors.background,

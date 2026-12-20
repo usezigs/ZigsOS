@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -808,10 +809,16 @@ private fun RuleCounter(
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         androidx.compose.material3.TextButton(onClick = lower, enabled = canLower,
-            modifier = Modifier.semantics { contentDescription = "Decrease ${label.lowercase()}" }) { Text("Less") }
+            modifier = Modifier.semantics {
+                contentDescription = "Less, ${label.lowercase()}"
+                stateDescription = count.toString()
+            }) { Text("Less") }
         Text(count.toString(), style = MaterialTheme.typography.titleMedium)
         androidx.compose.material3.TextButton(onClick = raise, enabled = canRaise,
-            modifier = Modifier.semantics { contentDescription = "Increase ${label.lowercase()}" }) { Text("More") }
+            modifier = Modifier.semantics {
+                contentDescription = "More, ${label.lowercase()}"
+                stateDescription = count.toString()
+            }) { Text("More") }
     }
 }
 

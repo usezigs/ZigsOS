@@ -31,10 +31,6 @@ export function portfolioChartDom(ranges) {
   change.append(changeValue, changeLabel);
   const date = chartNode("p", "portfolio-chart-date", "Current balance");
   const plot = chartNode("div", "portfolio-chart-plot");
-  plot.setAttribute("role", "slider");
-  plot.setAttribute("aria-label", "Explore portfolio history");
-  plot.setAttribute("aria-describedby", id + "-help " + id + "-gaps");
-  plot.setAttribute("aria-valuemin", "0");
   const svg = chartSvg("svg", { "aria-hidden": "true", focusable: "false" });
   const defs = chartSvg("defs");
   const gradient = chartSvg("linearGradient", { id: id + "-fill", x1: "0", y1: "0",
@@ -95,7 +91,7 @@ export function portfolioChartDom(ranges) {
     + "observations. "
     + "Earlier holdings and offline activity cannot be reconstructed.");
   const attribution = chartNode("span", "", "Data provided by CoinGecko");
-  const help = chartNode("p", "sr-only", "Use Left and Right arrows to explore observations. "
+  const help = chartNode("p", "sr-only", "Use the arrow keys to explore observations. "
     + "Home and End select the first and last. Escape returns to the portfolio summary.");
   help.id = id + "-help";
   const storage = chartNode("p", "portfolio-chart-storage");
@@ -103,8 +99,6 @@ export function portfolioChartDom(ranges) {
     "History starts in this browser with your first complete balance observation.");
   const transferNote = chartNode("p", "portfolio-transfer-note");
   transferNote.hidden = true;
-  const spoken = chartNode("span", "sr-only");
-  spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   details.append(coverageDetails, explanation, attribution);
   const face = chartNode("div", "overview-vault-face");
   const summaryContent = chartNode("div", "portfolio-chart-summary");
@@ -112,9 +106,9 @@ export function portfolioChartDom(ranges) {
   engraving.setAttribute("aria-hidden", "true");
   summaryContent.append(heading, value, status, transferNote, fundingNote);
   face.append(summaryContent, engraving);
-  root.append(face, plot, gaps, controls, storage, details, help, spoken);
-  return { root, value, changeValue, changeLabel, date, plot, svg, baseline, line, area, marker,
-    halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
+  root.append(face, plot, gaps, controls, storage, details, help);
+  return { root, value, changeValue, changeLabel, date, plot, help, svg, baseline, line, area,
+    marker, halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
     firstNote, gaps, controls, indicator, buttons, coverageDetails, fundingNote, transferNote,
-    storage, spoken, title, attribution };
+    storage, title, attribution };
 }

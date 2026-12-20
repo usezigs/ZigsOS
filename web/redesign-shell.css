@@ -58,6 +58,16 @@
   .tab-item[aria-current="page"] { color:var(--text); }
   .tab-item:focus-visible { outline:2px solid var(--focus); outline-offset:-4px; border-radius:var(--r-control); }
   /* Fit enlarged system text without clipping destinations or losing the pending badge. */
+  @container phone-shell (width < 15rem) {
+    #panel-settings .preference-disclosure > summary.preference-row {
+      padding:12px; gap:8px; line-height:1.35;
+    }
+    #panel-settings .preference-description { line-height:1.4; }
+    #panel-recovery .security-access-entry > summary {
+      padding:12px; gap:8px; line-height:1.35;
+    }
+    #panel-recovery .security-access-icon { display:none; }
+  }
   @container phone-shell (width < 20rem) {
     .shell {
       --tab-bar-height:calc(94px + 1.75rem + env(safe-area-inset-bottom,0px));
@@ -97,12 +107,13 @@
     white-space:normal; font-size:.8125rem; line-height:1.4; padding:0; min-height:0;
     border:0; background:transparent; color:var(--muted); box-shadow:none; }
   :root[data-tab-bar] .wallet-context-header .wallet-description { display:none; }
-  :root[data-tab-bar]:has(.wallet-context-header) .main { padding-top:8px; }
+  :root[data-tab-bar]:has(.wallet-context-header) .main { padding-top:max(8px,env(safe-area-inset-top)); }
   /* More: the menu sheet rises from the bar and carries the browser status. */
   :root[data-tab-bar] .side.menu-open .side-sheet {
-    display:block; position:fixed; left:8px; right:8px;
+    display:block; position:fixed;
+    left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right));
     bottom:calc(var(--tab-bar-height) + 8px);
-    max-height:calc(100dvh - var(--tab-bar-height) - 72px - env(safe-area-inset-top,0px));
+    max-height:calc(100dvh - var(--tab-bar-height) - 16px - env(safe-area-inset-top,0px));
     overflow:auto; overscroll-behavior:contain; scroll-padding:8px;
     background:var(--panel); border:1px solid var(--line-2);
     border-radius:var(--r); box-shadow:var(--shadow-floating);

@@ -23,7 +23,9 @@ const networkLabel = (asset, network) => modal.locator("#receive-code-" + asset)
 const scroll = () => modal.evaluate(node => node.scrollTop);
 const redraw = () => page.evaluate(async () => (await import("/app-loop.js")).draw());
 const settled = () => settleOverview(page);
-const capture = name => page.screenshot({ path: resolve(output, name + ".png"), animations: "disabled" });
+const capture = name => page.screenshot({
+  path: resolve(output, name + "-" + page.viewportSize().height + ".png"), animations: "disabled",
+});
 
 async function openReceive() {
   await opener.focus();
@@ -82,9 +84,11 @@ async function switchWallet() {
 }
 
 try {
-  for (const [width, height] of [[1440, 900], [390, 844], [320, 570]]) {
+  for (const [width, height, scale] of [[1440, 900], [667, 320], [568, 320], [480, 320], [460, 320],
+    [390, 844], [320, 570], [375, 667, 200], [320, 641, 200], [320, 256, 200]]) {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true, staticChain: true });
+    if (scale) await page.evaluate(size => { document.documentElement.style.fontSize = size + "%"; }, scale);
     await page.evaluate(async () => {
       const { sol } = await import("/app-sol.js");
       sol.receiveInfo = () => ({ address: "01".repeat(99), network: "Solana Devnet", cluster: "devnet" });
@@ -115,6 +119,8 @@ try {
     } else {
       assert.ok(await visibleInSheet(toggle("sol")), width + ": the focused toggle stays in view");
       assert.ok(await visibleInSheet(code("sol")), width + ": the printed QR is fully visible");
+      const qr = await code("sol").boundingBox();
+      assert.ok(qr.width >= 168 && qr.height >= 168, "Keep the full scan area on short screens");
       assert.ok(await visibleInSheet(networkLabel("sol", "Solana Devnet")), width + ": the SOL network stays beside its QR");
     }
 

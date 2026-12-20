@@ -33,8 +33,8 @@ assert.match(html, /<a class="skip-link" href="#app">Skip to main content<\/a>/,
 // Page titles share the design-system token: 28/36 px, 26/32 px on phones, medium weight.
 // Large home copy has a separate display treatment; working page titles stay consistent.
 const system = read("design-system.css");
-assert.match(system, /--font-page:500 1\.75rem\/2\.25rem var\(--sans\);/, "the title token");
-assert.match(system, /--font-page:500 1\.625rem\/2rem var\(--sans\);/,
+assert.match(system, /--font-page:550 1\.75rem\/2\.25rem var\(--sans\);/, "the title token");
+assert.match(system, /--font-page:550 1\.625rem\/2rem var\(--sans\);/,
   "the title token of a phone");
 assert.ok(rules(refined).filter((r) => /\bh1\b/.test(r.sel))
   .every((r) => !/font-weight:\s*[6-9]\d\d/.test(r.body)),
@@ -81,7 +81,7 @@ for (const list of [".premium-overview-grid .asset-choices",
 assert.ok(has(app, ".logo", /flex:1 1 auto/) && !has(app, ".logo", /flex:1 1 10em/),
   "the logo does not ask for 10em");
 // Fields of 16 px or more, so that iOS Safari does not zoom in on focus.
-assert.ok(has(app, ".input", /font-size:16px/), "a field is 16 px");
+assert.ok(has(app, ".input", /font-size:max\(16px,1rem\)/), "a field is 16 px");
 for (const [file, sel] of [["settings-experience.css", ".preference-control .input"],
   ["messaging.css", ".messages-search input"]]) {
   assert.doesNotMatch(bodyOf(rules(read(file)), sel), /font-size/, sel + " keeps the 16 px");

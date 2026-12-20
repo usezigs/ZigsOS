@@ -413,8 +413,8 @@
 }
 .home-wallet-note { display:grid; align-content:center; gap:12px; padding:32px; background:var(--sunk); border-radius:var(--r-md); }
 .home-wallet-note>.label { color:var(--quiet); }
-.home-wallet-note h3 { font:400 1.5rem/2rem var(--sans); letter-spacing:-.025em; }
-.home-wallet-note h3>span { display:block; color:var(--muted); }
+.home-wallet-note h2 { font:400 1.5rem/2rem var(--sans); letter-spacing:-.025em; }
+.home-wallet-note h2>span { display:block; color:var(--muted); }
 .home-wallet-note>p:last-child { max-width:38ch; color:var(--muted); font:400 13px/20px var(--sans); }
 .lobby-home .welcome-returning>.welcome-entry-paths { padding:0; border:0; }
 .lobby-home .welcome-returning>.welcome-entry-paths .welcome-actions>.btn { color:var(--text); background:var(--panel); border-color:var(--line-2); }

@@ -431,7 +431,7 @@ function overviewTab() {
       balanceOverview(c),
       approvals,
       overviewAssets(c),
-      el("aside", { class: "overview-rail", "aria-label": "Activity and how this wallet works" },
+      el("section", { class: "overview-rail", "aria-label": "Activity and how this wallet works" },
         ...overviewRailItems(rows, sol, reviews, solAvailable))));
 }
 
@@ -1451,7 +1451,7 @@ function approvalsTab() {
       handoff ? approvalHandoffCard(handoff, session, bucket, flying) : null,
       p2shCard,
       solApprovalReadNote(sol, sol?.kind === "unavailable"), approvalSyncControls(c), ...sections, other),
-    sections.length || bucket ? el("aside", { class: "approvals-support", "aria-label": "Wallet shared control" },
+    sections.length || bucket ? el("section", { class: "approvals-support", "aria-label": "Wallet shared control" },
       SharedControlVisual({ required: state.g.t, total: state.g.n, loaded: state.seatsLoaded,
         participants: seatIds().map((i) => ({ id: i, name: state.seats[i] ? named(i) : "Device " + i,
           joined: !!state.seats[i] })) })) : null,

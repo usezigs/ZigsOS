@@ -152,7 +152,7 @@ function messageFilterEmpty() {
 }
 
 function inbox() {
-  return el("aside", { class: "messages-inbox", "aria-label": "Conversations" },
+  return el("nav", { class: "messages-inbox", "aria-label": "Conversations" },
     el("label", { class: "messages-search" }, icon("search"),
       el("input", { class: "input", type: "search", id: "messages-search", "data-key": "messages-search",
         "aria-label": "Search conversations", placeholder: "Search conversations", value: search,

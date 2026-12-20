@@ -411,7 +411,10 @@
   .messages-layout>.messages-thread { display:none; }
   .messages-workspace:has(.messages-setup-thread) .messages-inbox { display:none; }
   .messages-layout>.messages-setup-thread { display:flex; }
-  .messages-workspace.has-conversation>.messages-heading,
+  .messages-workspace.has-conversation>.messages-heading {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  .messages-workspace.has-conversation>.messages-heading .messages-toolbar,
   .messages-workspace.has-conversation>.messages-tabs { display:none; }
   .messages-workspace.has-conversation .messages-inbox { display:none; }
   /* Conversation forms grow with their content. A fixed viewport subtraction could clip the

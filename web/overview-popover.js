@@ -96,6 +96,13 @@ export function presentUtilityDetails(details, panel) {
   details.dataset.overviewPopover = "1";
   panel.classList.add("overview-detail-popover");
   positionOverviewPopover(summary, panel);
+  // Native light dismissal covers clicks and Escape, but Tab can leave the
+  // next page control under the open panel.
+  details.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !details.contains(event.relatedTarget)
+      && panel.matches(":popover-open"))
+      panel.hidePopover();
+  });
   let openOnPress = false;
   summary.addEventListener("pointerdown", () => {
     openOnPress = panel.matches(":popover-open");

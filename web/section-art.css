@@ -207,6 +207,8 @@
 }
 #panel-earn .earn-scrub-pill {
   position:static;
+  display:grid;
+  align-items:center;
   width:fit-content;
   max-width:100%;
   white-space:normal;
@@ -214,9 +216,12 @@
   border-radius:var(--r-md);
   background:var(--panel);
   color:var(--text);
-  font-size:12px;
+  font-size:.75rem;
   line-height:1.4;
 }
+#panel-earn .earn-scrub-pill > span,
+#panel-earn .earn-scrub-pill::before { grid-area:1 / 1; }
+#panel-earn .earn-scrub-pill::before { content:attr(data-projection); visibility:hidden; }
 #panel-earn .earn-grid-line { stroke:var(--line); }
 #panel-earn .earn-crosshair { stroke:var(--muted); }
 #panel-earn .earn-line-path { stroke:var(--ok); }

@@ -304,7 +304,7 @@ export function createEnterpriseWorkspace(api) {
           ["Payment rails", account.rail], ["Account type", "Business collections"], ["Settlement wallet", account.wallet + " · USDC"]]),
         h("div", { class: "ws-actions" }, button([interfaceIcon("copy"), "Copy deposit instructions"], () => copyInstructions(account)), button("Edit settlement route", () => settlementRoute(account))),
         h("p", { class: "ent-privacy-note" }, "Only use approved account instructions from the live provider. These example details cannot receive funds.")),
-      h("aside", { class: "ws-panel ent-settlement" }, h("div", { class: "ent-title-with-icon" }, h("h2", {}, "How money arrives"), sculptedIcon("swap")),
+      h("section", { class: "ws-panel ent-settlement" }, h("div", { class: "ent-title-with-icon" }, h("h2", {}, "How money arrives"), sculptedIcon("swap")),
         h("ol", { class: "ent-money-route" }, [[account.currency + " bank transfer", account.rail], ["Fiat converted to USDC", "Bridge settlement"], [account.wallet + " wallet", "Public-chain destination"]].map(([title, detail]) => h("li", {}, h("span", { class: "ent-route-dot" }), h("div", {}, h("strong", {}, title), h("small", {}, detail))))),
         h("p", { class: "ws-help" }, "Bank details, identity checks, and settlement are provider-visible. Moving settled funds into a shielded balance is a separate wallet action."),
         link("Prepare a bank payout", "bank-payouts"))),

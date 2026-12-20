@@ -66,7 +66,7 @@ const menuButton = button([interfaceIcon("menu"), "Menu"], () => {
   menuOpen = !menuOpen; side.classList.toggle("open", menuOpen);
   menuButton.setAttribute("aria-expanded", String(menuOpen));
 }, false, { class: "ws-btn ws-mobile-menu", "aria-expanded": "false", "aria-controls": "workspace-navigation" });
-const side = node("aside", { class: "ws-side" }, node("a", { class: "ws-brand", href: "#overview", "aria-label": "Zigs overview" },
+const side = node("div", { class: "ws-side" }, node("a", { class: "ws-brand", href: "#overview", "aria-label": "Zigs overview" },
   node("span", { class: "ws-brand-mark", "aria-hidden": "true" }), node("span", {}, "Zigs")), menuButton,
   node("div", { class: "ws-wallet" }, node("strong", {}, "Example company"), node("small", {}, "Operations wallet · 2 of 3")), nav,
   node("div", { class: "ws-side-foot" }, node("span", { class: "ws-muted" }, "Changes reset when you reload."), node("a", { href: "/" }, "Return to your wallet")));

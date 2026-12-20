@@ -59,7 +59,7 @@ export function createBusinessWorkspace(api) {
     return h("div", { class: "biz-workspace" }, intro("A role for every responsibility", "Choose wallet duties for your team. Signing devices keep their own approval rule.", "devices"),
       h("div", { class: "biz-team-layout" }, panel("How access works", "Permission to prepare is separate from permission to sign", h("div", { class: "biz-role-matrix" },
         [["Admin", "People, wallet access, and billing", "security"], ["Preparer", "Recipients, payouts, and pay runs", "send"], ["Approver", "Review proposals and expense claims", "approvals"], ["Bookkeeper", "Accounting records and exports", "activity"]].map(([role, copy, icon]) => h("div", {}, interfaceIcon(icon), h("span", {}, h("strong", {}, role), h("small", {}, copy)))))),
-        h("aside", { class: "ws-panel biz-access-note" }, sculptedIcon("security"), h("h2", {}, "Wallet duties are not signing keys."), h("p", {}, "Inviting a teammate never enrolls a signing device or lowers the approval threshold."),
+        h("section", { class: "ws-panel biz-access-note" }, sculptedIcon("security"), h("h2", {}, "Wallet duties are not signing keys."), h("p", {}, "Inviting a teammate never enrolls a signing device or lowers the approval threshold."),
           rows([["Wallet scope", "Assigned wallets only"], ["Invitations", "Review before sharing"], ["Access changes", "Recorded in the member trail"]]))),
       section("Members & invitations", ledger(page)));
   }
@@ -133,7 +133,7 @@ export function createBusinessWorkspace(api) {
         h("div", { class: "biz-change-title" }, sculptedIcon("addressBook"), h("div", {}, h("h2", {}, pending[0][0]), h("p", {}, "Destination change · requested today"))),
         h("div", { class: "biz-address-compare" }, h("div", {}, h("span", {}, "Previous destination"), h("code", {}, recipient(pending[0]).previous)), h("div", {}, h("span", {}, "Proposed destination"), h("code", {}, recipient(pending[0]).destination))),
         button("Review destination change", () => recipientDetails(pending[0]), true)) : h("p", { class: "ws-empty" }, "Every destination change has been reviewed.")),
-        h("aside", { class: "ws-panel biz-access-note" }, sculptedIcon("security"), h("h2", {}, "A label is not an address check."), h("p", {}, "Compare the full destination with the recipient through a separate trusted channel. A change creates a fresh review."),
+        h("section", { class: "ws-panel biz-access-note" }, sculptedIcon("security"), h("h2", {}, "A label is not an address check."), h("p", {}, "Compare the full destination with the recipient through a separate trusted channel. A change creates a fresh review."),
           rows([["Changes requested by", "Assigned preparers"], ["Review completed by", "A separate reviewer"], ["Payout use", "Reviewed destinations only"]]))), section("Shared recipient directory", ledger(page)));
   }
   function proposeRecipient() {
@@ -211,7 +211,7 @@ export function createBusinessWorkspace(api) {
         h("div", { class: "biz-stage-copy" }, h("h2", {}, "November payroll"), h("p", {}, "8 recipients · November 30 · Payroll wallet")),
         h("div", { class: "biz-payroll-sheet" }, h("div", {}, h("span", {}, "Compensation"), h("strong", {}, "8,450.00 USDC")), h("div", {}, h("span", {}, "Adjustments"), h("strong", {}, "0.00 USDC")), h("div", {}, h("span", {}, "Net pay run"), h("strong", {}, "8,450.00 USDC"))),
         h("div", { class: "biz-stage-footer" }, button("Prepare pay run", preparePayroll, true), badge("Draft"))),
-      h("aside", { class: "ws-panel biz-access-note" }, sculptedIcon("lock"), h("h2", {}, "Review a fixed compensation snapshot."), h("p", {}, "Changing an amount or destination creates a fresh review. Enterprise access does not change who can sign."), rows([["Source wallet", "Payroll"], ["Approval rule", "2 of 3 devices"], ["Live execution", "Requires a supported shielded asset route"]]))),
+      h("section", { class: "ws-panel biz-access-note" }, sculptedIcon("lock"), h("h2", {}, "Review a fixed compensation snapshot."), h("p", {}, "Changing an amount or destination creates a fresh review. Enterprise access does not change who can sign."), rows([["Source wallet", "Payroll"], ["Approval rule", "2 of 3 devices"], ["Live execution", "Requires a supported shielded asset route"]]))),
       panel("Compensation register", "Synthetic member labels · assigned payroll reviewers", table(["Member", "Planned amount", "Asset", "Review"], roster.map(person => [person.label, currency(person.pay), person.route, badge("Ready")]))),
       section("Pay-run history", ledger(page)));
   }
@@ -262,7 +262,7 @@ export function createBusinessWorkspace(api) {
     return h("div", { class: "biz-workspace" }, intro("Close the books with a clear trail", "Categorize movements, resolve exceptions, and export a reviewed scope.", "activity"),
       h("div", { class: "biz-accounting-layout" }, panel("November close", pending ? pending + " record needs reconciliation" : "Every record is reconciled", h("ol", { class: "biz-close-list" },
         [["Check wallet movements", "Compare records with wallet activity", true], ["Resolve exceptions", pending + " awaiting categorization or review", !pending], ["Export reviewed records", "Choose wallets and an export period", false]].map(([label, copy, done]) => h("li", {}, interfaceIcon(done ? "check" : "activity"), h("span", {}, h("strong", {}, label), h("small", {}, copy)))))),
-        h("aside", { class: "ws-panel biz-export-stage" }, sculptedIcon("activity"), h("h2", {}, "One reviewed export."), h("p", {}, "Keep your wallet references, categories, amounts, and reconciliation status together."), button("Prepare ledger export", () => prepareExport(page), true))),
+        h("section", { class: "ws-panel biz-export-stage" }, sculptedIcon("activity"), h("h2", {}, "One reviewed export."), h("p", {}, "Keep your wallet references, categories, amounts, and reconciliation status together."), button("Prepare ledger export", () => prepareExport(page), true))),
       ledger(page), exportHistory.length ? panel("Export history", "Files generated locally in this session", table(["Period", "Scope", "Records", "Created"], exportHistory)) : null);
   }
   function accountingDetails(row) {

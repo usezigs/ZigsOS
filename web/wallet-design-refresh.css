@@ -98,6 +98,10 @@
   background:var(--glass-fallback);
   box-shadow:0 18px var(--utility-solid);
 }
+@media (max-height:420px) {
+  .utility-popover .utility-popover-actions { position:static; }
+  .utility-popover.overview-detail-popover:popover-open { scroll-padding-block:6px; }
+}
 .utility-popover-close {
   display:block;
   min-height:44px;

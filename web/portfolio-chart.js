@@ -75,8 +75,10 @@ class PortfolioChart {
       button.addEventListener("keydown", (ev) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
         ev.preventDefault();
-        const at = ev.key === "Home" ? 0 : ev.key === "End" ? 5
-          : (index + (ev.key === "ArrowLeft" ? 5 : 1)) % 6;
+        const count = this.dom.buttons.length;
+        const step = ev.key === "ArrowLeft" ? -1 : 1;
+        const at = ev.key === "Home" ? 0 : ev.key === "End" ? count - 1
+          : (index + step + count) % count;
         this.dom.buttons[at].focus(); this.dom.buttons[at].click();
       }, { signal: this.abort.signal });
     });
@@ -91,7 +93,12 @@ class PortfolioChart {
   }
   updateHeaderLabels(content, text) {
     const { dom } = this;
-    if (dom.value.textContent !== text) dom.value.textContent = text;
+    if (dom.value.textContent !== text) {
+      // Prefer thousands boundaries over splitting off the last cent at large text sizes.
+      const groups = text.split(",");
+      dom.value.replaceChildren(...groups.flatMap((part, index) =>
+        index ? [",", document.createElement("wbr"), part] : [part]));
+    }
     dom.title.textContent = content.title === "Total portfolio value"
       ? "Estimated portfolio value" : content.title;
     dom.date.textContent = content.date;
@@ -117,16 +124,16 @@ class PortfolioChart {
   }
   updateHeaderAria(content) {
     const { dom, motion } = this;
+    if (dom.plot.getAttribute("aria-disabled") === "true") return;
     dom.plot.setAttribute("aria-valuenow", String(this.selected < 0
       ? Math.max(0, motion.target.vertices.length - 1) : this.selected));
-    dom.plot.setAttribute("aria-valuetext", content.value === null ? "No observations"
+    dom.plot.setAttribute("aria-valuetext", content.value === null ? "Value unavailable"
       : portfolioMoney(content.value) + ", " + content.date);
   }
-  /** @param {number} index @param {boolean} [speak] */
-  select(index, speak = false) {
+  /** @param {number} index */
+  select(index) {
     if (index === this.selected) return;
     this.selected = index; this.motion.selected = index; this.updateHeader();
-    if (speak) this.dom.spoken.textContent = this.dom.plot.getAttribute("aria-valuetext");
   }
   reset() {
     this.motion.pointerX = null; this.select(-1);
@@ -146,11 +153,7 @@ class PortfolioChart {
     this.measure.font = `${styles.fontWeight} ${base}px ${styles.fontFamily}`;
     const measured = this.measure.measureText(portfolioMoney(largest)).width;
     const fitted = Math.min(base, base * (this.summaryWidth - 4) / Math.max(1, measured));
-    value.style.fontSize = Math.max(12, fitted).toFixed(2) + "px";
-    this.measure.font = `600 11px ${styles.fontFamily}`;
-    const changeWidth = this.measure.measureText(this.dom.changeValue.textContent ?? "").width;
-    this.dom.changeValue.style.fontSize = Math.max(9,
-      Math.min(11, 11 * (this.summaryWidth - 4) / Math.max(1, changeWidth))).toFixed(2) + "px";
+    value.style.fontSize = `max(1rem, ${fitted.toFixed(2)}px)`;
   }
   updateRetry() {
     const remaining = Math.max(0, this.retryUntil - performance.now());
@@ -167,7 +170,8 @@ class PortfolioChart {
     const at = this.selected < 0 ? last : this.selected;
     const index = key === "Home" ? 0 : key === "End" ? last
       : Math.max(0, Math.min(last, at + (key === "ArrowLeft" ? -1 : 1)));
-    this.select(index, true);
+    this.motion.pointerX = null;
+    this.select(index);
   }
   rebuildGeometry() {
     const { props, dom } = this;
@@ -184,7 +188,6 @@ class PortfolioChart {
     const dates = portfolioEndpointContent(props, this.motion.target);
     dom.firstDate.textContent = dates.first ? "Recorded " + dates.first : "";
     dom.lastDate.textContent = dates.last;
-    dom.plot.setAttribute("aria-valuemax", String(Math.max(0, points.length - 1)));
   }
   paintState() {
     const { props } = this, count = this.motion.target.vertices.length;
@@ -221,11 +224,20 @@ class PortfolioChart {
     dom.plot.hidden = false;
     const canExplore = hasHistory && count > 0;
     dom.plot.setAttribute("aria-disabled", String(!canExplore));
+    dom.help.hidden = !canExplore;
     if (!canExplore) {
-      dom.plot.removeAttribute("role");
+      dom.plot.setAttribute("role", "group");
+      dom.plot.setAttribute("aria-label", "Portfolio history");
+      for (const attr of ["describedby", "valuemin", "valuemax", "valuenow", "valuetext"])
+        dom.plot.removeAttribute("aria-" + attr);
       dom.plot.tabIndex = -1;
     } else {
       dom.plot.setAttribute("role", "slider");
+      dom.plot.setAttribute("aria-label", "Explore portfolio history");
+      const description = dom.gaps.hidden ? dom.help.id : dom.help.id + " " + dom.gaps.id;
+      dom.plot.setAttribute("aria-describedby", description);
+      dom.plot.setAttribute("aria-valuemin", "0");
+      dom.plot.setAttribute("aria-valuemax", String(count - 1));
       dom.plot.tabIndex = 0;
     }
   }

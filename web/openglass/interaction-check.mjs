@@ -94,9 +94,19 @@ try {
     chart.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
     await new Promise(requestAnimationFrame);
     const end = chart.getAttribute("aria-valuenow") === "2";
+    chart.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    chart.dispatchEvent(new PointerEvent("pointermove", {
+      clientX: left, pointerType: "mouse", isPrimary: true,
+    }));
+    await new Promise(requestAnimationFrame);
+    const retained = chart.getAttribute("aria-valuenow") === "1";
+    chart.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: left, pointerType: "mouse", isPrimary: true,
+    }));
+    const resumed = chart.getAttribute("aria-valuenow") === "0";
     chart.remove();
-    return right > left && start && end;
-  }), "The newest touch sample wins and a queued sample cannot override keyboard input");
+    return right > left && start && end && retained && resumed;
+  }), "Earn keeps keyboard input through queued touch and incidental hover until a new press");
   const button = name => page.getByRole("button", { name, exact: true });
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js");

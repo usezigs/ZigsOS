@@ -338,7 +338,7 @@ function renderTabBar(pending, selected, allowed) {
       onclick: (ev) => {
         ev.stopPropagation();
         ui.menu = !ui.menu;
-        focusAfter(ui.menu ? "tab-swap" : "tabbar-more", true);
+        focusAfter(ui.menu ? "tab-swap" : "tabbar-more", true, { scroll: ui.menu });
         render();
       } },
     sidebarIcon("menu"), el("span", { class: "tab-label" }, "More")));
@@ -1141,8 +1141,8 @@ function welcome(off, restoreLink) {
         wallets ? null : entryPaths)),
     wallets ? el("div", { class: "home-wallet-launcher" + (wallets === 1 ? " home-launcher-single" : "") },
       walletList,
-      wallets === 1 ? el("aside", { class: "home-wallet-note" },
-        el("h3", {}, "Payment approvals"),
+      wallets === 1 ? el("section", { class: "home-wallet-note" },
+        el("h2", {}, "Payment approvals"),
         el("p", {}, Number.isInteger(state.groups[0].t) && Number.isInteger(state.groups[0].n)
           ? ruleText(state.groups[0].t, state.groups[0].n) : "Open the wallet to check its approval rule.")) : null) : null,
     wallets ? entryPaths : null);
@@ -1151,7 +1151,7 @@ function welcome(off, restoreLink) {
 // The form that opens a wallet from a pasted invite link. The field has no name and the handler
 // stops the submit first: the secret of the link never reaches a query string. The field has an
 // id, so a redraw keeps its text (saveFormState).
-function joinWallet(heading = "h3") {
+function joinWallet() {
   const bad = ui.joinBad, off = offOf({ db: !!db }, "why-join-wallet");
   const fileSetup = !!globalThis.zigsFileSetup;
   const input = el("input", {
@@ -1169,7 +1169,7 @@ function joinWallet(heading = "h3") {
     focusAfter("join-link", true);
     render();
   };
-  return el("section", { class: "join" }, el(heading, {}, fileSetup ? "Join a shared wallet" : "Join a wallet"),
+  return el("section", { class: "join" }, el("h2", {}, fileSetup ? "Join a shared wallet" : "Join a wallet"),
     el("p", { class: "small muted", id: "join-help" },
       "Paste the private invite to check the wallet and approval rule. Join with a new device or restore an existing one. Keep the link private."),
     el("form", { class: "join-row", onsubmit: submit },

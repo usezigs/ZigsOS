@@ -139,6 +139,19 @@ function facts() {
   // The bridge deliberately leaves the leather cards, welcome art, text links and
   // chrome controls native. Verify their own content instead of requiring a second backdrop.
   const nativeFinish = node => {
+    // Opaque payment controls omit the hidden backdrop portal. Verify their
+    // rendered surface, accessible name and target directly.
+    if (node.matches(".receive-unified.dialog, .swap-settings-panel.utility-popover, dialog.swap-modal")) {
+      const style = getComputedStyle(node);
+      const ink = luminance(style.color), fill = luminance(style.backgroundColor);
+      return !!node.querySelector("h2,strong") && style.backgroundColor.startsWith("rgb(")
+        && (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
+    }
+    if (node.matches(".ds-choices > button, .balance-privacy-trigger, "
+      + ":is(.receive-unified,.send-inline) .openglass-control")) {
+      const label = node.getAttribute("aria-label") || node.innerText.trim();
+      return !!label && node.offsetWidth >= 44 && node.offsetHeight >= 44;
+    }
     if (node.matches(".wallet-vault-card[data-wallet-ridges]")) return !!node.innerText.trim();
     if (node.matches(".wallet-new-tile")) return !!node.querySelector(".wallet-new-tile-title");
     if (node.matches(".welcome-new .home-hero")) return !!node.querySelector(".welcome-brand");
@@ -146,7 +159,10 @@ function facts() {
       return false;
     return !!(node.getAttribute("aria-label") || node.innerText.trim()) && node.clientHeight > 0;
   };
-  const uncovered = surfaces.filter(node => !nativeFinish(node) && !painted(node)).map(name);
+  const uncovered = surfaces.filter(node => {
+    if (node.matches("dialog.swap-modal")) return !nativeFinish(node);
+    return !nativeFinish(node) && !painted(node);
+  }).map(name);
   const untreated = controls.filter((node) => !node.matches(".ogui-button") && !nativeFinish(node) && !painted(node)).map(name);
   const nativeDialogs = [...document.querySelectorAll("dialog[open]")].map((node) => ({
     name: name(node), scoped: !!node.closest(".zigs-openglass,.openglass-overlay"),

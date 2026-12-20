@@ -65,6 +65,132 @@ async function sweep(tab, reverse) {
   assert.fail("Focus did not reach the other edge of " + tab);
 }
 
+async function hitCenter(locator, label) {
+  await settleOverview(page);
+  assert.ok(await locator.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), label);
+}
+
+async function landscapeNavigation() {
+  await page.setViewportSize({ width: 667, height: 320 });
+  await open("overview");
+  for (const scale of [1, 2]) {
+    await page.evaluate(scale => { document.documentElement.style.fontSize = scale * 100 + "%"; }, scale);
+    await settleOverview(page);
+    const rows = page.locator("#wallet-asset-rows .asset-row");
+    assert.ok(await rows.count() >= 3);
+    assert.ok(await rows.evaluateAll(items => items.every(row => {
+      const label = row.querySelector(".balance-privacy-line").getBoundingClientRect();
+      const split = row.querySelector(".asset-side-split").getBoundingClientRect();
+      return label.bottom <= split.top || label.right <= split.left;
+    })), "Privacy labels clear private and public balances at scale " + scale);
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await page.locator("#tab-settings").click();
+  await page.locator("#panel-settings").waitFor();
+
+  await open("send");
+  await page.locator('[title="Open address book"]').first().press("Enter");
+  const book = page.locator("#panel-recipients:focus");
+  await book.waitFor();
+  assert.ok((await book.boundingBox()).y >= 0, "Address book opens at its heading");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("send");
+  const recipient = page.locator('input[aria-label^="Recipient"]').first();
+  await recipient.click();
+  await page.setViewportSize({ width: 390, height: 380 });
+  await page.keyboard.type("test");
+  await hitCenter(recipient, "The resized viewport keeps Recipient above the dock");
+
+  await page.setViewportSize({ width: 568, height: 320 });
+  await open("overview");
+  await page.locator("#tabbar-more").press("Enter");
+  await page.locator("#tab-swap:focus").waitFor();
+  for (const key of ["Shift+Tab", "Shift+Tab", "Escape", "Enter"]) {
+    await page.keyboard.press(key);
+    await settleOverview(page);
+  }
+  await hitCenter(page.locator("#tab-swap:focus"), "More reveals the first item on reopen");
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 320, height: 375 });
+  await open("earn");
+  const vaults = page.getByRole("tablist", { name: "Yield vaults" }).getByRole("tab");
+  await vaults.first().press("End");
+  await vaults.last().and(page.locator(":focus")).waitFor();
+  await settleOverview(page);
+  const last = await page.evaluate(focusFacts);
+  assert.ok(last.pass, JSON.stringify(last));
+}
+
+async function shortOverlays() {
+  await page.setViewportSize({ width: 667, height: 320 });
+  await open("swap");
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  for (const selector of [".swap-details-open", ".swap-asset-button"]) {
+    await page.locator(selector).first().click();
+    const modal = page.locator(".swap-modal[open]");
+    await modal.waitFor();
+    await hitCenter(modal.locator(":focus"), "Swap opens with visible focus after page scroll");
+    const bounds = await modal.boundingBox();
+    assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 320, "Swap stays in the viewport");
+    assert.ok(await modal.evaluate(node => {
+      node.scrollTop = node.scrollHeight;
+      return getComputedStyle(node).backgroundColor === "rgb(255, 255, 255)";
+    }), "Swap disclosures keep an opaque light surface through the last line");
+    await page.keyboard.press("Escape");
+  }
+
+  await page.setViewportSize({ width: 320, height: 256 });
+  await open("overview");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.locator("#tabbar-more").press("Enter");
+  await hitCenter(page.locator("#tab-swap:focus"), "More reveals the enlarged Swap row");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 432 });
+  await searchSend();
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await page.setViewportSize({ width: 320, height: 256 });
+  await searchSend();
+  await slippage();
+}
+
+async function searchSend() {
+  await page.locator(".wallet-cmdk-trigger:visible").first().click();
+  for (const category of await page.locator(".command-menu-tab").all()) {
+    await page.keyboard.press("Tab");
+    assert.ok(await category.evaluate(node => {
+      const strip = node.parentElement.getBoundingClientRect();
+      const row = node.getBoundingClientRect();
+      return node === document.activeElement && row.left >= strip.left - 1 && row.right <= strip.right + 1;
+    }), "Search keeps the entire focused filter in view");
+  }
+  await page.locator(".command-menu-input").fill("Send");
+  await hitCenter(page.locator(".command-menu-option[aria-selected=true]"), "Search shows the selection");
+  await page.keyboard.press("Escape");
+}
+
+async function slippage() {
+  await open("swap");
+  await page.locator(".swap-settings summary").press("Enter");
+  const panel = page.locator(".swap-settings-panel");
+  await panel.waitFor();
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press("Tab");
+    await settleOverview(page);
+    if (!await panel.isVisible()) break;
+    const choice = panel.locator(":focus");
+    await hitCenter(choice, "Slippage leaves its focused choice reachable");
+    const field = await choice.boundingBox(), bounds = await panel.boundingBox();
+    assert.ok(field.y >= bounds.y && field.y + field.height <= bounds.y + bounds.height,
+      "Slippage shows the entire focused choice");
+  }
+  assert.ok(!await panel.isVisible(), "Tab dismisses Slippage when focus leaves");
+}
+
 async function searchPlaces() {
   for (const [term, target] of [["Recovery", "recovery-files"], ["Security", "recovery"],
     ["Settings", "settings"], ["Send", "send"]]) {
@@ -109,6 +235,15 @@ async function moreSheet() {
 
 async function enlargedDevice() {
   const panel = page.locator(".security-dashboard");
+  const scenario = panel.locator("[data-device-loss-scenario]");
+  await scenario.locator("summary").click();
+  const device = scenario.locator("label").first();
+  const box = await device.boundingBox();
+  assert.ok(box.height >= 48, "The device label provides the full touch target");
+  await device.click({ position: { x: 8, y: 4 } });
+  assert.ok(await device.locator("input").isChecked(), "Tapping label padding selects the device");
+  await device.click();
+  await scenario.locator("summary").click();
   await panel.evaluate(root => {
     root.querySelector(".security-signer-name strong").textContent = "W".repeat(40);
     const sizes = [root, ...root.querySelectorAll("*")].map(node => {
@@ -300,6 +435,8 @@ async function changeWallet() {
 
 try {
   await overviewFixture(context, page, { messaging: true, staticChain: true });
+  await landscapeNavigation();
+  await shortOverlays();
   for (const [width, height] of [[320, 568], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; },

@@ -82,10 +82,18 @@
 .receive-unified .openglass-backdrop-slot { display:none; }
 @media(max-width:680px) {
   .receive-asset.has-qr .receive-asset-stage { grid-template-columns:minmax(0,1fr); justify-items:stretch; }
-  .receive-asset-code:not([hidden]) { order:-1; }
-}
-@media(max-width:360px) and (max-height:640px) {
+  /* Keep the code next to the toggle even when enlarged address text wraps. */
   .receive-asset-code:not([hidden]) { order:1; }
+}
+/* Short landscape has room beside the address, but no room above it. */
+@media(min-width:460px) and (max-height:420px) {
+  .receive-asset.has-qr .receive-asset-stage {
+    grid-template-columns:188px minmax(0,1fr);
+    align-items:end;
+    gap:12px;
+  }
+  .receive-asset-code .qr { justify-self:center; }
+  .receive-asset-code:not([hidden]) { order:-1; }
 }
 
 #panel-send { max-width:960px; margin-inline:auto; width:100%; gap:12px; }
@@ -226,6 +234,19 @@
   .receive-asset.has-qr .receive-asset-actions .btn { min-height:44px; padding-block:6px; }
   .receive-asset.has-qr .receive-asset-actions { gap:6px; }
   .receive-asset.has-qr .receive-asset-code { gap:4px; }
+}
+@media(max-width:459px) and (max-height:320px) {
+  .dialog.receive-unified[aria-modal] {
+    width:100%; border-radius:0;
+    max-height:calc(var(--visual-height,100dvh) - env(safe-area-inset-top,0px));
+  }
+  /* The SVG includes its four-module quiet zone. Give that space to the code. */
+  .receive-asset.has-qr .receive-asset-stage { gap:5px; }
+  .receive-asset.has-qr .receive-asset-actions .receive-qr-toggle { padding-block:1px; }
+  .receive-asset.has-qr .receive-asset-code { gap:0; }
+  .receive-asset-code .qr { padding-block:0; }
+  .receive-asset-code .qr svg { width:172px; height:172px; }
+  .receive-qr-caption { line-height:1.15; }
 }
 @media(forced-colors:active) {
   #panel-send .send-choice-buttons .send-choice.selected { border:3px double Highlight; }

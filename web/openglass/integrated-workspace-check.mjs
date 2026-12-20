@@ -23,7 +23,8 @@ async function select(id) {
   await settleOverview(page);
 }
 try {
-  await overviewFixture(context, page, { messaging: true });
+  // This fixture has a synthetic snapshot and no chain engine to poll on focus.
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await page.evaluate(async () => { document.documentElement.dataset.walletPlans = "1"; (await import("/app-loop.js")).draw(); });
   check(await page.locator(".side").count() === 1, "One live sidebar owns the complete application");
   check(await page.locator("#tab-feature-business-overview, #tab-business-overview").count() === 0,

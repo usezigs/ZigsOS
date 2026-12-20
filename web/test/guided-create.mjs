@@ -91,7 +91,7 @@ tap(byKey(reviewTree(), "skip-confirm-create-first"),
 assert.equal(ui.createStep, 1, "a damaged book and account do not stop confirmed setup");
 assert.equal(storage.get(ks.RECIPIENTS_KEY), BOOK, "the damaged book stays as it is");
 Object.assign(ui, { createStep: 3, createDraft: { n: 3, t: 2 } });
-assert.match(text(reviewTree()), /Browser protectionOff/);
+assert.match(text(reviewTree()), /Browser protectionNo passkey protection/);
 Object.assign(ui, { createStep: 0 });
 await resetChoice();
 t.adoptPersonal(null);

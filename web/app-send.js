@@ -161,8 +161,9 @@ function revealReceiveQr(layer, asset) {
   const button = toggle.getBoundingClientRect();
   const code = layer.querySelector("#receive-code-" + asset + ":not([hidden])")
     ?.getBoundingClientRect();
-  const header = layer.querySelector(".card-head").getBoundingClientRect().bottom;
-  const edge = layer.getBoundingClientRect().bottom;
+  const bounds = layer.getBoundingClientRect();
+  const header = Math.max(bounds.top, layer.querySelector(".card-head").getBoundingClientRect().bottom);
+  const edge = bounds.bottom;
   // On short screens spend only the space left after the QR and toggle on margins.
   const start = Math.min(button.top, code?.top ?? button.top);
   const end = Math.max(button.bottom, code?.bottom ?? button.bottom);
@@ -902,7 +903,11 @@ function recipientInlineTools(to, r, number, chip) {
   const bookBtn = el("button", {
     class: "btn ghost sm pay-inline-tool", type: "button",
     title: "Open address book", "aria-label": "Open address book" + number,
-    onclick: () => { ui.tab = "recipients"; render(); },
+    onclick: () => {
+      ui.tab = "recipients";
+      focusAfter("panel-recipients", true, { scroll: true });
+      render();
+    },
   }, icon("people"));
   return { syncChip, guidance, tools: el("span", { class: "pay-to-tools" }, pasteBtn, bookBtn) };
 }

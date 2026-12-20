@@ -383,7 +383,7 @@ const stages = {
   "live-replacement": ["Recovery", "Live wallet replacement"],
 };
 
-function setupProgress(current) {
+function hardwareSetupProgress(current) {
   return el("ol", { class: "hardware-setup-progress", role: "list",
     "aria-label": "Hardware wallet setup progress" },
   ["Devices", "Pairing", "Wallet", "Recovery"].map(step => el("li", {
@@ -527,7 +527,7 @@ export function hardwareSetupPreviewBody(protection, protectedBrowser, onFinish)
   return el("div", { class: "hardware-setup-body", "data-hardware-stage": setup.stage,
     "aria-busy": setup.busy ? "true" : null },
   el("h3", { tabindex: "-1", "data-key": "hardware-step-title", "data-first-focus": "" }, title),
-  setupProgress(step),
+  hardwareSetupProgress(step),
   stageContent(setup), deviceList(setup), setup.stage === "start" ? protection : null,
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
   setup.stage === "recovery-checked" ? el("div", { class: "row-actions" },

@@ -79,8 +79,11 @@ export function scrubbableChart({
     return "Day " + Math.round(p.day) + " · " + formatProjection(p.earned, unit, true)
       + " (" + formatProjection(p.total, unit) + ")";
   };
-  const badge = el("div", { class: "earn-scrub-pill fig", "aria-hidden": "true" }, hint);
   if (last < 1) return svg;
+  const label = el("span", {}, hint);
+  // Reserve the last day's wrapped height before keyboard or mouse exploration.
+  const badge = el("div", { class: "earn-scrub-pill fig", "aria-hidden": "true",
+    "data-projection": caption(last) }, label);
   const wrap = el("div", { class: "earn-chart-wrap is-interactive", role: "slider", tabindex: "0",
     "aria-label": hint, "aria-valuemin": "0", "aria-valuemax": last, "aria-valuenow": last,
     "aria-valuetext": caption(last) }, badge, svg);
@@ -95,8 +98,8 @@ export function scrubbableChart({
     hoverDot.setAttribute("cy", y.toFixed(1));
     current = idx;
     wrap.setAttribute("aria-valuenow", String(idx));
-    badge.textContent = caption(idx);
-    wrap.setAttribute("aria-valuetext", badge.textContent);
+    label.textContent = caption(idx);
+    wrap.setAttribute("aria-valuetext", label.textContent);
     badge.classList.add("is-active");
   };
   const updateAt = (clientX) => {
@@ -109,11 +112,13 @@ export function scrubbableChart({
   };
   let frame = 0;
   let latestX;
+  let keyboard = false;
   function stopTracking() {
     if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
   }
   const reset = () => {
+    keyboard = false;
     stopTracking();
     cross.classList.remove("is-on");
     hoverDot.setAttribute("cx", String(paths.endX));
@@ -121,7 +126,7 @@ export function scrubbableChart({
     current = last;
     wrap.setAttribute("aria-valuenow", String(last));
     wrap.setAttribute("aria-valuetext", caption(last));
-    badge.textContent = hint;
+    label.textContent = hint;
     badge.classList.remove("is-active");
   };
   wrap.addEventListener("keydown", e => {
@@ -129,13 +134,14 @@ export function scrubbableChart({
       PageDown: -5, PageUp: 5, Home: -last, End: last };
     if (!Object.hasOwn(steps, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
+    keyboard = true;
     stopTracking();
     show(Math.min(last, Math.max(0, current + steps[e.key])));
   });
   wrap.addEventListener("focus", () => show(current));
   wrap.addEventListener("blur", reset);
   wrap.addEventListener("pointermove", e => {
-    if (!e.isPrimary) return;
+    if (keyboard || !e.isPrimary) return;
     latestX = e.clientX;
     if (!frame) frame = requestAnimationFrame(() => {
       frame = 0;
@@ -144,10 +150,11 @@ export function scrubbableChart({
   });
   wrap.addEventListener("pointerdown", e => {
     if (!e.isPrimary) return;
+    keyboard = false;
     stopTracking();
     updateAt(e.clientX);
   });
-  wrap.addEventListener("pointercancel", reset);
+  wrap.addEventListener("pointercancel", () => { if (!keyboard) reset(); });
   wrap.addEventListener("pointerleave", e => {
     if (e.pointerType === "mouse" && document.activeElement !== wrap) reset();
   });

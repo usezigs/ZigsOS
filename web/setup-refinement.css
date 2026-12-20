@@ -490,7 +490,7 @@
   .setup-completion:is([data-device-count="5"],[data-device-count="6"],[data-device-count="7"]) .compact-backup-device {
     grid-template-columns:48px minmax(0,1fr); gap:6px;
   }
-  .setup-completion:is([data-device-count="5"],[data-device-count="6"],[data-device-count="7"]) .compact-backup-device>h4 {
+  .setup-completion:is([data-device-count="5"],[data-device-count="6"],[data-device-count="7"]) .compact-backup-device>h3 {
     font-size:11px;
   }
 }
@@ -566,7 +566,7 @@
   padding:8px 12px; border:1px solid var(--line); border-radius:12px;
   background:color-mix(in srgb, var(--text) 2.5%, transparent);
 }
-.setup-completion-compact .compact-backup-device > h4 {
+.setup-completion-compact .compact-backup-device > h3 {
   font:500 .8125rem/1.125rem var(--sans); margin:0; white-space:nowrap;
 }
 .setup-completion-compact .compact-backup-chains {

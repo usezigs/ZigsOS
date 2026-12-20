@@ -97,7 +97,10 @@
 .business-content textarea { resize: vertical; min-height: 96px; }
 .business-checks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 20px; border: 0; padding: 12px 0; min-width: 0; }
 .business-checks legend { font-weight: 600; margin-bottom: 8px; }
-.business-checks label { display: flex; gap: 10px; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.business-checks label {
+  display: flex; gap: 10px; align-items: flex-start; min-width: 0; overflow-wrap: anywhere;
+  min-height: var(--control-height); padding-block: var(--space-3);
+}
 .business-checks input,.business-content .ack input { accent-color: var(--focus); flex: none; margin-top: 3px; }
 .business-record { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .business-record > div:first-child { flex: 1 1 220px; min-width: 0; }

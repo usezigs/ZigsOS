@@ -166,7 +166,7 @@ const find = (node, id) => walk(node).find((n) => n?.id === id);
   // The stub window has every name; Settings reads the permission of the alerts.
   globalThis.Notification = { permission: "default" };
   const pages = { "Address book": view.recipientsView(), Approvals: shell.approvalsWorkspace(),
-    Activity: shell.activityWorkspace(), Security: shell.recoveryWorkspace(),
+    History: shell.activityWorkspace(), Security: shell.recoveryWorkspace(),
     Settings: shell.settingsWorkspace(), Messages: shell.chatsWorkspace() };
   delete globalThis.Notification;
   for (const [name, root] of Object.entries(pages)) {

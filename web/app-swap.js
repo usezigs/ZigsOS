@@ -135,6 +135,26 @@ const reviewAddress = (value, label) => el('div', { class: 'swap-address-context
 const token = (asset) => el('img', { class: 'swap-token ' + asset.tone,
   src: asset.icon, alt: '', width: 32, height: 32, 'aria-hidden': 'true' });
 const text = (cls, value, tag = 'p') => el(tag, { class: cls }, value);
+
+// A single-line decimal editor can scroll its trailing digits out of sight.
+// Keep the native caret and expose a wrapping copy only when it cannot fit.
+function payField(input) {
+  const exact = el('span', { class: 'swap-exact', 'aria-hidden': 'true', hidden: true });
+  const field = el('div', { class: 'swap-amount-field' }, input, exact);
+  function fit() {
+    exact.hidden = !input.clientWidth || input.scrollWidth <= input.clientWidth;
+  }
+  if (globalThis.ResizeObserver) new globalThis.ResizeObserver(fit).observe(input);
+  let previous;
+  return { field, update() {
+    if (previous === input.value) return;
+    previous = input.value;
+    input.style.setProperty('--amount-length', String(Math.max(1, previous.length)));
+    exact.textContent = previous;
+    if (globalThis.requestAnimationFrame) globalThis.requestAnimationFrame(fit);
+    else fit();
+  } };
+}
 const copyBtn = (value, label, cls) => {
   const control = nativeCopyBtn(value, label, cls, null, interfaceIcon);
   control.setAttribute('data-interface-control', ''); return control;
@@ -283,8 +303,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     oninput: (ev) => { model.type(ev.target.value); } });
   const payPrivacy = el('span', { class: 'swap-asset-privacy' });
   const receivePrivacy = el('span', { class: 'swap-asset-privacy' });
-  const receive = el('input', { class: 'swap-amount swap-output', readonly: true,
-    'aria-label': 'Amount you receive', value: '—', tabindex: '0' });
+  const receive = el('output', { class: 'swap-amount swap-output', for: 'swap-amount',
+    'aria-label': 'Amount you receive', tabindex: '0' }, '—');
+  const paidAmount = payField(pay);
   const fromButton = button('', 'swap-asset-button', (ev) => openPicker('from', ev.currentTarget),
     { 'aria-label': 'Choose asset to pay', 'aria-haspopup': 'dialog', 'data-key': 'swap-from' });
   const toButton = button('', 'swap-asset-button', (ev) => openPicker('to', ev.currentTarget),
@@ -307,7 +328,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       else drawLiveReview();
     }, { disabled: true, 'data-key': 'swap-review', 'data-button-featured': '', 'aria-haspopup': 'dialog' });
   const privacyExplainer = createSwapPrivacyExplainer();
-  const privacySupport = el('aside', {
+  const privacySupport = el('section', {
     class: 'swap-support', 'aria-label': 'Swap privacy explainer', hidden: true,
   }, privacyExplainer.element);
   // One plain sentence above the action; clicking expands the full route-privacy explainer.
@@ -385,14 +406,15 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       el('div', { class: 'swap-amounts' },
         el('div', { class: 'swap-pane' },
           el('div', { class: 'swap-pane-label' }, el('label', { for: 'swap-amount' }, 'You pay'), payPrivacy),
-          el('div', { class: 'swap-amount-row' }, pay, fromButton),
+          el('div', { class: 'swap-amount-row' }, paidAmount.field, fromButton),
           el('div', { class: 'swap-network-row' },
             el('div', { class: 'swap-source-facts' }, payBalance, fromNetwork), max),
           fundingNote),
         el('div', { class: 'swap-flip-row' }, flipBtn),
         el('div', { class: 'swap-pane swap-receive' },
           el('div', { class: 'swap-pane-label' }, el('span', {}, 'You receive · estimate'), receivePrivacy),
-          el('div', { class: 'swap-amount-row' }, receive, toButton))),
+          el('div', { class: 'swap-amount-row' },
+            el('div', { class: 'swap-amount-field' }, receive), toButton))),
       el('div', { class: 'swap-quote' }, rateLine, quoteLine, quoteDetails, quoteExpiry,
         el('div', { class: 'swap-provider-foot' }, nearCredit)), error,
       el('div', { class: 'swap-composer-tools' },
@@ -487,9 +509,14 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (pay.value !== s.amount) pay.value = s.amount;
     pay.setAttribute('aria-invalid', String(!!s.error));
     const quote = s.quote;
-    receive.value = quote ? swapDecimal(quote.amountOut, to) : '—';
+    const estimateText = quote ? swapDecimal(quote.amountOut, to) : '—';
+    if (receive.value !== estimateText) {
+      receive.value = estimateText;
+      receive.style.setProperty('--amount-length', String(estimateText.length));
+    }
+    paidAmount.update();
     receive.setAttribute('aria-label', (canReviewUsdcEstimate()
-      ? 'Estimated amount you receive: ' : 'Amount you receive: ') + receive.value + ' ' + to.symbol);
+      ? 'Estimated amount you receive in ' : 'Amount you receive in ') + to.symbol);
     error.textContent = recoveryBlocked ? recoveryError : s.error;
     error.hidden = !error.textContent;
     const ready = !!s.quote && ['QUOTE_READY', 'REVIEW_CANCELLED'].includes(s.phase);

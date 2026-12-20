@@ -107,7 +107,7 @@ async function joinEntry(page, theme) {
   await page.getByRole("heading", { name: "Join a wallet", exact: true }).waitFor();
   const link = page.getByRole("textbox", { name: "Invite link", exact: true });
   const guidance = await page.locator("#join-help").innerText();
-  check(/private invitation.*review the wallet and its approval rule.*open device slot.*recover your existing access/.test(guidance),
+  check(/private invite.*check the wallet and approval rule.*new device.*restore an existing one.*Keep the link private/.test(guidance),
     theme + ": Join explains what the invitation shows and both ways to continue");
   check(await link.evaluate(node => node === document.activeElement), theme + ": opening Join focuses the invite field");
   check(await link.evaluate((node) => {

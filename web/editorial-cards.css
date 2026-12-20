@@ -477,7 +477,7 @@ body {
     padding-block:9px !important;
   }
 }
-@container asset (width >= 500px) {
+@container asset (width >= max(500px, 31.25rem)) {
   #wallet-asset-rows.asset-rows .asset-row .asset-title > .coin-mark {
     margin-bottom:-16px;
   }
@@ -485,7 +485,7 @@ body {
     justify-content:flex-end;
   }
 }
-@container asset (width < 500px) {
+@container asset (width < max(500px, 31.25rem)) {
   #wallet-asset-rows.asset-rows .asset-row .asset-row-main {
     grid-template-columns:minmax(0,1fr) auto !important;
     gap:4px 8px !important;
@@ -515,6 +515,11 @@ body {
     grid-row:4 !important;
     justify-content:flex-start !important;
   }
+  :root[data-privacy-mode="hidden"] #panel-overview :is(.asset-balance-block > .money,.side-legend)::after {
+    justify-content:flex-start;
+  }
+}
+@container asset (width < max(560px, 35rem)) {
   #wallet-asset-rows.asset-rows .asset-row .asset-privacy-meta {
     display:grid;
     grid-template-columns:minmax(0,1fr);
@@ -525,9 +530,6 @@ body {
     min-width:0;
     white-space:normal;
     overflow-wrap:anywhere;
-  }
-  :root[data-privacy-mode="hidden"] #panel-overview :is(.asset-balance-block > .money,.side-legend)::after {
-    justify-content:flex-start;
   }
 }
 
@@ -894,6 +896,22 @@ dialog::backdrop {
   height: 2px;
   border-radius: 2px;
   background: var(--text);
+}
+
+@media (max-height:420px), (max-width:480px) and (max-height:640px) {
+  dialog.command-menu {
+    top:max(8px,env(safe-area-inset-top));
+    max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));
+  }
+  .command-menu .command-menu-tabs {
+    flex:none;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    padding:0 8px;
+    gap:8px;
+  }
+  .command-menu .command-menu-tab { flex:none; white-space:nowrap; }
+  .command-menu .command-menu-foot { display:none; }
 }
 
 .command-menu-foot {
@@ -1337,8 +1355,6 @@ dialog::backdrop {
   }
 
   #wallet-asset-rows.asset-rows .asset-row .balance-privacy-line {
-    grid-column: 1 / -1 !important;
-    flex-wrap: nowrap !important;
     max-width: 100% !important;
   }
 

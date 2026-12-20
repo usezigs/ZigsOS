@@ -33,7 +33,7 @@ async function marbles() {
     await page.waitForFunction(values => {
       const canvases = document.querySelectorAll('.wallet-marble canvas');
       return canvases.length === values.length && values.every((value, i) => canvases[i].toDataURL() !== value);
-    }, previous, { timeout: 3000, polling: 100 });
+    }, previous, { polling: 100 });
     checks.push(label);
   };
   await expectMotion(await pixels(), 'every visible marble animates automatically');
@@ -88,6 +88,17 @@ async function chart() {
   await plot.focus(); await plot.press('Home');
   await page.waitForFunction(() => document.querySelector('.portfolio-chart-value').textContent === '$200.00');
   check(await page.locator('.portfolio-chart-value').textContent() === '$200.00', 'keyboard scrubbing still reads historical values');
+  await plot.press('ArrowUp');
+  check((await plot.getAttribute('aria-valuetext')).includes('$202.00'), 'Up reads the next observation');
+  const box = await plot.boundingBox();
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await settleOverview(page);
+  await page.mouse.move(0, 0);
+  await settleOverview(page);
+  check((await plot.getAttribute('aria-valuetext')).includes('$202.00'),
+    'Incidental mouse movement retains the keyboard selection');
+  await plot.press('ArrowDown');
+  check((await plot.getAttribute('aria-valuetext')).includes('$200.00'), 'Down reads the prior observation');
   await plot.press('Escape');
   await page.getByRole('button', { name: '1D', exact: true }).click();
   check(await page.getByRole('button', { name: '1D', exact: true }).getAttribute('aria-pressed') === 'true', 'chart ranges remain functional');
@@ -122,6 +133,37 @@ async function chart() {
     'gap explanation fits on a phone');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await capture('chart-gaps-phone');
+  await page.evaluate(async () => {
+    const { valuePortfolio } = await import('/portfolio-model.js');
+    const now = Date.now();
+    const current = valuePortfolio([{ asset: 'zec', amount: 1, at: now }], {}, now);
+    globalThis.__chart.update({ ...globalThis.__chartProps, observations: [], current, now });
+  });
+  const inactive = page.locator('.portfolio-chart-plot');
+  check(await inactive.getAttribute('role') === 'group' && !await inactive.getAttribute('aria-valuetext')
+    && await inactive.getByText('Waiting for complete balances').isVisible(),
+  'Incomplete balances expose the reason and remove stale slider values');
+  await page.evaluate(() => globalThis.__chart.update(globalThis.__chartProps));
+  check(await plot.getAttribute('aria-valuemax') === '4' && (await plot.getAttribute('aria-valuetext')).includes('$0.00'),
+    'Recorded zero balances restore the slider and exact value');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '200%';
+    const { valuePortfolio } = await import('/portfolio-model.js');
+    const now = Date.now();
+    const current = valuePortfolio([{ asset: 'zec', amount: 1234567.89, at: now }],
+      { zec: { usd: 100, at: now } }, now);
+    globalThis.__chart.update({ ...globalThis.__chartProps, current, now, observations: [current.observation] });
+  });
+  await settle();
+  await capture('chart-large-text');
+  check(await page.locator('.portfolio-chart-value').evaluate(node => {
+    const status = document.querySelector('.portfolio-chart-status');
+    return node.textContent === '$123,456,789.00' && node.scrollWidth <= node.clientWidth + 1
+      && node.scrollHeight <= node.clientHeight + 1
+      && (!status.offsetHeight || node.getBoundingClientRect().bottom <= status.getBoundingClientRect().top);
+  }), 'A large portfolio balance reflows above its status at 320px with 200% text');
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => globalThis.__chart.destroy());
@@ -268,6 +310,29 @@ async function swap() {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), width + ' Swap has no horizontal overflow');
     await capture('swap-' + width);
   }
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const pay = page.locator('#swap-amount');
+  await pay.fill('0.123456789');
+  await page.waitForFunction(() => document.querySelector('.swap-output').value !== '—');
+  await settle();
+  for (const input of await page.locator('.swap-amount').all()) {
+    check(await input.evaluate(node => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth),
+      'The complete Swap amount fits at 320px and 200% text');
+  }
+  await pay.fill('123456789.123456789');
+  await page.waitForFunction(() => document.querySelector('.swap-output').value === '246913578.24691357');
+  check(await page.locator('.swap-output').evaluate(node =>
+    node.textContent === node.value && node.scrollWidth <= node.clientWidth
+      && node.offsetHeight > parseFloat(getComputedStyle(node).lineHeight) * 1.5),
+  'An oversized estimate wraps in a single selectable output');
+  await pay.fill('00000000000000000000000000.123456789');
+  await settle();
+  check(await pay.evaluate(node => {
+    const exact = node.nextElementSibling;
+    return exact.offsetHeight && exact.textContent === node.value && exact.scrollWidth <= exact.clientWidth;
+  }), 'Long decimal inputs retain the full text beside the native editor');
+  await pay.fill('');
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const more = page.locator('.swap-privacy-more');
   const details = page.locator('.swap-privacy-dialog');

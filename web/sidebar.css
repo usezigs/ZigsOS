@@ -135,7 +135,7 @@
   .zigs-openglass .side .side-head { justify-content:center; padding-inline:0; }
   .zigs-openglass .side #side-nav .side-sub { margin-inline:0; padding-inline:0; border:0; }
   .zigs-openglass #side-nav .side-dropdown-row>.side-item { padding-right:4px; }
-  .zigs-openglass .side .side-dropdown-toggle { display:none; }
+  .zigs-openglass #side-nav .side-dropdown-toggle { display:none; }
   .zigs-openglass .side .browser-status>summary {
     font:var(--font-micro); white-space:normal; overflow-wrap:anywhere; justify-content:center;
   }
