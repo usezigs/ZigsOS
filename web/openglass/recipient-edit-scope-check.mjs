@@ -197,6 +197,17 @@ try {
       await book.getByRole("button", { name: "Clear filter" }).click();
       await cards.first().getByRole("button", { name: /^Remove / }).press("Enter");
       assert.ok((await cards.first().locator(".recipient-target").innerText()).includes("xxxaaaa"));
+      await settleOverview(page);
+      const confirmation = cards.first().locator(".callout");
+      assert.ok(await confirmation.getByRole("button", { name: "Keep recipient" })
+        .evaluate(node => node === document.activeElement));
+      for (const part of await confirmation.locator("p, button").all()) {
+        assert.ok(await part.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          return [rect.top + 2, rect.bottom - 2].every(y => node.contains(document.elementFromPoint(x, y)));
+        }), `Removal question and actions visible at ${width}px: ${await part.innerText()}`);
+      }
       await cards.first().getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
       await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
       await page.evaluate(() => globalThis.recipientEditFixture.release());

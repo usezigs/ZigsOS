@@ -164,7 +164,8 @@ function removeConfirmation(change, index) {
   const { previous, busy, error } = change;
   const { id, name } = previous;
   const confirmId = "recipient-confirm-" + id;
-  return el("div", { class: "callout warn", id: confirmId, "aria-busy": busy ? "true" : null },
+  return el("div", { class: "callout warn", id: confirmId, "data-focus-scroll-anchor": "",
+    "aria-busy": busy ? "true" : null },
     el("p", { id: confirmId + "-question" }, "Remove “" + name + "” from this device?",
       el("strong", { class: "recipient-target" }, kindText(previous) + " · " + change.cue),
       "Existing payments and drafts stay as they are."),
