@@ -34,6 +34,9 @@ try {
       value: { writeText: async value => { globalThis.__auditClipboard = value;
         globalThis.__auditCopyWrites = (globalThis.__auditCopyWrites || 0) + 1; } } });
   });
+  const secondWallet = page.locator('#wallet-switch-menu [role="menuitemradio"]').nth(1);
+  const originalName = await secondWallet.getAttribute("data-name");
+  await secondWallet.evaluate(row => { row.dataset.name = "Wallet"; });
   await page.keyboard.press("Control+k");
   const search = page.getByRole("combobox", { name: "Search sections and wallets" });
   await search.fill("s");
@@ -42,6 +45,11 @@ try {
   const selection = await activeCommand.innerText();
   await search.fill("");
   check(await activeCommand.innerText() === selection, "Clearing search keeps the selected command");
+  await page.locator(".command-menu-tabs").getByText("Switch wallet", { exact: true }).click();
+  await search.fill("wallet");
+  check(await activeCommand.locator(".command-menu-label").evaluate(label =>
+    label.firstChild.textContent === "Wallet"), "Exact wallet name outranks a retained partial match");
+  await secondWallet.evaluate((row, name) => { row.dataset.name = name; }, originalName);
   await search.fill("zzzzzzzz");
   check(await activeCommand.count() === 0 && !await search.getAttribute("aria-activedescendant"),
     "An empty result drops the active selection");

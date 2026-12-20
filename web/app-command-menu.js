@@ -157,10 +157,15 @@ function draw() {
   const query = input.value.trim();
   const pool = activeGroup === "All"
     ? commands : commands.filter(command => command.group === activeGroup);
-  shown = pool.map(command => ({ command, rank: score(command.label + " " + (command.alias || ""), query) }))
-    .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
+  const exact = query.toLowerCase();
+  shown = pool.map(command => ({
+    command,
+    rank: score(command.label + " " + (command.alias || ""), query),
+    exact: command.label.toLowerCase() === exact,
+  }))
+    .filter(entry => entry.rank >= 0).sort((a, b) => b.exact - a.exact || a.rank - b.rank)
     .map(entry => entry.command);
-  active = Math.max(0, shown.indexOf(previous));
+  active = query ? 0 : Math.max(0, shown.indexOf(previous));
   list.replaceChildren(...shown.map(option));
   list.hidden = shown.length === 0;
   dialog.querySelector(".command-menu-empty").hidden = shown.length > 0;
