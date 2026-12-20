@@ -24,7 +24,7 @@ await context.addInitScript(() => {
   globalThis.__auditCspViolations = [];
   document.addEventListener('securitypolicyviolation', event => {
     // WebKit enforces CSP against Playwright's temporary screenshot stylesheet too.
-    if (globalThis.__auditCapturing && event.violatedDirective === 'style-src-elem') return;
+    if (globalThis.__auditCapturing && !event.sourceFile && event.violatedDirective === 'style-src-elem') return;
     globalThis.__auditCspViolations.push({ directive: event.violatedDirective,
       file: event.sourceFile, line: event.lineNumber });
   });
@@ -168,6 +168,16 @@ function facts() {
     slotCount: document.querySelectorAll("[data-openglass-slot]").length };
 }
 
+async function captureAuditImage(capture) {
+  if (browserName !== "webkit") return capture();
+  await page.evaluate(() => { globalThis.__auditCapturing = true; });
+  try {
+    return await capture();
+  } finally {
+    await page.evaluate(() => { globalThis.__auditCapturing = false; });
+  }
+}
+
 async function inspect(scene, width, theme) {
   await page.setViewportSize({ width, height: ({ 320: 800, 375: 812, 390: 844,
     768: 1024, 1024: 768, 1440: 900, 1920: 1080 })[width] });
@@ -175,14 +185,16 @@ async function inspect(scene, width, theme) {
   await settleOverview(page);
   const value = await page.evaluate(facts);
   const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
-  if (scene === "route-overview") {
+  if (scene === "route-overview" || scene === "overview-incoming") {
     // A decorative layer can cover the glyphs even when computed ink passes contrast.
     const total = page.locator(".overview-hero .openglass-balance-stat > strong");
-    value.balanceContrast = await paintedButtonContrast(page, total);
+    value.balanceContrast = await captureAuditImage(() => paintedButtonContrast(page, total));
     if (value.balanceContrast < 3) issues.push("balanceContrast");
+    value.heroInk = await captureAuditImage(() => inspectInk(page, ".overview-hero"));
+    if (!value.heroInk.samples || value.heroInk.failed.length) issues.push("heroContrast");
   }
   if (process.env.ZIGS_SAMPLE_INK === "1") {
-    value.ink = await inspectInk(page);
+    value.ink = await captureAuditImage(() => inspectInk(page));
     if (value.ink.failed.length) issues.push("contrast");
   }
   if (value.pageOverflow) issues.push("pageOverflow");
@@ -193,12 +205,10 @@ async function inspect(scene, width, theme) {
   const paired = capture === "paired" && (width === 1440 || width === 390);
   const sampler = capture === "1" && ((width === 1440 && theme === "dark") || (width === 390 && theme === "light"));
   if (issues.length || paired || sampler) {
-    await page.evaluate(() => { globalThis.__auditCapturing = true; });
-    try {
-      await page.screenshot({ path: resolve(output, `${scene}-${theme}-${width}.png`), fullPage: true,
-        animations: "disabled", mask: [page.locator(".safety,.qr,.secret-link,input[type=password],.addr-full")],
-        maskColor: "#343b45" });
-    } finally { await page.evaluate(() => { globalThis.__auditCapturing = false; }); }
+    await captureAuditImage(() => page.screenshot({
+      path: resolve(output, `${scene}-${theme}-${width}.png`), fullPage: true,
+      animations: "disabled", mask: [page.locator(".safety,.qr,.secret-link,input[type=password],.addr-full")],
+      maskColor: "#343b45" }));
   }
   return issues.length === 0;
 }
@@ -237,6 +247,11 @@ try {
       (await import("/app-state.js")).ui.tab = tab;
       (await import("/app-loop.js")).draw();
     }, tab));
+  await matrix("overview-incoming", () => page.evaluate(async () => {
+    const { chain } = await import("/app-chain.js");
+    Object.assign(chain.bal, { spendable: 12789123456789, pending: 3140123456789 });
+    (await import("/app-loop.js")).draw();
+  }));
   for (const action of ['Send', 'Receive']) await matrix('overview-action-' + action.toLowerCase(), async () => {
     await page.locator('[data-key="overview-' + action.toLowerCase() + '"]').click();
     await page.locator(action === 'Send' ? '#panel-send' : '.receive-unified').waitFor();

@@ -119,6 +119,7 @@
   }
 }
 #panel-overview .premium-overview-grid .overview-hero {
+  --balance-reading-width:30rem;
   --studio-surface:var(--panel);
   --studio-shadow:none;
   position:relative;
@@ -134,35 +135,38 @@
   --on-portfolio:var(--text);
   --on-portfolio-muted:var(--muted);
 }
-/* The native wrapper uses display:contents. Keep art below all grid items in the
-   isolated hero, including unpositioned text and the interactive chart. */
+/* The native wrapper uses display:contents. Keep art behind every grid item.
+   Fade the image itself since OpenGlass masks ::after to the card rim. */
 #panel-overview .premium-overview-grid .overview-hero::before {
   content:"";
   position:absolute;
   inset:0;
-  z-index:-2;
-  pointer-events:none;
-  background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
-  opacity:.92;
-}
-#panel-overview .premium-overview-grid .overview-hero::after {
-  content:"";
-  display:block;
-  position:absolute;
-  inset:0;
   z-index:-1;
   pointer-events:none;
-  background:
-    radial-gradient(ellipse 64% 72% at 20% 24%, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, transparent 100%),
-    linear-gradient(180deg, color-mix(in srgb, var(--panel) 14%, transparent) 0%, color-mix(in srgb, var(--panel) 44%, transparent) 62%, color-mix(in srgb, var(--panel) 80%, transparent) 100%);
+  background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
+  /* Network and incoming amounts can wrap across the full width on phones. */
+  opacity:.23;
+}
+@supports (mask-image:linear-gradient(black,transparent)) {
+  #panel-overview .premium-overview-grid .overview-hero::before {
+    opacity:.92;
+    mask-image:linear-gradient(90deg, rgb(0 0 0 / .25) calc(var(--balance-reading-width) + 2rem),
+      black max(100%, 46rem));
+  }
+}
+/* Wrap high-precision amounts before the brighter artwork on wide panels. */
+#panel-overview .overview-hero :is(.openglass-balance-stat > small,.portfolio-network-note) {
+  max-inline-size:var(--balance-reading-width);
 }
 :root[data-theme=light] #panel-overview .premium-overview-grid .overview-hero::before {
   filter:invert(1) contrast(1.05);
+  mask-image:none;
   opacity:.18;
 }
 @media (prefers-color-scheme:light) {
   :root:not([data-theme]) #panel-overview .premium-overview-grid .overview-hero::before {
     filter:invert(1) contrast(1.05);
+    mask-image:none;
     opacity:.18;
   }
 }
