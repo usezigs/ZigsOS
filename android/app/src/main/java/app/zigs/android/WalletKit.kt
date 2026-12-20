@@ -2,13 +2,9 @@ package app.zigs.android
 
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -43,11 +39,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -224,21 +222,25 @@ internal fun ZigsEdgeDivider(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun ZigsShimmerBar(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "zigs-shimmer")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Reverse),
-        label = "shimmer-phase",
-    )
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(phase) {
+        repeat(3) {
+            phase.animateTo(1f, tween(500))
+            phase.animateTo(0f, tween(500))
+        }
+    }
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val highlight = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+    val highlight = MaterialTheme.colorScheme.tertiary
     Box(
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Brush.horizontalGradient(listOf(base, highlight.copy(alpha = 0.14f + 0.18f * phase), base))),
+        modifier.clip(WalletInsetShape).background(base).drawBehind {
+            drawRect(highlight, alpha = 0.12f * phase.value)
+        },
     )
 }
+
+private val WalletControlShape = RoundedCornerShape(14.dp)
+internal val WalletInsetShape = RoundedCornerShape(8.dp)
+internal val WalletChoiceHeight = 48.dp
 
 @Composable
 internal fun WalletAction(
@@ -262,7 +264,6 @@ internal fun WalletAction(
     val target = modifier
         .heightIn(min = 50.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
-    val shape = RoundedCornerShape(14.dp)
     val label: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Glyph(it) }
@@ -274,7 +275,7 @@ internal fun WalletAction(
             onClick = action,
             modifier = target,
             enabled = enabled,
-            shape = shape,
+            shape = WalletControlShape,
             interactionSource = interaction,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isDark) Color(0xFFF4F3F0) else scheme.primary,
@@ -287,7 +288,7 @@ internal fun WalletAction(
             onClick = action,
             modifier = target,
             enabled = enabled,
-            shape = shape,
+            shape = WalletControlShape,
             interactionSource = interaction,
             border = if (isDark) {
                 BorderStroke(
@@ -326,7 +327,7 @@ internal fun WalletField(
     OutlinedTextField(
         value, change, Modifier.fillMaxWidth(),
         enabled = !busy, singleLine = singleLine, maxLines = maxLines,
-        label = { Text(label) }, shape = RoundedCornerShape(14.dp),
+        label = { Text(label) }, shape = WalletControlShape,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         trailingIcon = trailing,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,

@@ -1,15 +1,3 @@
-:root {
-  --motion-confirm: var(--motion-completion);
-  --motion-sheet: var(--motion-dialog);
-  --motion-sheet-exit: 200ms;
-  --ease-exit: var(--exit);
-  --press-scale: .98;
-  --press-scale-row: .995;
-  --skeleton: var(--control-lo);
-  --skeleton-hi: var(--control-hover);
-  --skeleton-period: 1s;
-}
-
 :where(.btn, .icon-btn, .side-item, .tab-item, [data-press]) {
   -webkit-tap-highlight-color: transparent;
 }
@@ -276,11 +264,10 @@
   border: 1px solid var(--floating-rim);
   border-radius: 8px;
   background: var(--glass-fallback);
-  box-shadow: var(--shadow-floating);
+  box-shadow: var(--elev-2);
   color: var(--text);
-  font-size: 12px;
+  font: var(--font-small);
   font-weight: 500;
-  line-height: 1.35;
   overflow-wrap: anywhere;
   pointer-events: none;
   opacity: 0;
@@ -289,7 +276,7 @@
 }
 
 .zigs-tooltip.is-address { max-width: min(330px, calc(100vw - 16px)); padding: 8px 10px; }
-.zigs-tooltip-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+.zigs-tooltip-label { display: block; margin-bottom: var(--space-1); color: var(--muted); font: var(--font-micro); }
 .zigs-tooltip-address {
   display: flex;
   flex-wrap: wrap;
@@ -307,22 +294,27 @@
   position: fixed;
   inset: auto;
   display: grid;
-  min-width: 200px;
+  grid-auto-rows: max-content;
+  overscroll-behavior: contain;
+  min-width: min(200px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
   max-width: calc(100vw - 16px);
   margin: 0;
   padding: 4px;
   border: 1px solid var(--floating-rim);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--glass-fallback);
-  box-shadow: var(--shadow-floating);
+  box-shadow: var(--elev-2);
   color: var(--text);
 }
 
 .row-menu-item {
-  min-height: 36px;
-  padding: 6px 10px;
-  border-radius: 7px;
-  font-size: 14px;
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-control);
+  font: var(--font-control);
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -331,9 +323,9 @@
 
 .row-menu-item:is(:hover, :focus) { background: var(--control-hover, var(--raised)); }
 .row-menu-item:focus { outline: none; }
-.row-menu-item:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: -2px; }
+.row-menu-item:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .row-menu:focus { outline: none; }
-.row-menu-status { margin: 0; padding: 8px 10px; font-size: 14px; }
+.row-menu-status { margin: 0; padding: var(--space-2) var(--space-3); font: var(--font-notice); }
 
 @media (forced-colors: active) {
   .row-menu { background: Canvas; border-color: CanvasText; color: CanvasText; }

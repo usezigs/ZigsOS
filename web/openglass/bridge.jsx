@@ -94,7 +94,8 @@ function mount(kind, attrs = {}, kids = [], options = {}) {
     .map((kid) => kid instanceof Node ? kid : document.createTextNode(String(kid)));
   slot.append(...nodes);
   entries.set(slot, { id: nextId, kind, attrs, nodes, slot, options });
-  notify();
+  // Backdrops are created by collectPortals itself and included in that same scan.
+  if (kind !== "backdrop") notify();
   return slot;
 }
 
@@ -164,16 +165,16 @@ const surfaces = [
   ".swap-history", ".swap-history-row", ".swap-privacy-explainer", ".privacy-film",
   ".browser-status > summary", ".side.menu-open #side-nav", "#tab-bar",
   ".toast", "#toast", ".ws-toast", ".wallet-picker-panel", ".utility-popover",
-  ".row-menu", ".rule-counter-control",
-  ".seg", ".activity-filters", ".receive-tabs", ".swap-route-tabs", ".plans-billing-toggle",
+  ".rule-counter-control",
+  ".seg", ".receive-tabs", ".swap-route-tabs", ".plans-billing-toggle",
 ].join(", ");
 
 const GLISSE_CHROME = [
   'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
   '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
   '.wallet-context-header', '[role="tablist"]', '.action-bar', '.toast', '#toast', '.ws-toast',
-  '.wallet-picker-panel', '.utility-popover', '.row-menu', '.rule-counter-control',
-  '.seg', '.activity-filters', '.receive-tabs', '.swap-route-tabs', '.plans-billing-toggle',
+  '.wallet-picker-panel', '.utility-popover', '.rule-counter-control',
+  '.seg', '.receive-tabs', '.swap-route-tabs', '.plans-billing-toggle',
   '.transaction-views', '.swap-composer', '.swap-privacy-explainer',
   '.sol-review', '.approval-verify', '.transaction-receipt',
   '.receive-surface', '.sol-receive-card',
@@ -183,21 +184,21 @@ const GLISSE_FROSTED = [
   'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
   '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
   '.wallet-context-header', '.toast', '#toast', '.ws-toast',
-  '.wallet-picker-panel', '.utility-popover', '.row-menu',
+  '.wallet-picker-panel', '.utility-popover',
   '.sol-review', '.approval-verify', '.transaction-receipt',
   '.receive-surface', '.sol-receive-card',
 ].join(', ');
 
 function addMaterial(node, control) {
-  node.classList.add("openglass-sheet");
+  if (!node.classList.contains("openglass-sheet")) node.classList.add("openglass-sheet");
   // Native top-layer dialogs (Swap) live under body, outside the React theme element.
   if (!node.closest(".zigs-openglass, .openglass-overlay")) node.classList.add("openglass-overlay");
-  if (control) node.classList.add("openglass-control");
-  // Receive and the header supply opaque artwork over the standard material.
-  // Keep the glass slot, but don't measure a lens behind that artwork.
-  const opaque = node.matches(".wallet-context-header") || node.closest(".receive-unified");
+  if (control && !node.classList.contains("openglass-control")) node.classList.add("openglass-control");
+  // These surfaces hide every backdrop. Keep native styling and skip invisible portals.
+  if (node.matches(".wallet-context-header, .utility-popover, .asset-note-body, .balance-privacy-trigger")
+    || node.closest(".receive-unified, .send-inline")) return;
   const frosted = node.matches(GLISSE_FROSTED);
-  const glisse = !control && !opaque && node.matches(GLISSE_CHROME);
+  const glisse = !control && node.matches(GLISSE_CHROME);
   const slot = mount("backdrop", { class: "openglass-sheet-material" }, [],
     { material: frosted ? "frosted" : "regular", glisse });
   slot.classList.add("openglass-backdrop-slot");
@@ -210,7 +211,7 @@ export function collectPortals() {
   // Their actual DOM nodes and native events remain stable across theme and material updates.
   // Rows within shared material already retain their native controls and do not need another portal.
   // A text link inside a sentence stays text: it takes no material of its own.
-  const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.side-dropdown-toggle,.wallet-context,.swap-public-link)",
+  const controls = ["button:not(.ds-choices > button,.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.side-dropdown-toggle,.wallet-context,.swap-public-link)",
     "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
   const candidates = new Map([...document.querySelectorAll(surfaces)].map((node) => [node, false]));
   for (const node of document.querySelectorAll(controls.join(", "))) {

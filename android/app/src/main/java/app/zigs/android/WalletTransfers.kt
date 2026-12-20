@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -294,7 +297,7 @@ private fun SolanaSendForm(
 internal fun ComposerChoices(label: String, choices: List<String>, selected: Int, enabled: Boolean,
     unavailableChoice: Int? = null, choose: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = WalletInsetShape
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         QuietText(label)
         Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainer,
@@ -306,7 +309,7 @@ internal fun ComposerChoices(label: String, choices: List<String>, selected: Int
                     Surface(Modifier.weight(1f), shape = shape,
                         color = if (active) colors.surface else colors.surfaceContainer,
                         border = if (active) BorderStroke(1.dp, colors.outline) else null) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        Row(Modifier.fillMaxWidth().heightIn(min = WalletChoiceHeight)
                             .selectable(active, enabled = choiceEnabled, role = Role.RadioButton, onClick = { choose(index) })
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -335,27 +338,39 @@ internal fun AssetContext(title: String, network: String, detail: String? = null
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WalletChoices(
     labels: List<String>, selected: Int, enabled: Boolean, role: Role = Role.RadioButton,
     horizontalPadding: Dp = 8.dp, choose: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selected
-            Surface(
-                modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp),
-                color = if (active) colors.primary else colors.surface,
-                contentColor = if (active) colors.onPrimary else colors.onSurface,
-                border = BorderStroke(1.dp, if (active) colors.primary else colors.outline),
-            ) {
-                Box(
-                    Modifier.selectable(active, enabled = enabled, role = role, onClick = { choose(index) })
-                        .heightIn(min = 48.dp).padding(horizontal = horizontalPadding, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val gap = 8.dp
+        val minWidth = 72.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceAtLeast(1)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            maxItemsInEachRow = columns,
+        ) {
+            labels.forEachIndexed { index, label ->
+                val active = index == selected
+                Surface(
+                    modifier = Modifier.weight(1f), shape = WalletInsetShape,
+                    color = if (active) colors.primary else colors.surface,
+                    contentColor = if (active) colors.onPrimary else colors.onSurface,
+                    border = BorderStroke(1.dp, if (active) colors.primary else colors.outline),
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    Box(
+                        Modifier.selectable(active, enabled = enabled, role = role, onClick = { choose(index) })
+                            .heightIn(min = WalletChoiceHeight)
+                            .padding(horizontal = horizontalPadding, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }

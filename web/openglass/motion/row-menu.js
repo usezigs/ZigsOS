@@ -131,7 +131,9 @@ export function installRowMenu(root) {
       else if (move(active.menu, event)) event.preventDefault();
     }, true],
     [doc, "pointerdown", (event) => { if (!active?.menu.contains(event.target)) close(); }, true],
-    [doc, "scroll", shut, true],
+    [doc, "scroll", event => {
+      if (active && !active.menu.contains(event.target)) close();
+    }, true],
     [win, "resize", shut, false],
     [win, "blur", shut, false],
   ];

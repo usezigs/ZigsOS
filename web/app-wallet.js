@@ -306,18 +306,12 @@ function activityToggleBar(id) {
     const active = id === tab;
     return el("button", {
       type: "button",
-      class: "btn sm ghost",
       "aria-pressed": String(active),
-      style: active
-        ? "border:1px solid rgba(207,230,228,.75);background:rgba(207,230,228,.14);"
-          + "color:inherit;font-weight:600;border-radius:999px;"
-        : "border:1px solid rgba(255,255,255,.12);border-radius:999px;opacity:.75;",
       onclick: () => { ui.tab = tab; focusAfter("panel-" + tab, true); render(); },
     }, text, badge || null);
   };
   return el("div", {
-    class: "row", role: "group", "aria-label": "Activity view",
-    style: "gap:8px;margin-bottom:14px;",
+    class: "ds-choices", role: "group", "aria-label": "Activity view",
   },
   pill("approvals", "Approvals", countBadge(pending, "waiting", "attn")),
   pill("activity", "History"));
@@ -1225,16 +1219,17 @@ const KEEP = { all: () => true, zec: (a) => !a.sol, sol: (a) => !!a.sol };
 const chainPick = () => (solPart() && KEEP[ui.chainFilter] ? ui.chainFilter : "all");
 
 const chooseChain = (value) => { ui.chainFilter = value; render(); };
-const chainSelect = (pick, all = []) => el("div", {
-  class: "activity-filters", role: "group", "aria-label": "Filter activity by network",
-}, CHAIN_FILTERS.map(([value, label]) => {
-  const n = all.filter(KEEP[value]).length;
-  return el("button", { type: "button", class: "activity-filter-chip", "data-key": "activity-filter-" + value,
-    "aria-pressed": String(pick === value), "aria-description": n + " entries",
-    onclick: () => chooseChain(value) },
-  value === "all" ? "All" : label,
-  el("span", { class: "activity-filter-badge", "aria-hidden": "true" }, String(n)));
-}));
+function chainSelect(pick, all) {
+  const sol = all.reduce((n, row) => row.sol ? n + 1 : n, 0);
+  const counts = { all: all.length, sol, zec: all.length - sol };
+  return el("div", {
+    class: "ds-choices activity-filters", role: "group", "aria-label": "Filter activity by network",
+  }, CHAIN_FILTERS.map(([value, label]) => el("button", {
+    type: "button", class: "activity-filter-chip", "data-key": "activity-filter-" + value,
+    "aria-pressed": String(pick === value), "aria-description": counts[value] + " entries",
+    onclick: () => chooseChain(value),
+  }, label, el("span", { class: "activity-filter-badge", "aria-hidden": "true" }, String(counts[value])))));
+}
 
 // Keep the receipt’s confirmation state, asset and unit. A proposed debit is not a transfer.
 function activityFields({ sol, ss, r, m }) {
@@ -1777,6 +1772,7 @@ function matchesActivityQuery(a, q) {
 
 function activitySearchBox() {
   return el("label", { class: "activity-search-pill", "aria-label": "Filter activity" },
+    icon("search"),
     el("input", {
       class: "activity-search-input", type: "search", placeholder: "Filter activity…",
       value: ui.activityQuery || "", "data-key": "activity-search",
@@ -1786,7 +1782,8 @@ function activitySearchBox() {
 
 function activityTab() {
   const pick = chainPick(), all = activity(), q = (ui.activityQuery || "").trim().toLowerCase();
-  const list = all.filter(KEEP[pick]).filter((row) => matchesActivityQuery(row, q));
+  const list = pick === "all" && !q ? all
+    : all.filter(row => KEEP[pick](row) && matchesActivityQuery(row, q));
   const { proposals, receipts } = zcashHistoryLimits(pick);
   const incomplete = proposals || receipts || solModuleUnread(pick) || solReading(pick)
     || (pick !== "zec" && solActivityFailed());

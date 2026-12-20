@@ -3263,6 +3263,31 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun pairedBalancesDistinguishReadingUnavailableAndSaved() = withActivity { activity ->
+        val identity = PrivateSolanaIdentity("synthetic", "synthetic-fee", SolanaSetupMode.PrivateMainnet)
+        val funds = mutableStateOf<PrivateSolanaFunds>(PrivateSolanaFunds.Reading(null))
+        val actions = PairedOverviewActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+        show(activity) {
+            PairedWalletOverview(page.copy(
+                balance = doc("spendable" to 1_000_000L),
+                privateSolana = SolanaSetupState("Connected", privateIdentity = identity),
+                privateSolanaFunds = funds.value,
+                solanaMode = SolanaSetupMode.PrivateMainnet,
+            ), actions)
+        }
+        revealBySwiping(activity, "Checking balance…")
+        test.runOnMainSync { funds.value = PrivateSolanaFunds.Unavailable(null) }
+        waitFor("Balance unavailable")
+        automation.clearCache()
+        assertFalse(has("Checking balance…"))
+        test.runOnMainSync {
+            funds.value = PrivateSolanaFunds.Reading(PrivateSolanaBalance(44, "1", "5", "0"))
+        }
+        waitFor("Saved private balance")
+        waitFor("1 SOL")
+    }
+
+    @Test
     fun pairedSolanaOpensTheNativePaymentReviewFromHome() = withActivity { activity ->
         val mode = SolanaSetupMode.PrivateMainnet
         val address = "solana-mainnet:02" + "31a9c34826".repeat(19) + "f074ac"

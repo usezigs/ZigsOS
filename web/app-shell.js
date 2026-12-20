@@ -71,10 +71,7 @@ import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planR
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
 import { bindCreatedSiteWallet } from "./app-connected-sites.js";
-import {
-  closeHardwareSetupPreview, hardwareSetupPreviewAvailable, hardwareSetupPreviewBody,
-  isHardwareSetupPreviewOpen, startHardwareSetupPreview,
-} from "./app-hardware-setup.js";
+import { hardwarePreview, hardwareSetupPreviewAvailable } from "./app-hardware-preview.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -1375,7 +1372,7 @@ function marginAck(hidden, update) {
 
 let hardwareExamples;
 function clearCreateDialog() {
-  closeHardwareSetupPreview();
+  hardwarePreview?.closeHardwareSetupPreview();
   hardwareExamples = null;
   skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
@@ -1719,7 +1716,7 @@ function ownershipScreen() {
     "aria-label": title, "aria-describedby": "ownership-hint-" + key,
     onclick: () => chooseOwnership(key) }, ownershipMark(el, key),
     el("span", {}, el("strong", {}, title), el("span", { class: "muted", id: "ownership-hint-" + key }, detail)), icon("chevronRight"));
-  const hardware = hardwareSetupPreviewAvailable();
+  const hardware = hardwarePreview && hardwareSetupPreviewAvailable();
   return frame("Who is this wallet for?", { class: "dialog intent-window intent-ownership",
     onsubmit: ev => ev.preventDefault() },
     el("div", { class: "intent-entry-body" },
@@ -1737,7 +1734,7 @@ function ownershipScreen() {
 function hardwareSetupChoice() {
   return el("button", { class: "intent-entry-choice", type: "button", "data-key": "ownership-hardware",
     "aria-label": "Hardware wallet preview", "aria-describedby": "hardware-entry-hint",
-    onclick: () => startHardwareSetupPreview() },
+    onclick: () => hardwarePreview.startHardwareSetupPreview() },
   el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, icon("key")),
   el("span", {}, el("strong", {}, "Hardware wallet preview"),
     el("span", { class: "muted", id: "hardware-entry-hint" },
@@ -2137,8 +2134,8 @@ function newDialog() {
         ? "Checking the plan and payment amount." : "Keep this window open while the wallet setup is prepared."));
   }
   if (ui.intentEntry === "hardware-examples" && hardwareExamples) return hardwareExamplesDialog();
-  if (isHardwareSetupPreviewOpen()) {
-    const body = hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
+  if (hardwarePreview?.isHardwareSetupPreviewOpen()) {
+    const body = hardwarePreview.hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
       passkeyProtected(), closeCreate);
     return frame("Hardware wallet preview", { class: "dialog intent-window hardware-setup-window",
       onsubmit: ev => ev.preventDefault() }, body);

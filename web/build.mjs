@@ -1,5 +1,6 @@
 import { scopedGlass } from "./build-glass.mjs";
 import { build } from "esbuild";
+import { stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { torBodylessResponses } from "./build-tor-response.mjs";
 
@@ -17,6 +18,12 @@ await build({
   legalComments: "linked",
   logLevel: "info",
 });
+
+// Limit parse and style work on every visit, independent of transport compression.
+for (const [file, limitKiB] of [["app.js", 560], ["app.css", 256]]) {
+  const { size } = await stat(new URL("./openglass-dist/" + file, import.meta.url));
+  if (size > limitKiB * 1024) throw new Error(file + " exceeds " + limitKiB + " KiB");
+}
 
 // WebRTC is a window API. The opaque sandbox hosts an inline-WASM build so its CSP
 // can prohibit native HTTP and sockets. Node-only dynamic imports are unreachable there.

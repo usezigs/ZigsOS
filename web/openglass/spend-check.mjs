@@ -19,16 +19,21 @@ async function fits(panel) {
   assert.deepEqual(overflow, []);
 }
 
-async function cards(page, panel, touch) {
-  // Start without an enabled issuer, then mount the actual host with a signed-out fixture.
-  await panel.getByText("Cards are not available yet", { exact: true }).waitFor();
-  assert.equal(await panel.getByRole("note").locator("button").count(), 0);
-  await page.evaluate(async () => {
-    const { installLiveCardsHost } = await import("/app-cards-preview.js");
-    const { mountLiveCards } = await import("/card-live-host.js");
-    installLiveCardsHost(root => mountLiveCards(root, { payWith: {} }));
-    (await import("/app-loop.js")).draw();
-  });
+async function cards(page, panel, touch, disabled) {
+  if (disabled) {
+    await panel.getByText("Cards are not available yet", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("note").locator("button").count(), 0);
+    await page.evaluate(async () => {
+      const { installLiveCardsHost } = await import("/app-cards-preview.js");
+      const { mountLiveCards } = await import("/card-live-host.js");
+      installLiveCardsHost(root => mountLiveCards(root, { payWith: {} }));
+      (await import("/app-loop.js")).draw();
+    });
+  } else {
+    await panel.getByText("Couldn’t check Cards availability").waitFor();
+    assert.equal(await panel.getByRole("button", { name: "Sign in to Cards" }).count(), 0);
+    await panel.getByRole("button", { name: "Try again" }).click();
+  }
   const button = panel.getByRole("button", { name: "Sign in to Cards", exact: true });
   await panel.locator('[aria-busy="false"]').waitFor();
   assert.ok(await button.isEnabled());
@@ -129,6 +134,13 @@ async function check(width, height, colorScheme) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme,
     hasTouch: touch, reducedMotion: touch ? "reduce" : "no-preference" });
   const page = await context.newPage();
+  const disabled = width === 320;
+  let probes = 0;
+  const cardRequests = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/card-live-host.js" || path === "/api/cards/config") cardRequests.push(path);
+  });
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.name));
   await overviewFixture(context, page, { messaging: true, staticChain: true });
@@ -147,7 +159,11 @@ async function check(width, height, colorScheme) {
       return route.fulfill({ json: { invoice } });
     }
     if (route.request().method() === "GET") {
-      if (url.pathname === "/api/cards/config") return route.fulfill({ json: { enabled: false } });
+      if (url.pathname === "/api/cards/config") {
+        if (disabled) return route.fulfill({ json: { enabled: false } });
+        if (++probes === 1) return route.fulfill({ status: 503, json: {} });
+        return route.fulfill({ json: { enabled: true, product: "usa_prepaid_card" } });
+      }
       if (url.pathname === "/api/cards/pilot")
         return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
       if (url.pathname === "/api/giftcards/products") {
@@ -168,6 +184,7 @@ async function check(width, height, colorScheme) {
     errors.push("unexpected API request");
     return route.abort();
   });
+  assert.deepEqual(cardRequests, []);
   await page.evaluate(async () => {
     (await import("/app-state.js")).ui.tab = "feature-spend";
     (await import("/app-loop.js")).draw();
@@ -182,7 +199,9 @@ async function check(width, height, colorScheme) {
     assert.equal(await panel.locator('.spend-choice[aria-pressed="true"]').count(), 1);
     await fits(panel);
   };
-  await cards(page, panel, touch);
+  await cards(page, panel, touch, disabled);
+  assert.deepEqual(cardRequests, disabled ? ["/api/cards/config", "/card-live-host.js"]
+    : ["/api/cards/config", "/api/cards/config", "/card-live-host.js"]);
   await select("flexa");
   await panel.getByText(/amount and Flexa’s transparent address/).waitFor();
   assert.equal(await panel.locator(".spend-assets > span").count(), 3);

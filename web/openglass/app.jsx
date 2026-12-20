@@ -11,7 +11,7 @@ import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
 import { installSetupMotion } from "./setup-motion.js";
-import { installMotion } from "./motion/index.js";
+import { changesElements, installMotion } from "./motion/index.js";
 import { ZigsIcon } from "./icons/Icon.jsx";
 import { ribbonPaths } from "../ribbon-icons.js";
 import { useButtonHover } from "./use-button-hover.js";
@@ -303,7 +303,16 @@ function schedule() {
   queued = true;
   queueMicrotask(() => { if (!queued) return; queued = false; refresh(); });
 }
-const outsideDraw = new window.MutationObserver(schedule);
+// Glass paints only decoration inside a backdrop. Native outlets still need a
+// second pass when React inserts real controls. Text cannot mount a portal.
+const outsideDraw = new window.MutationObserver(records => {
+  if (records.some(record => {
+    if (!changesElements(record)) return false;
+    if (record.target.closest?.(".openglass-backdrop-slot")) return false;
+    return record.removedNodes.length || record.addedNodes.length !== 1
+      || !record.addedNodes[0].classList?.contains("openglass-backdrop-slot");
+  })) schedule();
+});
 const bridge = installBridge(schedule);
 bridge.flush = () => {
   // The explicit scan sees all earlier mutations. Keep observing the commit

@@ -27,14 +27,14 @@ button[aria-busy=true]:disabled,button[data-copy-state=pending] {
   cursor:progress;
   box-shadow:inset 0 -2px currentColor;
 }
-.sk {
+:is(.sk,.skeleton,.state-skeleton-bar) {
   position:relative; overflow:hidden; display:block; max-inline-size:100%;
   background:var(--skeleton); border-radius:var(--skeleton-radius);
 }
-.sk::after {
+:is(.sk,.skeleton,.state-skeleton-bar)::after {
   content:""; position:absolute; inset:0; transform:translateX(-100%);
   background:linear-gradient(90deg,transparent,var(--skeleton-hi),transparent);
-  animation:zigs-state-sweep 1s linear 3;
+  animation:zigs-state-sweep var(--skeleton-period) linear 3;
 }
 @keyframes zigs-state-sweep { to { transform:translateX(100%); } }
 .sk-balance { inline-size:200px; block-size:48px; }
@@ -80,7 +80,7 @@ button[aria-busy=true]:disabled,button[data-copy-state=pending] {
 .state-banner-body { min-width:0; flex:1; }
 .state-banner-body :is(details,p) { margin-block:var(--space-2) 0; font:var(--font-meta); }
 .state-banner-body pre { white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-mono); }
-@media (prefers-reduced-motion:reduce) { .sk::after { animation:none; } }
+@media (prefers-reduced-motion:reduce), (update:slow), (forced-colors:active) { :is(.sk,.skeleton,.state-skeleton-bar)::after { animation:none; } }
 @media (forced-colors:active) { .state-art,.sk,.state-error { border:1px solid CanvasText; } }
 
 /* The empty panel, text and action stay settled while the small illustration arrives. */

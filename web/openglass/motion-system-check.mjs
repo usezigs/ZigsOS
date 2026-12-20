@@ -140,6 +140,29 @@ try {
   });
   check(Object.values(sharedPolicy).every(Boolean),
     "Shared preference listeners survive one owner, release at zero owners, and recreate cleanly");
+  await page.setViewportSize({ width: 320, height: 140 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    const ledger = document.createElement("div");
+    ledger.className = "activity-ledger";
+    ledger.innerHTML = '<button class="row-item" data-key="test-menu"><span data-address-preview="example">Payment</span></button>';
+    document.body.append(ledger);
+    ledger.firstElementChild.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  });
+  await page.locator(".row-menu-item:focus").waitFor();
+  await page.keyboard.press("End");
+  await settleOverview(page);
+  check(await page.locator(".row-menu").evaluate(menu =>
+    menu.scrollTop > 0 && menu.scrollWidth <= menu.clientWidth + 1 &&
+    document.activeElement === menu.querySelector(".row-menu-item:last-child")),
+  "An enlarged Activity menu scrolls to the last action without dismissing");
+  await page.keyboard.press("Escape");
+  check(await page.locator('[data-key="test-menu"]:focus').count() === 1,
+    "Escape restores the payment row after scrolling within its menu");
+  await page.evaluate(() => {
+    document.querySelector('[data-key="test-menu"]').parentElement.remove();
+    document.documentElement.style.removeProperty("font-size");
+  });
   for (const theme of ["dark", "light"]) for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width < 761 ? 844 : 900 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);

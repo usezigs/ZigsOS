@@ -174,8 +174,8 @@
   --interaction-rest: var(--panel);
 }
 .zigs-openglass .welcome-returning .home-hero .welcome-actions .btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 .zigs-openglass .welcome-returning .home-hero .welcome-secondary-actions :is(.ogui-button, .openglass-control) {
   color: var(--home-muted);
@@ -242,15 +242,14 @@
 
 /* Library actions and native actions held by wallet code share one material hierarchy. */
 :is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control) {
-  min-height: 44px;
+  min-height: var(--tap-min);
   border: 1px solid var(--glass-hairline);
   border-radius: var(--r-control);
   color: var(--text);
   font-family: var(--sans);
   letter-spacing: 0;
   box-shadow: inset 0 1px 0 var(--glass-rim), 0 4px 12px -10px rgb(0 0 0 / .5);
-  transition: background-color 160ms ease-out, border-color 160ms ease-out,
-    box-shadow 160ms ease-out, transform 160ms ease-out;
+  transition: var(--transition-control), box-shadow var(--motion-release) var(--ease);
 }
 :is(.zigs-openglass, .openglass-overlay) .ogui-button {
   background: var(--raised);
@@ -278,19 +277,21 @@
 :is(.zigs-openglass, .openglass-overlay) .ogui-button.side-item::before,
 :is(.zigs-openglass, .openglass-overlay) .ogui-button.side-item::after { display: none; }
 :is(.zigs-openglass, .openglass-overlay) .ogui-icon-button { width: 44px; min-width: 44px; padding: 10px; }
-:is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control):disabled {
-  opacity: .55;
+:is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control):is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  color: var(--muted);
+  background: var(--sunk);
   cursor: not-allowed;
   box-shadow: none;
   transform: none;
 }
 :is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control):focus-visible,
 :is(.zigs-openglass, .openglass-overlay) :is(.input, .ogui-field input, .ogui-field select):focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 @media (hover: hover) {
-  :is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control):hover:not(:disabled) {
+  :is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control):hover:not(:disabled, [aria-disabled="true"]) {
     border-color: color-mix(in srgb, var(--text) 24%, transparent);
     box-shadow: inset 0 1px 0 var(--glass-rim), 0 6px 16px -12px rgb(0 0 0 / .5);
   }
@@ -506,11 +507,11 @@
 :is(.zigs-openglass, .openglass-overlay) .openglass-control[role="tab"][aria-selected="false"] > .openglass-backdrop-slot {
   opacity: .35;
 }
-:is(.zigs-openglass, .openglass-overlay) :is(.activity-filters, .hw-view-choices) > .openglass-control {
+:is(.zigs-openglass, .openglass-overlay) .hw-view-choices > .openglass-control {
   border-color: transparent;
   box-shadow: none;
 }
-:is(.zigs-openglass, .openglass-overlay) :is(.activity-filters, .hw-view-choices) > .openglass-control:not([aria-pressed="true"]) > .openglass-backdrop-slot {
+:is(.zigs-openglass, .openglass-overlay) .hw-view-choices > .openglass-control:not([aria-pressed="true"]) > .openglass-backdrop-slot {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {

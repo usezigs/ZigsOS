@@ -452,7 +452,10 @@ internal fun PairedWalletOverview(page: WalletPage, actions: PairedOverviewActio
                 assets.forEachIndexed { index, asset ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (asset.asset == OverviewAsset.Zec) PairedAssetRow(asset)
-                    else Surface(onClick = actions.privateSolana, enabled = !page.busy) { PairedAssetRow(asset, true) }
+                    else Surface(onClick = actions.privateSolana, enabled = !page.busy) {
+                        PairedAssetRow(asset, opensDetails = true,
+                            reading = page.privateSolanaFunds is PrivateSolanaFunds.Reading)
+                    }
                 }
             }
         }
@@ -621,7 +624,7 @@ private fun IncomingZcashPreview(page: WalletPage) {
 }
 
 @Composable
-private fun PairedAssetRow(balance: OverviewAssetBalance, opensDetails: Boolean = false) {
+private fun PairedAssetRow(balance: OverviewAssetBalance, opensDetails: Boolean = false, reading: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TokenMedallion(balance.asset.symbol, size = 38.dp)
@@ -633,8 +636,11 @@ private fun PairedAssetRow(balance: OverviewAssetBalance, opensDetails: Boolean 
             val privateLabel = balance.privateText
             if (privateLabel != null) {
                 Text(privateLabel, textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium)
-            } else {
+            } else if (reading) {
                 ZigsShimmerBar(Modifier.size(width = 76.dp, height = 18.dp))
+                QuietText("Checking balance…")
+            } else {
+                QuietText("Balance unavailable")
             }
             QuietText(if (balance.privateSaved) "Saved private balance" else "Private")
         }

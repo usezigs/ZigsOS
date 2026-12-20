@@ -216,7 +216,7 @@ dialog::backdrop {
 }
 
 /* Phase 2B: Liquid Glass segmented controls, tab rails, and sliding lens pills. */
-:is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+:is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
   [role="tablist"], .transaction-views, .asset-choices).openglass-sheet {
   isolation: isolate;
   border-radius: 16px;
@@ -224,7 +224,7 @@ dialog::backdrop {
   background: transparent !important;
 }
 
-:is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+:is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
   [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
   :is([aria-selected="true"], [aria-pressed="true"], .active) {
   background: var(--lg-glass-active);
@@ -324,28 +324,26 @@ dialog::backdrop {
   cursor: not-allowed;
 }
 
-/* macOS Liquid Glass floating Menus & ContextMenu (Wallet switcher, Activity row menu, utility popovers). */
-:is(.wallet-picker-panel, .utility-popover, .row-menu).openglass-sheet {
+/* Floating wallet switcher and utility popovers. */
+:is(.wallet-picker-panel, .utility-popover).openglass-sheet {
   border-radius: 16px !important;
   border: 0 !important;
   background: transparent !important;
   box-shadow: 0 20px 52px -16px var(--lg-drop);
 }
 
-:is(.wallet-picker-panel, .utility-popover, .row-menu).openglass-sheet
+:is(.wallet-picker-panel, .utility-popover).openglass-sheet
   > .openglass-backdrop-slot
   > .zigs-glisse-material.lg-glass {
   background-color: var(--panel);
 }
 
-:is(.wallet-picker-panel, .row-menu).openglass-sheet
-  :is(.wallet-picker-row, .row-menu-item) {
+.wallet-picker-panel.openglass-sheet .wallet-picker-row {
   border-radius: 10px;
   transition: background-color 120ms ease;
 }
 
-:is(.wallet-picker-panel, .row-menu).openglass-sheet
-  :is(.wallet-picker-row, .row-menu-item):is(:hover, :focus-visible, [aria-checked="true"]) {
+.wallet-picker-panel.openglass-sheet .wallet-picker-row:is(:hover, :focus-visible, [aria-checked="true"]) {
   background: var(--nav-selected);
   box-shadow: inset 3px 0 var(--focus);
 }
@@ -472,7 +470,7 @@ dialog.command-menu.openglass-sheet .command-menu-input:focus-visible {
     -webkit-backdrop-filter: none !important;
   }
   :root[data-tab-bar] .tab-bar.openglass-sheet,
-  :is(.wallet-picker-panel, .utility-popover, .row-menu, .rule-counter-control).openglass-sheet {
+  :is(.wallet-picker-panel, .utility-popover, .rule-counter-control).openglass-sheet {
     border: 1px solid CanvasText !important;
   }
   :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]) {
@@ -483,14 +481,13 @@ dialog.command-menu.openglass-sheet .command-menu-input:focus-visible {
   :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"])::after {
     display: none;
   }
-  :is(.wallet-picker-panel, .row-menu).openglass-sheet
-    :is(.wallet-picker-row, .row-menu-item):is(:hover, :focus-visible, [aria-checked="true"]) {
+  .wallet-picker-panel.openglass-sheet .wallet-picker-row:is(:hover, :focus-visible, [aria-checked="true"]) {
     background: Highlight !important;
     color: HighlightText !important;
     box-shadow: none;
   }
   dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"],
-  :is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+  :is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
     [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
     :is([aria-selected="true"], [aria-pressed="true"], .active) {
     background: Highlight !important;

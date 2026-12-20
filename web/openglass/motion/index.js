@@ -14,6 +14,12 @@ import { installSheet } from "./sheet.js";
 import { installSwipe } from "./swipe.js";
 import { installTooltip } from "./tooltip.js";
 
+export function changesElements(record) {
+  for (const node of record.addedNodes) if (node.nodeType === 1) return true;
+  for (const node of record.removedNodes) if (node.nodeType === 1) return true;
+  return false;
+}
+
 export function installMotion(root, animate = animateMini) {
   const press = installPress(root);
   const screen = installScreen(root);
@@ -33,12 +39,22 @@ export function installMotion(root, animate = animateMini) {
     section, edgeLight, planCardLight, swipe, message];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
-  const observer = new doc.defaultView.MutationObserver(sync);
+  const observer = new doc.defaultView.MutationObserver(records => {
+    if (records.some(record => record.type === "attributes" || changesElements(record))) {
+      sync();
+      return;
+    }
+    // Text alone can invalidate a tooltip or the last visible chat message.
+    tooltip.sync();
+    if (records.some(record => record.target.closest?.(".chat-log"))) message.sync();
+  });
   observer.observe(doc.body, { subtree: true, childList: true, attributes: true,
     attributeFilter: ["open", "aria-current", "aria-selected", "aria-pressed", "hidden", "inert",
       "class", "role", "data-motion-static", "data-theme"] });
 
   function sync() {
+    // An explicit draw already sees the mutations queued before it.
+    observer.takeRecords();
     if (!destroyed) for (const owner of owners) owner.sync?.();
   }
 

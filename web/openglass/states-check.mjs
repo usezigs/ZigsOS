@@ -50,8 +50,37 @@ try {
   await scene("activity");
   const receive = await empty("No payments yet", "Receive");
   await capture("02-activity-empty");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const groups = page.locator(".ds-choices");
+  assert.equal(await groups.count(), 2);
+  for (const group of await groups.all()) {
+    assert.equal(await group.locator('[aria-pressed="true"]').count(), 1);
+    assert.ok(await group.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+      [...node.querySelectorAll("button")].every(button =>
+        button.offsetHeight >= 44 && button.scrollWidth <= button.clientWidth + 1)));
+  }
+  const filter = page.locator('[data-key="activity-filter-zec"]');
+  await filter.tap();
+  await page.locator('[data-key="activity-filter-zec"][aria-pressed=true]').waitFor();
+  await page.locator('[data-key="activity-filter-all"]').press("Enter");
+  await page.locator('[data-key="activity-filter-all"][aria-pressed=true]').waitFor();
+  const activitySearch = page.getByRole("searchbox", { name: "Filter activity" });
+  assert.ok(await activitySearch.evaluate(input => parseFloat(getComputedStyle(input).fontSize) >= 32));
+  await activitySearch.fill("example");
+  assert.equal(await activitySearch.inputValue(), "example");
+  await activitySearch.clear();
+  assert.equal(await activitySearch.inputValue(), "");
+  assert.ok(await page.locator(".activity-toolbar").evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+  await page.setViewportSize({ width: 390, height: 844 });
   await receive.click();
   await page.getByRole("dialog", { name: /receive/i }).waitFor();
+  assert.equal(await page.locator(".receive-unified .openglass-backdrop-slot").count(), 0);
+  assert.equal(await page.locator("#app > .scrim").evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.backdropFilter || style.webkitBackdropFilter || "none";
+  }), "none");
   await capture("03-receive");
   await page.keyboard.press("Escape");
 

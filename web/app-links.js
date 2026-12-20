@@ -9,7 +9,7 @@ import { render } from "./app-loop.js";
 import { followBusinessRoute } from "./app-plan-navigation.js";
 import { routePaymentRequest } from "./app-shared-wallet-tools.js";
 import { routeBusinessInvite } from "./app-business-invite.js";
-import { hardwareSetupPreviewAvailable, startHardwareSetupPreview } from "./app-hardware-setup.js";
+import { hardwarePreview, hardwareSetupPreviewAvailable } from "./app-hardware-preview.js";
 
 const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link.";
 export const setHash = (h) => { try { history.replaceState(null, "", h); } catch {} };
@@ -110,9 +110,9 @@ function routeHardwarePreview() {
   const fragment = location.hash;
   if (!fragment.startsWith("#hardware/")) return false;
   setHash("#");
-  if (hardwareSetupPreviewAvailable()) {
+  if (hardwarePreview && hardwareSetupPreviewAvailable()) {
     openGroup(null);
-    startHardwareSetupPreview(fragment);
+    hardwarePreview.startHardwareSetupPreview(fragment);
   } else showBanner("bad", "The hardware wallet preview is unavailable in this browser.");
   return true;
 }

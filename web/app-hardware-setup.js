@@ -26,11 +26,7 @@ import { rehearseHardwareRecovery } from "./hardware/recovery-rehearsal.js";
 const testId = "42".repeat(10);
 let active;
 
-export function hardwareSetupPreviewAvailable() {
-  const local = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-  return local && new URL(location.href).searchParams.get("hardware") === "1"
-    && !globalThis.zigsFileSetup && !globalThis.zigsPrivateSession;
-}
+export { hardwareSetupPreviewAvailable } from "./app-hardware-preview.js";
 
 export function startHardwareSetupPreview(fragment = null) {
   closeHardwareSetupPreview();

@@ -1,5 +1,5 @@
-// The Zigs web app. index.html loads this module, so the page needs no inline script. It lists
-// every module of the page, so the browser asks for all of them at once, then starts the page.
+// The transport selector loads this graph together. Optional preview and issuer code
+// loads only when its entry conditions are met.
 import "./qr.js";
 import "./payees.js";
 import "./vault.js";
@@ -223,7 +223,9 @@ import { adoptInviteKey, prepareFileInvite } from "./app-links.js";
 import { startUp } from "./app-account.js";
 import { draw, render, showOffline } from "./app-loop.js";
 import { installSiteConnector } from "./app-connected-sites.js";
+import { prepareHardwarePreview } from "./app-hardware-preview.js";
 
+await prepareHardwarePreview();
 showOffline();
 // Link watchers receive their first snapshot immediately. Subscribe after render is initialized.
 watchSetupLink();
@@ -231,7 +233,4 @@ installSiteConnector();
 if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
 draw();   // the first paint does not wait for the engine
-if (!globalThis.zigsTorWallet && !globalThis.zigsPrivateSession && !globalThis.zigsFileSetup) {
-  void import("./card-live-host.js").catch(() => {});
-}
 loadEngine().then(() => lockedVault ? render() : startUp());

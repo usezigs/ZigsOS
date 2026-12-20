@@ -120,28 +120,14 @@ struct GroupView: View {
     }
 
     private var activityModeToggle: some View {
-        HStack(spacing: 8) {
+        AdaptiveRow(spacing: 8) {
             Button("Approvals") { workspace = .approvals }
                 .buttonStyle(NativePillButtonStyle(selected: workspace == .approvals))
                 .accessibilityAddTraits(workspace == .approvals ? .isSelected : [])
             Button("History") { workspace = .activity }
                 .buttonStyle(NativePillButtonStyle(selected: workspace == .activity))
                 .accessibilityAddTraits(workspace == .activity ? .isSelected : [])
-            Spacer(minLength: 0)
         }
-    }
-}
-
-private struct NativePillButtonStyle: ButtonStyle {
-    let selected: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(selected ? .semibold : .medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(selected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
-            .overlay(Capsule().stroke(selected ? Color.primary.opacity(0.5) : Color.primary.opacity(0.14), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -852,21 +838,16 @@ struct ActivityList: View {
         let shown = limit.map { Array(filtered.prefix($0)) } ?? filtered
         let list = VStack(spacing: 10) {
             if limit == nil && !items.isEmpty {
-                HStack(spacing: 8) {
+                AdaptiveRow(spacing: 8) {
                     ForEach(["All", "Sent", "Received"], id: \.self) { opt in
                         let on = filter == opt
                         Button(opt) {
                             ZigsHaptics.tick()
                             filter = opt
                         }
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(on ? Color.zigsMint.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
-                        .foregroundStyle(on ? Color.zigsMint : Color.primary)
-                        .buttonStyle(.plain)
+                        .buttonStyle(NativePillButtonStyle(selected: on))
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
-                    Spacer()
                 }
                 TextField("Search activity…", text: $query)
                     .textFieldStyle(.roundedBorder)

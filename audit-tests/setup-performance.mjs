@@ -11,6 +11,8 @@ assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 100);
 // Separate diagnostic runs can leave the entry untouched before choosing.
 const pause = Number(process.argv[3] ?? 0);
 assert.ok(Number.isInteger(pause) && pause >= 0 && pause <= 10000);
+const profile = process.argv[4] ?? "constrained";
+assert.ok(["constrained", "broadband"].includes(profile));
 const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
 const sheets = new Set(Array.from(html.matchAll(/<template data-workspace-style>[^>]*href="([^"?]+)/g),
   match => match[1]));
@@ -36,7 +38,9 @@ async function restrict(cdp, origin) {
       ({ urlPattern: scheme + "://*:*/*", block: true })),
   ] });
   await cdp.send("Network.emulateNetworkConditions", {
-    offline: false, latency: 150, downloadThroughput: 250000, uploadThroughput: 100000,
+    offline: false, uploadThroughput: 100000,
+    latency: profile === "constrained" ? 150 : 30,
+    downloadThroughput: profile === "constrained" ? 250000 : 5000000,
   });
 }
 
@@ -90,6 +94,10 @@ async function sample(context, origin, visit) {
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(2000);
     globalThis.layoutShift = 0;
+    globalThis.longTasks = [];
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) globalThis.longTasks.push(entry.duration);
+    }).observe({ type: "longtask", buffered: true });
     // Observe the actual engine announcement without importing anything early.
     // Once the app graph is loaded, observe store readiness on successive frames.
     const watch = new MutationObserver(async () => {
@@ -156,14 +164,22 @@ async function sample(context, origin, visit) {
   // This Chromium measurement must exercise reuse, not a missing hint.
   assert.equal(await page.locator('link[rel="preload"][as="fetch"][href="/pkg/zigs_engine_bg.wasm"]').count(), 1);
   const engineRequests = requests.filter(path => path.endsWith("/zigs_engine_bg.wasm")).length;
+  assert.equal(engineRequests, 1);
+  for (const path of ["/app-hardware-setup.js", "/card-live-host.js", "/api/cards/config"])
+    assert.ok(!requests.includes(path), "Unexpected startup request for " + path);
   const facts = await page.evaluate(async () => {
     const { ui } = await import("/app-state.js");
     const timing = performance.getEntriesByType("resource");
+    const encoded = pattern => timing.reduce((sum, entry) =>
+      pattern.test(new URL(entry.name).pathname) ? sum + entry.encodedBodySize : sum, 0);
     return { selected: ui.createDraft?.ownership, dialogs: document.querySelectorAll(
       '[role="dialog"]:not([hidden])').length,
       engine: globalThis.engineReady, store: globalThis.storeReady,
       paint: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime),
       cls: +globalThis.layoutShift.toFixed(4),
+      fontBytes: encoded(/\.woff2?$/), imageBytes: encoded(/\.(png|svg|webp|jpe?g|avif|ico)$/),
+      engineBytes: encoded(/zigs_engine_bg\.wasm$/),
+      longTasks: globalThis.longTasks.length, maxTaskMs: Math.max(0, ...globalThis.longTasks),
       cacheHits: timing.filter(r => r.transferSize === 0 && r.decodedBodySize > 0).length,
       resources: timing.length };
   });
@@ -193,9 +209,11 @@ try {
   }
   for (const visit of ["cold", "warm"]) {
     const data = rows.filter(r => r.visit === visit);
-    const summary = { visit, runs, pause };
+    const summary = { visit, runs, pause, profile };
     for (const field of ["paint", "choice", "choiceBytes", "engine", "store", "handoff", "bytes",
-      "cls", "cacheHits", "featureRequests", "beforeClick", "workspaceRequests", "engineRequests", "emblemRequests"]) {
+      "cls", "fontBytes", "imageBytes", "engineBytes", "longTasks", "maxTaskMs",
+      "resources", "cacheHits", "featureRequests",
+      "beforeClick", "workspaceRequests", "engineRequests", "emblemRequests"]) {
       const sorted = data.map(r => r[field]).sort((a, b) => a - b);
       const median = (sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2;
       summary[field] = { median, p95: sorted[Math.ceil(runs * .95) - 1] };

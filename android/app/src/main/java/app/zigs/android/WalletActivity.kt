@@ -66,28 +66,30 @@ internal fun WalletActivity(
         page.privateSolanaReceipts.isNotEmpty() || page.privateSolanaPayments.isNotEmpty()
     val hasSolana = hasPublicSolana || hasPrivateSolana
     val filter = if (hasSolana) selected else ActivityFilter.All
-    val all = remember(page.rules.network, page.payments, page.received, page.zcashMempool, page.solanaPayments, page.publicZecSend,
+    val all = remember(page.walletGroup, page.rules.network, page.payments, page.received, page.zcashMempool, page.solanaPayments, page.publicZecSend,
         page.zecMove, page.privateSolanaDeposits, page.privateSolanaReceipts, page.publicSolana?.identity,
         page.publicZec?.identity, page.privateSolanaPayments, page.privateSolanaSendProgress) { walletActivity(page) }
     var direction by rememberSaveable(page.walletGroup) { mutableStateOf("All") }
     var search by rememberSaveable(page.walletGroup) { mutableStateOf("") }
-    val chainRows = all.filter { filter == ActivityFilter.All || it.type.chain == filter }
     val q = search.trim()
-    val rows = chainRows.filter { rec ->
-        val dirOk = when (direction) {
-            "Sent" -> rec.type.direction == "Outgoing"
-            "Received" -> rec.type.direction == "Received" || rec.type.direction == "Incoming preview" || rec.type.direction == "Deposit"
-            "Moves" -> rec.type.direction == "Move"
-            else -> true
-        }
-        val queryOk = q.isEmpty() ||
-            rec.title.contains(q, ignoreCase = true) ||
-            rec.amount.contains(q, ignoreCase = true) ||
-            rec.status.contains(q, ignoreCase = true) ||
-            (rec.walletNote?.contains(q, ignoreCase = true) == true)
-        dirOk && queryOk
-    }
     val localFiltered = direction != "All" || q.isNotEmpty()
+    val rows = remember(all, filter, direction, q) {
+        if (filter == ActivityFilter.All && !localFiltered) all
+        else all.filter { rec ->
+            if (filter != ActivityFilter.All && rec.type.chain != filter) return@filter false
+            val dirOk = when (direction) {
+                "Sent" -> rec.type.direction == "Outgoing"
+                "Received" -> rec.type.direction == "Received" || rec.type.direction == "Incoming preview" || rec.type.direction == "Deposit"
+                "Moves" -> rec.type.direction == "Move"
+                else -> true
+            }
+            dirOk && (q.isEmpty() ||
+                rec.title.contains(q, ignoreCase = true) ||
+                rec.amount.contains(q, ignoreCase = true) ||
+                rec.status.contains(q, ignoreCase = true) ||
+                rec.walletNote?.contains(q, ignoreCase = true) == true)
+        }
+    }
     val zcashIncomplete = filter != ActivityFilter.Solana && (!page.zcashHistoryCurrent || page.connectionError != null)
     val publicSolanaIncomplete = filter != ActivityFilter.Zcash && hasPublicSolana &&
         (!page.solanaHistoryRead || page.solanaPaymentError != null || page.connectionError != null)
@@ -154,7 +156,7 @@ private fun ActivityFilters(
     all: List<WalletActivityRecord>, filter: ActivityFilter, hasSolana: Boolean, select: (ActivityFilter) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val counts = all.groupingBy { it.type.chain }.eachCount()
+    val counts = remember(all) { all.groupingBy { it.type.chain }.eachCount() }
     val options = if (hasSolana) ActivityFilter.entries else listOf(ActivityFilter.Zcash)
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {

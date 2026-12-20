@@ -1,7 +1,7 @@
 // Live host connector for the standalone Zigs U.S. Prepaid Cards Worker (cf-cards/).
 // Keeps the regular Cards tab default-off unless /api/cards/config reports enabled: true.
 import { spendCardExample } from './spend-card-art.js';
-import { installLiveCardsHost } from './app-cards-preview.js';
+export { probeAndInstallLiveCards } from './app-cards-preview.js';
 import {
   confirmCardRecoveryPhrase,
   connectLasoIssuer,
@@ -626,32 +626,4 @@ export function mountLiveCards(root, {
   render();
   void run(loadSession, 'Checking Cards session');
   return () => { clearTimeout(reviewTimer); ac.abort(); };
-}
-
-export async function probeAndInstallLiveCards({
-  fetchFn = globalThis.fetch,
-  onInstalled,
-} = {}) {
-  if (typeof window === 'undefined' || typeof fetchFn !== 'function') return false;
-  try {
-    const res = await fetchFn('/api/cards/config', { credentials: 'omit', cache: 'no-store' });
-    if (!res.ok) return false;
-    const data = await res.json().catch(() => null);
-    if (data?.enabled !== true || data.product !== 'usa_prepaid_card') return false;
-    const installed = installLiveCardsHost((root) => mountLiveCards(root, { fetchFn, config: data }));
-    if (installed && typeof onInstalled === 'function') onInstalled();
-    return installed;
-  } catch {
-    return false;
-  }
-}
-
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  void probeAndInstallLiveCards({
-    onInstalled() {
-      if (document.getElementById('panel-feature-personal-cards')) {
-        void import('./app-loop.js').then((mod) => mod.render?.()).catch(() => {});
-      }
-    },
-  });
 }

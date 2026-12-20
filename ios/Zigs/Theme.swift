@@ -79,6 +79,8 @@ func when(_ ms: Int?) -> String {
 
 /// Shared proportions and motion. Custody and payment state never depend on these values.
 enum Instrument {
+    static let minimumTarget: CGFloat = 44
+    static let controlHeight: CGFloat = 48
     static let cardRadius: CGFloat = 20
     static let controlRadius: CGFloat = 12
     static let sheetRadius: CGFloat = 28
@@ -247,7 +249,7 @@ struct InstrumentScreen: ViewModifier {
 struct InstrumentFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.textFieldStyle(.plain).font(.nativeBody).padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(minHeight: 48)
+            .frame(minHeight: Instrument.controlHeight)
             .background(Color.inset, in: RoundedRectangle(cornerRadius: Instrument.controlRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Instrument.controlRadius, style: .continuous).strokeBorder(Color.controlBoundary))
     }
@@ -292,7 +294,7 @@ struct WalletNavigationItem: View {
         }
         .foregroundStyle(selected ? Color.primary : Color.mist)
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Instrument.controlHeight, alignment: .leading)
         .background {
             if selected {
                 RoundedRectangle(cornerRadius: Instrument.controlRadius, style: .continuous)
@@ -515,6 +517,23 @@ struct CopyFeedback {
 }
 
 /// The same tactile control on iPhone and Mac; never animate a live financial value.
+struct NativePillButtonStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(selected ? .semibold : .medium))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .frame(minWidth: Instrument.minimumTarget, minHeight: Instrument.minimumTarget)
+            .background(selected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? Color.primary : Color.line, lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+            .brightness(configuration.isPressed ? -0.035 : 0)
+    }
+}
+
 struct InstrumentButtonStyle: ButtonStyle {
     var prominent = false
     @Environment(\.isEnabled) private var enabled
@@ -527,7 +546,7 @@ struct InstrumentButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(minWidth: 44, minHeight: 48)
+            .frame(minWidth: Instrument.minimumTarget, minHeight: Instrument.controlHeight)
             .foregroundStyle(enabled ? (prominent ? Color.onAction : destructive ? Color.bad : Color.primary) : Color.mist)
             .background {
                 RoundedRectangle(cornerRadius: Instrument.controlRadius, style: .continuous)
@@ -541,7 +560,7 @@ struct InstrumentButtonStyle: ButtonStyle {
             .shadow(color: .black.opacity(enabled ? (scheme == .dark ? 0.16 : 0.06) : 0), radius: 4, x: 0, y: configuration.isPressed ? 1 : 3)
             .contentShape(RoundedRectangle(cornerRadius: Instrument.controlRadius))
             .brightness(configuration.isPressed && enabled ? -0.035 : 0)
-            .scaleEffect(configuration.isPressed && enabled ? 0.988 : 1)
+            .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.988 : 1)
             .animation(reduceMotion ? nil : Instrument.motion, value: configuration.isPressed)
     }
 }

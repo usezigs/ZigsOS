@@ -279,6 +279,31 @@ export function installLiveCardsHost(mount) {
   return true;
 }
 
+// Check availability before fetching the optional issuer and payment modules.
+export async function probeAndInstallLiveCards({
+  fetchFn = globalThis.fetch,
+  onInstalled,
+  onError,
+} = {}) {
+  if (typeof window === "undefined" || typeof fetchFn !== "function") return false;
+  if (globalThis.zigsTorWallet || globalThis.zigsPrivateSession || globalThis.zigsFileSetup) return false;
+  try {
+    const res = await fetchFn("/api/cards/config", { credentials: "omit", cache: "no-store" });
+    if (res.status === 404) return false;
+    if (!res.ok) throw new Error("Cards unavailable");
+    const data = await res.json();
+    if (data?.enabled === false) return false;
+    if (data?.enabled !== true || data.product !== "usa_prepaid_card") throw new Error("Unknown Cards configuration");
+    const { mountLiveCards } = await import("./card-live-host.js");
+    const installed = installLiveCardsHost((root) => mountLiveCards(root, { fetchFn, config: data }));
+    if (installed && typeof onInstalled === "function") onInstalled();
+    return installed;
+  } catch {
+    onError?.();
+    return false;
+  }
+}
+
 export function cardsPilotView() {
   if (!mountPilot) return null;
   if (!pilotView) {

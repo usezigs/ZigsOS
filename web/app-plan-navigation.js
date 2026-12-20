@@ -11,7 +11,7 @@ import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, load
   planState, plansFeatureEnabled, refreshBusiness } from "./app-plan-state.js";
 import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
-import { cardsPilotView } from "./app-cards-preview.js";
+import { cardsPilotView, probeAndInstallLiveCards } from "./app-cards-preview.js";
 import { giftCardsView } from "./app-giftcards.js";
 import { PLANS_TAB, plansView } from "./app-plans-view.js";
 
@@ -112,7 +112,27 @@ const SPEND_OPTIONS = [
   ["giftcards", "Gift cards", "Browse brands"],
 ];
 
+let cardsAvailability;
+function checkCardsAvailability() {
+  cardsAvailability = "checking";
+  void probeAndInstallLiveCards({ onError() { cardsAvailability = "unknown"; } }).then(() => {
+    if (cardsAvailability === "checking") cardsAvailability = "checked";
+    if (document.getElementById("spend-cards-status")) render();
+  });
+}
+
 function cardsFallbackPanel() {
+  if (!cardsAvailability) checkCardsAvailability();
+  if (cardsAvailability !== "checked") {
+    const checking = cardsAvailability === "checking";
+    return el("div", { class: "spend-stage", id: "spend-cards-status" }, spendCardExample(),
+      el("div", { class: "spend-copy" },
+        el("h2", { role: "status" }, checking ? "Checking Cards availability…" : "Couldn’t check Cards availability"),
+        checking ? null : el("button", { type: "button", class: "btn", onclick: () => {
+          checkCardsAvailability();
+          render();
+        } }, "Try again")));
+  }
   return el("div", { class: "spend-stage" }, spendCardExample(),
     el("div", { class: "spend-copy", role: "note" },
       el("h2", {}, "Cards are not available yet"),
