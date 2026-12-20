@@ -894,7 +894,7 @@ export function showOffline() {
   const row = document.getElementById("side-net-status");
   if (row) {
     row.dataset.status = offline ? "warn" : "ok";
-    row.title = offline ? "Offline — waiting for connection" : "Connected";
+    row.title = offline ? "Offline — waiting for connection" : "Browser online";
   }
 }
 window.addEventListener("online", showOffline);

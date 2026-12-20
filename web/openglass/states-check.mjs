@@ -37,7 +37,7 @@ async function capture(name) {
 }
 
 try {
-  await overviewFixture(context, page);
+  await overviewFixture(context, page, { staticChain: true });
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js");
     state.g.name = "W".repeat(40);
@@ -59,6 +59,7 @@ try {
   const loading = page.locator(".state-loading-approval[aria-busy=true]");
   await loading.waitFor();
   assert.equal(await loading.getByRole("status").innerText(), "Reading Zcash payment proposals");
+  assert.ok((await loading.getByRole("status").boundingBox()).height > 10);
   assert.equal(await loading.locator(".sk:not([aria-hidden=true])").count(), 0);
   await capture("04-approvals-loading");
   await scene("approvals");
@@ -92,12 +93,13 @@ try {
   await page.evaluate(async () => (await import("/app-state.js"))
     .showBanner("bad", "The local connection could not be reached."));
   const connection = page.locator("#offline");
-  const retry = connection.getByRole("button", { name: "Try again", exact: true });
+  const retry = connection.locator("#connection-retry");
   await retry.scrollIntoViewIfNeeded();
-  assert.match(await connection.getByRole("status").innerText(), /Your funds are safe/);
+  assert.match(await connection.getByRole("status").innerText(), /payment status may be out of date/);
   await capture("08-settings-and-connection");
   await context.setOffline(true);
   await retry.click();
+  await connection.getByText(/Still offline/).waitFor();
   assert.equal(await connection.isVisible(), true, "offline retry keeps the persistent notice");
   await connection.getByRole("button", { name: "Dismiss connection notice" }).click();
   await connection.waitFor({ state: "hidden" });

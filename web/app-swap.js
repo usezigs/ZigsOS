@@ -104,12 +104,24 @@ const ZEC_STATES = Object.freeze({
   SUCCESS: 'Provider reports SOL payout sent. Check the transaction and your wallet’s public SOL balance.',
   REFUNDED: 'NEAR Intents reports a ZEC refund. Check the refund address and any transaction reference on Zcash.',
 });
-const swapState = (live, uncertainProposal = false) => (!live.status ? 'Asking NEAR Intents for the state of the swap…'
+const swapState = (live, uncertainProposal = false) => (live.statusError
+  ? 'Provider status unavailable. Check the existing deposit before sending anything else.'
+  : !live.status ? 'Asking NEAR Intents for the state of the swap…'
   : uncertainProposal && live.status.status === 'PENDING_DEPOSIT' ? 'The provider is still waiting for a deposit.'
   : swapDestination(live) === 'usdc' && live.status.status === 'SUCCESS'
     ? 'Provider reports USDC payout sent. Check the receiving Solana wallet to confirm it.'
   : (live.from === 'zec' && ZEC_STATES[live.status.status]) || SWAP_STATES[live.status.status] || SWAP_STATES.other);
 const SWAP_ATTENTION = new Set(['FAILED', 'REFUNDED', 'INCOMPLETE_DEPOSIT', 'other']);
+const SAVED_STATUS = new Map([
+  ['PENDING_DEPOSIT', 'Provider was waiting for a deposit'],
+  ['KNOWN_DEPOSIT_TX', 'Provider detected a deposit · confirmation pending'],
+  ['INCOMPLETE_DEPOSIT', 'Provider reported an incomplete deposit'],
+  ['PROCESSING', 'Provider was processing the swap'],
+  ['SUCCESS', 'Provider payout sent · check wallet receipt'],
+  ['REFUNDED', 'Provider reported a refund · check refund address'],
+  ['FAILED', 'Provider reported a failed swap · check deposit'],
+]);
+const savedStatus = status => SAVED_STATUS.get(status) || 'Provider status unavailable';
 const estimateTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 const estimateExpiry = (until) => el('time', { datetime: new Date(until).toISOString() }, estimateTime.format(until));
 const utc = (iso) => iso.slice(0, 10) + ' ' + iso.slice(11, 19) + ' UTC';
@@ -421,7 +433,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
           historyActions.push(track);
           return el('details', { class: 'workflow-details' },
             el('summary', {}, record.from.toUpperCase() + ' → ' + swapDestination(record).toUpperCase()
-              + ' · ' + record.swap.deadline.slice(0, 10) + ' · ' + (record.progress?.status || 'Outcome unknown')),
+              + ' · ' + record.swap.deadline.slice(0, 10) + ' · ' + savedStatus(record.progress?.status)),
             ...(uncertainty ? [text('swap-error', uncertainty)] : []),
             el('dl', { class: 'swap-review-details' },
               detail('Quote ID', record.swap.correlationId || 'Not supplied'),
@@ -610,10 +622,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const receipt = swapDestination(record) === 'zec'
       && source.receipt?.(record.swap, record.status?.destinationTxs);
     if (receipt?.confirmed && receipt.meetsMinimum) return 'Private ZEC confirmed in wallet';
-    const status = record.status?.status;
-    if (status === 'PENDING_DEPOSIT') return 'Provider was waiting for a deposit';
-    if (status === 'SUCCESS') return 'Provider payout sent · check wallet receipt';
-    return status ? 'Last provider status: ' + status : 'Provider status unavailable';
+    return savedStatus(record.status?.status);
   }
   function drawContext() {
     sourceLine.textContent = 'Source wallet: ' + (source.name || 'no wallet selected') + '. '
@@ -967,7 +976,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (live.collapsed) {
       shown = null;
       const uncertainty = proposalUncertainty(live.proposal, live.status?.status);
-      const attention = SWAP_ATTENTION.has(live.status?.status);
+      const attention = live.statusError || SWAP_ATTENTION.has(live.status?.status);
       const closed = model.swapExpired() || SWAP_FINAL.includes(live.status?.status);
       const busyMark = uncertainty || attention || closed ? null
         : globalThis.zigsGlass?.spinner?.({}, { size: 'sm' })
@@ -1019,6 +1028,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     depositCopy.disabled = !payOn(live);
     const tx = (name, list) => (list?.length ? [detail(name, list.map(addressText))] : []);
     if (live.from === 'zec') depositCopy.textContent = zecProposal ? 'Open deposit payment' : 'Review deposit payment';
+    if (live.group) depositCopy.textContent = live.proposal?.busy ? 'Preparing proposal…'
+      : live.funding === 'private' ? 'Propose private SOL withdrawal' : 'Propose the payment';
     const destination = SWAP_ASSETS.find((a) => a.key === swapDestination(live));
     const receipt = destination.key === 'zec' && source.id === live.walletId
       ? source.receipt?.(live.swap, live.status?.destinationTxs) : null;
@@ -1121,10 +1132,13 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       walletPays ? 'Approvals and deposit confirmation' : 'Deposit confirmation', 'Provider processing',
       ...(swapDestination(live) === 'zec' ? ['Private ZEC detection', 'Wallet confirmation']
         : ['Verify public ' + swapDestination(live).toUpperCase() + ' in recipient wallet'])];
-    return labels.map((label, i) =>
-      el('li', { class: i < step || confirmed ? 'is-complete' : i === step ? 'is-current' : '',
+    return labels.map((label, i) => {
+      const done = i < step || confirmed;
+      return el('li', { class: done ? 'is-complete' : i === step ? 'is-current' : '',
         ...(i === step && !confirmed ? { 'aria-current': 'step' } : {}) },
-        el('span', { 'aria-hidden': 'true' }, i < step || confirmed ? '✓' : String(i + 1)), label));
+        el('span', { 'aria-hidden': 'true' }, done ? '✓' : String(i + 1)),
+        done ? el('span', { class: 'sr-only' }, 'Completed · ') : null, label);
+    });
   }
   // From SOL, the person copies the address and pays from a wallet outside Zigs. From ZEC, the
   // button opens Send with the payment of the deposit, from the open wallet only when the swap pays
@@ -1134,10 +1148,13 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     return z?.pay && z.recipient === w.recipient && z.refundTo === w.refundTo ? z.pay : null;
   }
   const groupOk = (live) => groupPay(source, live, model.clock.now());
-  // The button of a deposit that this wallet pays is on only while the open wallet can pay it.
-  // The copy button of a payment from outside is always on.
+  // A delayed interaction must still refer to the current, open funding window.
+  function fundingOpen(live) {
+    return model.value.live === live && !model.swapExpired()
+      && (!live.status || live.status.status === 'PENDING_DEPOSIT');
+  }
   function payOn(live) {
-    if (!source.live || live.restored && !live.verified) return false;
+    if (!fundingOpen(live) || !source.live || live.restored && !live.verified) return false;
     if (swapPrivacyProblem(live)) return false;
     if (live.storageError || (model.journal && !live.saved)) return false;
     if (live.group) return groupOk(live);
@@ -1146,7 +1163,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   }
   // A click can come after the margin and before the next redraw: it redraws the button as off.
   async function proposeGroup(live) {
-    if (!groupOk(live)) { update(); return; }
+    if (!payOn(live)) { update(); return; }
     const payer = source.solGroup, walletId = source.id;
     if (swapDestination(live) === 'usdc') {
       live.proposal = { busy: true };
@@ -1170,7 +1187,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       live.proposal = null; update(); return;
     }
     if (source.id !== walletId || source.solGroup?.refundTo !== payer.refundTo
-      || model.value.live !== live || swapPrivacyProblem(live)
+      || !fundingOpen(live) || swapPrivacyProblem(live)
       || !sameGroup(source, live.swap) || Date.parse(live.swap.deadline) - model.clock.now() < GROUP_MARGIN_MS) {
       live.proposal = { outcome: 'not-started', error: 'The wallet or quote availability changed. Check the active wallet and quote.',
         attempted: swapDestination(live) === 'usdc' };

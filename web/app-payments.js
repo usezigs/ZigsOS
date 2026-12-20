@@ -784,7 +784,7 @@ function holdBlocker() {
   if (ui.proposing) return ui.proposing === "review" ? REVIEWING : PROPOSING;
   if (curChain()?.stalled) return RECONNECT;
   // ponytail: the engine does not know about unmined spends and would pick the same notes again.
-  if (inFlight().length) return "A payment is waiting for its block. Send again in a minute.";
+  if (inFlight().length) return "A payment is waiting for its block. Check Activity before sending again.";
   if (state.sessions.some(isOpen)) return OPEN_TEXT;
   return heldApprovals().length ? "A payment that you approved can still go on chain. Send "
     + "again when a block holds it or it expires. After a cancel, open that payment to release "

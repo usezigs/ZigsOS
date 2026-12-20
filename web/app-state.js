@@ -51,7 +51,9 @@ export function showConnectionNotice(show) {
   if (!box || !status || box.hidden === !show) return;
   box.hidden = !show;
   status.textContent = show
-    ? "Can't reach Zigs. Your funds are safe; some actions are paused." : "";
+    ? "Can’t reach Zigs. Balances and payment status may be out of date." : "";
+  const retry = byId("connection-retry");
+  if (retry) retry.textContent = globalThis.navigator?.onLine === false ? "Try again" : "Reload page";
 }
 
 export function showBanner(kind, text, feedback = null) {
@@ -71,6 +73,7 @@ export function showBanner(kind, text, feedback = null) {
     details.hidden = !feedback?.detail;
     byId("banner-detail").textContent = feedback?.detail ?? "";
     byId("banner-copy").textContent = "Copy details";
+    byId("banner-copy").disabled = false;
     const fallback = "No automatic retry is available. Check the current state " +
       "before repeating the action.";
     recovery.textContent = feedback ? feedback.recovery ?? fallback : "";
@@ -145,12 +148,23 @@ for (const event of ["pointerleave", "focusout"]) {
 document.addEventListener("visibilitychange", () => document.hidden ? pauseBanner() : resumeBanner());
 byId("connection-close")?.addEventListener?.("click", () => showConnectionNotice(false));
 byId("connection-retry")?.addEventListener?.("click", () => {
-  if (navigator.onLine === false) showConnectionNotice(true);
-  else location.reload();
+  if (navigator.onLine === false) {
+    byId("connection-status").textContent = "Still offline. Reconnect and check payment status before trying another payment.";
+    return;
+  }
+  byId("connection-status").textContent = "Reloading Zigs…";
+  location.reload();
 });
-byId("banner-copy")?.addEventListener?.("click", async () => {
+byId("banner-copy")?.addEventListener?.("click", async ({ currentTarget: button }) => {
+  const shown = banner;
+  button.disabled = true;
+  button.textContent = "Copying…";
+  let label = "Could not copy";
   try {
     await navigator.clipboard.writeText(byId("banner-detail").textContent);
-    byId("banner-copy").textContent = "Copied";
-  } catch { byId("banner-copy").textContent = "Could not copy"; }
+    label = "Copied";
+  } catch { /* Keep the details available for manual selection. */ }
+  if (shown !== banner) return;
+  button.textContent = label;
+  button.disabled = false;
 });

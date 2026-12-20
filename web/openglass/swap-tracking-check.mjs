@@ -46,8 +46,9 @@ async function mount(from, theme) {
         refundTo: from === "sol" ? sol : source.zec.refundTo, recipient: from === "sol" ? zec : sol,
         deadline: new Date(now + 3600000).toISOString(), correlationId: "synthetic-receipt" },
       status: { status: "PENDING_DEPOSIT", swap: { confidentiality: "public" }, originTxs: [], destinationTxs: [] } };
-    globalThis.tracking.update = (status, { receipt, expired, differentRoute } = {}) => {
+    globalThis.tracking.update = (status, { receipt, expired, differentRoute, failedRead } = {}) => {
       const live = view.model.value.live;
+      live.statusError = failedRead ? "Synthetic read failure" : "";
       globalThis.tracking.receipt = receipt;
       live.status = { status, swap: status === "unknown" ? {} : { confidentiality: differentRoute ? "basic" : "public" },
         originTxs: [], destinationTxs: [],
@@ -119,6 +120,10 @@ try {
       const fund = deposit.getByRole("button", { name: from === "sol" ? "Propose the payment" : "Review deposit payment", exact: true });
       if (!baseline) {
         assert.equal(await fund.isEnabled(), true, "a matching, active fixture quote has its existing funding action");
+        await update("PENDING_DEPOSIT", { failedRead: true });
+        assert.match(await statusText(), /Provider status unavailable/);
+        assert.equal(await fund.isDisabled(), true);
+        assert.doesNotMatch(await deposit.innerText(), /Waiting for your deposit|Pay exactly|Pay before/);
         await update("unknown");
         assert.match(await statusText(), /does not list this swap yet/);
         assert.equal(await fund.isDisabled(), true, "an unlisted swap has not confirmed its route");

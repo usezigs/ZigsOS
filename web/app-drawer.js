@@ -4,7 +4,7 @@ import { busy, log, showBanner, state, ui } from "./app-state.js";
 import { about, counted, elapsed, fmtZec, J, short, when, zecText } from "./app-kit.js";
 import { lockedVault, sec } from "./app-keystore.js";
 import { allSeated, localSeats, seatIds, signersOf } from "./app-seats.js";
-import { curChain, curNet, explorerText, inFlight, netName } from "./app-chain.js";
+import { curChain, curNet, explorerText, inFlight, netName, runSync } from "./app-chain.js";
 import { Z } from "./app-engine.js";
 import { canWriteAs, mayAct } from "./app-filter.js";
 import {
@@ -18,7 +18,7 @@ import { guidedEnabled } from "./app-guided-setup.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import {
   approvalKept, approve, broadcastTx, cancelPayment, ended, expired, expiryAt, expiryOf, finalizeTx,
-  heldApprovals, holdEnd, inspectOf, landed, releaseHold,
+  heldApprovals, holdEnd, inspectOf, isLastKnownZcashBalance, landed, releaseHold,
   approvalChanged, noApproval, priorityTimes, proofStalled, proposeAgain, recipientCheck, resendTx,
   sendRefusal, signingLost, signingSeen, signingStarted, tooLate, firstApprovers, refusedFinal,
   approvedTxid, markOf, sinceOf, stoppedHere, syncedHere, verdict,
@@ -367,7 +367,7 @@ function sessionDrawer(ss) {
   const paymentView = record ? "record" : "approve";
   const approvals = approvalRecords(ss);
   const outcome = guard(headline, ss, refused, rc, approvals, record ? checkedReceipt : null);
-  const syncNotice = receiptSyncNotice(ss);
+  const syncNotice = receiptSyncNotice(ss, record);
   const context = el("div", { class: "review-context", "data-review": "context" },
     el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
       el("strong", {}, groupName(state.gid))),
@@ -401,7 +401,7 @@ function sessionDrawer(ss) {
         swapDeposit: swapDeadline(ss.note) !== null
           && ss.payees?.length === 1 && read.lines.some(l => isPayee(l) && l.pool === "Transparent"),
         balance: curChain()?.bal?.spendable,
-        observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null }) : null,
+        observedAt: isLastKnownZcashBalance(curChain()) ? null : curChain()?.balAt }) : null,
       read ? guard(breakdown, read, ss) : null,
       paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
@@ -432,16 +432,30 @@ function activityReceiptLink(ss) {
       } }, icon("activity"), "Open Activity record", icon("chevronRight")));
 }
 
-function receiptSyncNotice(ss) {
+function receiptSyncNotice(ss, record) {
   const chain = curChain();
-  if (!chain?.syncing && !chain?.error) return null;
+  if (!chain?.syncing && !chain?.error && !isLastKnownZcashBalance(chain)) return null;
   const included = landed(ss);
   if (!ss.broadcastTxid && !included) return null;
-  const status = chain.error ? "The latest Zcash sync failed." : "Refreshing Zcash block data…";
+  const phase = chain.syncing ? "refreshing" : chain.error ? "failed" : "behind";
+  const status = { refreshing: "Refreshing Zcash block data…", failed: "The latest Zcash sync failed.",
+    behind: "This wallet hasn’t reached the latest Zcash block." }[phase];
   const context = included || syncedHere() ? "Block status comes from the last available sync."
     : "Block status is unavailable until a sync finishes.";
-  return el("p", { class: "callout small", role: "status", "data-receipt-sync": chain.error ? "failed" : "refreshing" },
-    status + " " + context);
+  const last = when(chain.balAt);
+  const retryKey = "receipt-refresh:" + state.gid + ":" + ss.id;
+  return el("div", { class: "callout small", "data-receipt-sync": phase },
+    el("p", { role: "status" }, status + " " + context,
+      last ? [" Last sync ", el("time", { datetime: new Date(chain.balAt).toISOString() }, last)] : null),
+    !Z || chain.syncing ? null : el("button", { type: "button", class: "btn sm", "data-key": retryKey,
+      onclick: ({ currentTarget }) => {
+        if (!currentTarget.isConnected || chain !== curChain() || lockedVault || chain.syncing) return;
+        if (document.activeElement === currentTarget) {
+          focusAfter(record ? "payment-record-title" : "payment-review-title", true, { from: retryKey });
+        }
+        void runSync(chain);
+      },
+    }, "Refresh block status"));
 }
 
 function approvalReminder(ss) {

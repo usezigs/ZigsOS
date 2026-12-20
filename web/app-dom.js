@@ -3,7 +3,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { qrSvg } from "./qr.js";
 import { memoShown } from "./payees.js";
 import { chunks, finite } from "./util.js";
-import { clearBadBanner, log, showBanner, showError, state, ui } from "./app-state.js";
+import { banner, clearBadBanner, log, showBanner, showError, state, ui } from "./app-state.js";
 import { initials, short, ZEC_FMT } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import { isMe, localSeats, seatMine, seatNameOf } from "./app-seats.js";
@@ -56,7 +56,7 @@ export function stateSkeleton(shape, status) {
       sk("circle"), sk("bubble"))),
   };
   return el("section", { class: "state-loading state-loading-" + shape, "aria-busy": "true" },
-    el("span", { class: "sr-only", role: "status" }, status), body[shape]?.() ?? rows);
+    el("span", { class: "state-loading-label", role: "status" }, status), body[shape]?.() ?? rows);
 }
 
 export function errorPanel({ title, help, action, detail, reference }) {
@@ -113,13 +113,20 @@ export function setNote(hint, text, cls) {
 export const act = (fn, { requestedFocusKey = null } = {}) => async (ev) => {
   ev.preventDefault();
   const b = ev.currentTarget, key = document.activeElement.dataset.key;
-  if (b) b.disabled = true;
+  const previous = banner;
+  if (b) {
+    b.disabled = true;
+    b.setAttribute?.("aria-busy", "true");
+  }
   try {
     await fn(ev);
-    clearBadBanner();
+    clearBadBanner(previous);
   } catch (e) { if (!e.shown) showError(e); }
   finally {
-    if (b) b.disabled = false;
+    if (b) {
+      b.disabled = false;
+      b.removeAttribute?.("aria-busy");
+    }
     if (!wantFocus?.force || wantFocus.key !== requestedFocusKey) focusAfter(key, false);
     render(); react();
   }
@@ -140,13 +147,19 @@ export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, 
     if (prepareCopy && !complete) return;
     const current = ++attempt;
     clearTimeout(reset);
-    if (reset !== undefined) { idle(b); reset = undefined; }
+    mark.replaceChildren(makeIcon("copy"));
+    words.replaceChildren(document.createTextNode("Copying…"));
+    b.setAttribute("data-copy-state", "pending");
     let copied = false;
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
       copied = true;
     } catch { /* Report the clipboard result below. */ }
-    if (current !== attempt || (complete && !complete(copied))) return;
+    if (current !== attempt) return;
+    if (complete && !complete(copied)) {
+      if (b.isConnected) idle(b);
+      return;
+    }
     if (b.isConnected) {
       b.setAttribute("data-copy-state", copied ? "copied" : "denied");
       mark.replaceChildren(makeIcon(copied ? "check" : "copy"));
@@ -210,7 +223,7 @@ export function avatar(i, cls = "") {
 const STATUS = {
   collecting: ["Approvals open", "warn"], signing: ["Signing", "info"],
   signed: ["Ready to prove", "info"], proving: ["Building proof", "info"],
-  complete: ["Ready to send", "ok"], broadcast: ["Confirming", "info"], failed: ["Failed", "bad"],
+  complete: ["Ready to send", "info"], broadcast: ["Confirming", "info"], failed: ["Failed", "bad"],
   cancelled: ["Cancelled", ""],
 };
 // The chip asks for a check where the headline does ("Check the payment"): after signing, only

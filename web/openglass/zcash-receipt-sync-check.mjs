@@ -173,12 +173,28 @@ try {
     }
     await capture("failed", width);
 
-    await page.evaluate(async () => { globalThis.receiptSyncFixture.start(); await globalThis.receiptSyncFixture.finish(false); });
+    await page.evaluate(() => globalThis.receiptSyncFixture.start());
+    if (!baseline) assert.match(await syncNotice.innerText(), /Refreshing Zcash block data/);
+    await page.evaluate(() => globalThis.receiptSyncFixture.finish(false));
     const fresh = await page.evaluate(() => globalThis.receiptSyncFixture.facts());
     assert.ok(fresh.lastRead > first.lastRead && !fresh.failed && !fresh.syncing && fresh.included);
     assert.equal(await syncNotice.count(), 0, "A new successful refresh removes the limitation");
     assert.equal(await heading.innerText(), blockEvidence, "A successful refresh preserves the existing block evidence");
     await capture("recovered", width);
+    if (!baseline) {
+      await page.evaluate(async () => {
+        const { bal } = (await import("/app-chain.js")).curChain();
+        bal.tip = bal.height + 3;
+        (await import("/app-loop.js")).draw();
+      });
+      assert.match(await syncNotice.innerText(), /hasn’t reached the latest Zcash block/);
+      assert.equal(await heading.innerText(), blockEvidence);
+      assert.equal(await syncNotice.locator("time").getAttribute("datetime"), new Date(fresh.lastRead).toISOString());
+      await syncNotice.getByRole("button", { name: "Refresh block status" }).press("Enter");
+      await syncNotice.waitFor({ state: "detached" });
+      assert.equal(await heading.innerText(), blockEvidence);
+      assert.ok(await page.evaluate(() => globalThis.receiptSyncFixture.facts().lastRead) > fresh.lastRead);
+    }
 
     if (!baseline) {
       await page.evaluate(async () => {

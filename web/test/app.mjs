@@ -1400,7 +1400,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     setAttribute(k, v) { this.attrs[k] = String(v); }
     removeAttribute(k) { delete this.attrs[k]; }
     get isConnected() { return !this.removed; }
-    addEventListener(type, fn) { this.on[type] = fn; }
+    addEventListener(type, fn) {
+      const previous = this.on[type];
+      this.on[type] = previous ? event => { previous(event); return fn(event); } : fn;
+    }
     replaceChildren(...x) { this.kids = x; }
     querySelector(selector) {
       return all(this, (node) => node !== this && selector.startsWith(".")
@@ -1793,6 +1796,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.match(textOf(lastKnownZero), /The last known balance does not cover the network fee/);
     t.setChain({ ...chainOf({ spendable: 1e8, pending: 0 }), error: "Synthetic refresh failure" });
     assert.match(displayedBalance(t.sendDialog()), /Last known available.*1\.00/i);
+    assert.equal(named(t.sendDialog(), "button", "Max").attrs.disabled, "");
+    assert.match(textOf(t.sendDialog()), /Refresh the balance to use Max/);
     t.setChain(chainOf(null));
     const sessions = () => [...data.keys()].filter((k) => k.includes("/sessions/")).join();
     const stored = sessions();
@@ -2379,7 +2384,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       let refuse;
       clipboard.delay = new Promise((_, reject) => { refuse = reject; });
       const earlier = copyBtn.on.click({ currentTarget: copyBtn });
-      assert.equal(textOf(copyBtn), "Copy address", "a new copy clears the earlier confirmation while pending");
+      assert.equal(textOf(copyBtn), "Copying…", "a new copy clears the earlier confirmation while pending");
       clipboard.delay = null;
       t.ui.receive = false;
       await copyBtn.on.click({ currentTarget: copyBtn });
@@ -7180,7 +7185,7 @@ async function runAcctSync() {
     fire("offline");
     assert.equal(box.hidden, false, "offline, the line shows");
     assert.equal(attributes.get("data-net-state"), "offline");
-    assert.equal(status.textContent, "Can't reach Zigs. Your funds are safe; some actions are paused.");
+    assert.match(status.textContent, /Balances and payment status may be out of date/);
     browser({ onLine: true });
     fire("online");
     assert.equal(box.hidden, true, "back online, the line goes away");

@@ -1121,13 +1121,15 @@ function receiveCard() {
 export function syncLine(c) {
   if (!c) return el("div", { class: "sync" }, el("span", {}, el("span", { class: "dot" }), "Sync starts after this device checks the address."));
   const p = c.bal;
-  const text = c.error ? "Sync failed" : p ? "Up to date · block " + p.height.toLocaleString() : "Ready";
-  const indicator = el("span", { class: "dot " + (c.error ? "bad" : "ok") });
+  const status = zecBalanceStatus(c);
+  const block = Number.isSafeInteger(p?.height) ? " · block " + p.height.toLocaleString() : "";
+  const indicator = el("span", { class: "dot " + (!status ? "ok" : c.error && !c.syncing ? "bad" : "") });
   return el("div", { style: "display:grid;gap:8px" },
     el("div", { class: "sync" },
-      el("span", {}, indicator, text),
-      el("button", { class: "btn ghost sm", type: "button", onclick: act(() => runSync(c)) }, "Refresh")),
-    c.error ? el("div", { class: "callout bad" }, c.error) : null);
+      el("span", { role: "status" }, indicator, (status || "Up to date") + block),
+      el("button", { class: "btn ghost sm", type: "button", disabled: !!c.syncing,
+        onclick: act(() => runSync(c)) }, c.syncing ? "Refreshing…" : "Refresh")),
+    c.error && !c.syncing ? el("div", { class: "callout bad" }, c.error) : null);
 }
 
 // Zcash and Solana rows in one list, newest first. Received ZEC carries only a block height;

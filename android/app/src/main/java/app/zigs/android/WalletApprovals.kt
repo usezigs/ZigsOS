@@ -111,7 +111,8 @@ private fun ApprovalGroups(
     }
     if (notices.isNotEmpty() || showEmpty && groups.isEmpty()) {
         WalletPanel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (notices.isEmpty()) Text("No payments waiting for approval", style = MaterialTheme.typography.titleMedium)
                 else notices.forEach { StatusText(it) }
             }

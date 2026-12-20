@@ -10,7 +10,11 @@ async function fits(panel) {
   const overflow = await panel.evaluate(root => {
     const boxes = [root, ...root.querySelectorAll(
       ".spend-options,.spend-stage,.spend-copy,.spend-brands,.spend-choice,.spend-search")];
-    return boxes.filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className);
+    return boxes.filter(box => box.scrollWidth > box.clientWidth + 1).map(box => ({
+      name: box.id || box.className, width: box.clientWidth, content: box.scrollWidth,
+      elements: Array.from(box.querySelectorAll("*")).filter(child =>
+        child.getBoundingClientRect().right > box.getBoundingClientRect().right + 1).map(child => child.className),
+    }));
   });
   assert.deepEqual(overflow, []);
 }
@@ -53,6 +57,71 @@ async function cards(page, panel, touch) {
   await panel.getByText("Restore existing card wallet").press("Enter");
   await panel.locator("textarea").waitFor();
   await fits(panel);
+}
+
+async function cardStatus(page) {
+  await page.clock.install();
+  await page.evaluate(async () => {
+    const { mountLiveCards } = await import("/card-live-host.js");
+    const { CARD_SOLANA_CHAIN } = await import("/card-laso-signin.js");
+    const { CARD_USDC_MINT } = await import("/card-payment-signer.js");
+    const root = document.createElement("div");
+    root.id = "order-fixture";
+    document.querySelector("#app").replaceChildren(root);
+    const payer = "2".repeat(44), payee = "3".repeat(44), feePayer = "4".repeat(44);
+    const order = { id: "fixture-order", state: "uncertain", payer, faceCents: 500,
+      paymentUsdcAtomic: "5000000", providerFeeUsdcAtomic: "0" };
+    let inventory = 0, checks = 0;
+    const fetchFn = async url => {
+      const path = new URL(url).pathname.slice("/api/cards/pilot".length);
+      if (!path) return Response.json({ payer, issuerConnected: true, order });
+      if (path === "/cards") {
+        if (!inventory++) return Response.json({}, { status: 503 });
+        return Response.json({ items: [{ orderId: "older", lastFour: "4242", faceCents: 500, expiry: "12/30" }] });
+      }
+      if (path === "/cards/older") return Response.json({ status: "pending", displayState: "pending" });
+      if (path.endsWith("/reconcile")) {
+        if (!checks++) return Response.json({ order: { ...order, id: "other", state: "funded" } });
+        return Response.json({ order: { ...order, state: "funded" } });
+      }
+      if (path.endsWith("/review")) {
+        const validUntil = Date.now() + 30000;
+        return Response.json({
+          order: { ...order, state: "paymentReview", challenge: { id: "example", payee, feePayer,
+            amountUsdcAtomic: order.paymentUsdcAtomic, validUntil } },
+          approval: { x402Version: 2, product: "usa_prepaid_card", resourceUrl: "https://laso.finance/get-card?amount=5",
+            scheme: "exact", network: CARD_SOLANA_CHAIN, asset: CARD_USDC_MINT, payTo: payee,
+            paymentUsdcAtomic: order.paymentUsdcAtomic, faceCents: 500, providerFeeUsdcAtomic: "0",
+            feePayer, validUntil, maxTimeoutSeconds: 60 },
+        });
+      }
+      throw new Error("Unexpected card request");
+    };
+    mountLiveCards(root, { payWith: {}, indexedDB: null, fetchFn });
+  });
+  const panel = page.locator("#order-fixture");
+  const action = name => panel.getByRole("button", { name, exact: true });
+  await panel.getByText("Payment outcome unknown").waitFor();
+  assert.equal(await action("Approve & pay USDC").count(), 0);
+  await panel.getByText(/Couldn’t refresh issued cards/).waitFor();
+  await action("Refresh issued cards").click();
+  await action("Check balance").click();
+  await panel.getByText(/Card details pending/).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /undefined|NaN|\$0\.00/);
+  await action("Check order status").click();
+  await panel.getByRole("alert").filter({ hasText: /match the status/ }).waitFor();
+  assert.equal(await action("Review payment quote").count(), 0);
+  await action("Check order status").click();
+  await action("Review payment quote").click();
+  await action("Approve & pay USDC").waitFor();
+  await panel.getByText("Provider fee 0 USDC").waitFor();
+  assert.match(await panel.innerText(), /Network fee paid by 4{44}/);
+  await fits(panel);
+  await action("Approve & pay USDC").focus();
+  await page.clock.fastForward(31000);
+  await panel.getByRole("heading", { name: "Quote expired" }).waitFor();
+  assert.equal(await action("Approve & pay USDC").count(), 0);
+  assert.ok(await action("Review payment quote").evaluate(button => button === document.activeElement));
 }
 
 async function check(width, height, colorScheme) {
@@ -180,7 +249,10 @@ async function check(width, height, colorScheme) {
     const { sol } = await import("/app-sol.js");
     const draft = sol.ctl.compose;
     sol.ctl.compose = { review: { asset: "sol" } };
+    ui.sendAsset = "sol";
     if (giftInvoiceReference()) throw new Error("Invoice shown in a private Solana review");
+    ui.sendAsset = "zec";
+    if (!giftInvoiceReference()) throw new Error("Cached Solana review hid the invoice on ZEC");
     sol.ctl.compose = draft;
     if (!giftInvoiceReference()) throw new Error("Invoice missing after leaving review");
   });
@@ -229,6 +301,7 @@ async function check(width, height, colorScheme) {
   await select("flexa");
   await panel.getByRole("button", { name: "Pay a Flexa link via Send" }).click();
   await page.locator("#panel-send").waitFor();
+  await cardStatus(page);
   await context.close();
 }
 

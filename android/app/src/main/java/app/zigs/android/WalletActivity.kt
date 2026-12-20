@@ -69,8 +69,8 @@ internal fun WalletActivity(
     val all = remember(page.rules.network, page.payments, page.received, page.zcashMempool, page.solanaPayments, page.publicZecSend,
         page.zecMove, page.privateSolanaDeposits, page.privateSolanaReceipts, page.publicSolana?.identity,
         page.publicZec?.identity, page.privateSolanaPayments, page.privateSolanaSendProgress) { walletActivity(page) }
-    var direction by rememberSaveable { mutableStateOf("All") }
-    var search by rememberSaveable { mutableStateOf("") }
+    var direction by rememberSaveable(page.walletGroup) { mutableStateOf("All") }
+    var search by rememberSaveable(page.walletGroup) { mutableStateOf("") }
     val chainRows = all.filter { filter == ActivityFilter.All || it.type.chain == filter }
     val q = search.trim()
     val rows = chainRows.filter { rec ->
@@ -88,16 +88,16 @@ internal fun WalletActivity(
         dirOk && queryOk
     }
     val localFiltered = direction != "All" || q.isNotEmpty()
-    val zcashIncomplete = filter != ActivityFilter.Solana && !page.zcashHistoryCurrent
+    val zcashIncomplete = filter != ActivityFilter.Solana && (!page.zcashHistoryCurrent || page.connectionError != null)
     val publicSolanaIncomplete = filter != ActivityFilter.Zcash && hasPublicSolana &&
         (!page.solanaHistoryRead || page.solanaPaymentError != null || page.connectionError != null)
     val privateSolanaIncomplete = filter != ActivityFilter.Zcash && page.privateSolana?.privateIdentity != null &&
-        (!page.privateSolanaHistoryRead || page.connectionError != null)
+        (!page.privateSolanaHistoryRead || page.privateSolanaApprovalError != null || page.connectionError != null)
     val incomplete = zcashIncomplete || publicSolanaIncomplete || privateSolanaIncomplete
 
     ScreenTitle("Activity")
     ActivityFilters(all, filter, hasSolana, actions.select)
-    if (all.isNotEmpty()) {
+    if (all.isNotEmpty() || localFiltered) {
         val view = LocalView.current
         WalletChoices(
             labels = listOf("All", "Sent", "Received", "Moves"),
@@ -111,19 +111,21 @@ internal fun WalletActivity(
     }
     ActivityToolbar(page, rows, filter, export, incomplete, actions.export)
     ActivityHealth(page, zcashIncomplete, publicSolanaIncomplete, privateSolanaIncomplete, actions.refresh)
-    if (rows.isEmpty() && !incomplete) {
-        if (localFiltered && chainRows.isNotEmpty()) {
+    if (rows.isEmpty()) {
+        if (localFiltered) {
             WalletPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("No matching activity", style = MaterialTheme.typography.titleMedium)
+                    Text(if (incomplete) "No matches in the available records" else "No matching activity",
+                        style = MaterialTheme.typography.titleMedium)
                     QuietText("Try clearing your search or switching back to All.")
                     WalletAction("Clear filters", primary = false) {
                         direction = "All"
                         search = ""
+                        if (filter != ActivityFilter.All) actions.select(ActivityFilter.All)
                     }
                 }
             }
-        } else {
+        } else if (!incomplete) {
             EmptyActivity(all.isEmpty(), filter, actions)
         }
     }

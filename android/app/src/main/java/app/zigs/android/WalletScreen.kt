@@ -2379,7 +2379,9 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 barTabs.forEach { section ->
                     val item = appearance(section)
-                    val selected = route == section || section == Route.More && (route in portfolioRoutes || route == Route.Cards)
+                    val hostsApprovals = !zcashOnly && section == Route.Activity
+                    val selected = route == section || hostsApprovals && route == Route.Approvals ||
+                        section == Route.More && (route in portfolioRoutes || route == Route.Cards)
                     val shape = RoundedCornerShape(24.dp)
                     val highlight by animateColorAsState(
                         if (selected) scheme.surfaceContainerHigh else scheme.surface,
@@ -2398,12 +2400,15 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                             stateDescription = if (unread > 0) "$expanded · ${unreadMessagesLabel(unread)}" else expanded
                         }
                     } else Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onTap)
-                        .then(badgeState(section, unread, approvalsWaiting))
+                        .then(if (hostsApprovals && approvalsWaiting > 0) Modifier.semantics {
+                            stateDescription = "Approvals, $approvalsWaiting waiting for you"
+                        } else badgeState(section, unread, approvalsWaiting))
                     Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(shape).then(state)
                         .then(action).padding(horizontal = 2.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                        SectionGlyph(item.icon, section, unread, approvalsWaiting, tint)
+                        SectionGlyph(item.icon, if (hostsApprovals) Route.Approvals else section,
+                            unread, approvalsWaiting, tint)
                         Text(if (section == Route.Send) "Pay" else item.label,
                             sectionLabelSemantics(section, approvalsWaiting), style = labelStyle,
                             textAlign = TextAlign.Center, color = tint)

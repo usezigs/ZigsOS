@@ -22,16 +22,27 @@ const PRESETS_USD = [50, 100, 250, 500, 1000];
 const TERMINAL_STATES = new Set(['ready', 'credit', 'cancelled']);
 const LABELS = {
   funded: 'Ready to review',
-  paymentReview: 'Quote ready',
+  paymentReview: 'Review required',
   dispatching: 'Payment status pending',
   uncertain: 'Payment outcome unknown',
   issuing: 'Payment confirmed · issuance pending',
-  ready: 'Card ready',
+  ready: 'Card issued',
   credit: 'Provider credit recorded',
   cancelled: 'Order canceled',
 };
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const dollars = (cents) => currency.format(cents / 100);
+
+function cardSummary(card) {
+  if (card?.status !== 'ready') return 'Card details pending. Check again before using this card.';
+  const name = 'Card ending in ' + card.lastFour + ' · Expires ' + card.expiry;
+  if (card.displayState === 'expired') return name + ' · Expired';
+  if (card.displayState === 'depleted') return name + ' · Balance spent';
+  if (card.displayState !== 'ready' || !Number.isSafeInteger(card.balanceCents)) return name + ' · Balance unavailable';
+  const asOf = card.balanceAsOf || card.observedAt;
+  return name + ' · Last reported balance ' + dollars(card.balanceCents)
+    + (asOf ? ' · ' + new Date(asOf).toLocaleString() : '');
+}
 
 function usdc(atomic) {
   if (typeof atomic !== 'string' || !/^\d{1,20}$/.test(atomic)) return 'Unavailable';
@@ -234,6 +245,9 @@ export function mountLiveCards(root, {
   let issuedCards = [];
   let cardsCursor = null;
   let selectedCard = null;
+  let inventoryFailed = false;
+  let submissionUnknown = false;
+  let reviewTimer;
   let creatingNew = false;
   let busy = false;
   let payWithHost = payWith;
@@ -288,9 +302,14 @@ export function mountLiveCards(root, {
     render();
     try {
       await action();
-      notice.textContent = '';
+      notice.textContent = action === checkStatus ? 'Status checked.' : '';
     } catch (e) {
-      if (e?.code === 'sign_in') session = null;
+      if (e?.code === 'sign_in') {
+        session = null;
+        issuedCards = [];
+        selectedCard = maskedCard = currentReview = null;
+        submissionUnknown = false;
+      }
       if (e?.code === 'issuer_connection_required' && session) {
         session = { ...session, issuerConnected: false };
       }
@@ -303,12 +322,17 @@ export function mountLiveCards(root, {
   }
 
   async function refreshInventory() {
+    inventoryFailed = false;
     if (!session?.payer) { issuedCards = []; cardsCursor = null; return; }
     try {
       const inv = await client.listCards();
-      issuedCards = inv?.items ?? [];
+      if (!Array.isArray(inv?.items)) throw new Error('Card list unavailable.');
+      issuedCards = inv.items;
       cardsCursor = inv?.cursor ?? null;
-    } catch { /* keep existing inventory on transient error */ }
+    } catch (error) {
+      if (error.code === 'sign_in') throw error;
+      inventoryFailed = true;
+    }
   }
 
   async function loadMoreCards() {
@@ -319,8 +343,18 @@ export function mountLiveCards(root, {
   }
 
   async function inspectCard(item) {
+    selectedCard = null;
+    if (item.orderId === order?.id) maskedCard = null;
     const summary = await client.readCard(item.orderId);
+    if (item.orderId === order?.id) maskedCard = summary;
     selectedCard = { orderId: item.orderId, faceCents: item.faceCents, ...summary };
+  }
+
+  async function refreshIssuedCard() {
+    maskedCard = null;
+    if (selectedCard?.orderId === order.id) selectedCard = null;
+    try { maskedCard = await client.readCard(order.id); }
+    catch (error) { if (error.code === 'sign_in') throw error; }
   }
 
   async function loadSession() {
@@ -333,9 +367,7 @@ export function mountLiveCards(root, {
       currentReview = null;
     }
     shortfall = null;
-    if (order?.state === 'ready') {
-      try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
-    }
+    if (order?.state === 'ready') await refreshIssuedCard();
     await refreshInventory();
   }
 
@@ -408,19 +440,29 @@ export function mountLiveCards(root, {
     const id = await ensureIdentity();
     const review = currentReview;
     currentReview = null;
-    const res = await client.submitOrder(review, { ownerId: id.ownerId });
-    order = res.order;
+    try {
+      const res = await client.submitOrder(review, { ownerId: id.ownerId });
+      order = res.order;
+    } catch (error) {
+      submissionUnknown = error.code === 'payment_unknown';
+      throw error;
+    }
     if (order.state === 'ready') {
-      try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
+      await refreshIssuedCard();
       await refreshInventory();
     }
   }
 
   async function checkStatus() {
-    const res = await client.reconcileOrder(order.id);
+    const res = submissionUnknown ? await client.readOrder(order.id) : await client.reconcileOrder(order.id);
+    if (res.order?.id !== order.id || res.order.payer !== order.payer
+      || res.order.paymentUsdcAtomic !== order.paymentUsdcAtomic || res.order.faceCents !== order.faceCents) {
+      throw new Error('Couldn’t match the status to this order. Check again before paying.');
+    }
     order = res.order;
+    submissionUnknown = false;
     if (order.state === 'ready') {
-      maskedCard = await client.readCard(order.id);
+      await refreshIssuedCard();
       await refreshInventory();
     }
   }
@@ -481,36 +523,64 @@ export function mountLiveCards(root, {
   }
 
   function renderOrder() {
+    const state = submissionUnknown ? 'uncertain' : order.state;
+    const terms = state === 'paymentReview' && currentReview?.order?.id === order.id ? currentReview.approval : null;
+    const remaining = terms ? terms.validUntil - now() : 0;
+    const heading = el('h2', LABELS[state] || 'Check order status');
     work.append(
-      el('h2', LABELS[order.state] || order.state),
+      heading,
       el('p', `${dollars(order.faceCents)} prepaid card · ${usdc(order.paymentUsdcAtomic)}`),
+      el('p', 'Solana Mainnet · Card account ' + order.payer, { class: 'mono small' }),
+      el('p', 'Order reference ' + order.id, { class: 'mono small' }),
     );
-    if (maskedCard) {
-      const summary = `Card ending in ${maskedCard.lastFour} · Expires ${maskedCard.expiry}`
-        + ` · Balance ${dollars(maskedCard.balanceCents)}`;
-      work.append(el('p', summary));
+    if (state === 'ready') {
+      work.append(el('p', maskedCard ? cardSummary(maskedCard) : 'Card details unavailable. Check order status to refresh.'));
+    } else if (state === 'uncertain' || state === 'dispatching') {
+      work.append(el('p', 'This payment may have settled. Check this order before making another payment.'));
     }
     const actions = el('div', '', { class: 'row' });
-    const hasReview = order.state === 'paymentReview' && currentReview?.order?.id === order.id;
-    if (order.state === 'funded' || (order.state === 'paymentReview' && !hasReview)) {
+    if (terms && remaining <= 0) heading.textContent = 'Quote expired';
+    if (state === 'funded' || (state === 'paymentReview' && remaining <= 0)) {
       actions.append(btn('Review payment quote', reviewCurrent, true));
     }
-    if (hasReview) {
-      actions.append(btn('Approve & pay USDC', submitCurrent, true));
+    if (terms && remaining > 0) {
+      heading.textContent = 'Review payment';
+      const pay = btn('Approve & pay USDC', submitCurrent, true);
+      reviewTimer = setTimeout(() => {
+        if (busy || !pay.isConnected) return;
+        const focused = document.activeElement === pay;
+        const refresh = btn('Review payment quote', reviewCurrent, true);
+        heading.textContent = 'Quote expired';
+        notice.textContent = 'Quote expired. Review a new quote before paying.';
+        pay.replaceWith(refresh);
+        if (focused) refresh.focus();
+      }, remaining);
+      work.append(
+        el('p', 'Recipient ' + terms.payTo, { class: 'mono small' }),
+        el('p', 'Provider fee ' + usdc(terms.providerFeeUsdcAtomic)),
+        el('p', 'Network fee paid by ' + terms.feePayer, { class: 'mono small' }),
+        el('p', 'Quote expires ' + new Date(terms.validUntil).toLocaleString()),
+        el('p', 'Approval submits this USDC payment. A confirmed transfer cannot be reversed.'),
+      );
+      actions.append(pay);
     }
-    if (['ready', 'credit'].includes(order.state)) {
+    if (['ready', 'credit'].includes(state)) {
       actions.append(btn('Issue another card', startNewCard, true));
     }
-    if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(order.state)) {
-      actions.append(btn('Check order status', checkStatus, order.state !== 'ready'));
+    if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(state)) {
+      actions.append(btn('Check order status', checkStatus, state !== 'ready'));
     }
-    if (['funded', 'paymentReview'].includes(order.state)) {
+    if (['funded', 'paymentReview'].includes(state)) {
       actions.append(btn('Cancel order', cancelCurrent));
     }
     work.append(actions);
   }
 
   function renderInventory() {
+    if (inventoryFailed) {
+      work.append(el('p', 'Couldn’t refresh issued cards. The list may be incomplete.', { role: 'status' }),
+        btn('Refresh issued cards', refreshInventory));
+    }
     if (!issuedCards.length) return;
     const section = el('section', '', { class: 'stack' });
     section.append(el('h3', 'Your issued cards'));
@@ -522,11 +592,7 @@ export function mountLiveCards(root, {
       );
       section.append(row);
       if (selectedCard?.orderId === item.orderId) {
-        const bal = selectedCard.status === 'ready'
-          ? `Remaining balance: ${dollars(selectedCard.balanceCents)}`
-            + ` · Status: ${selectedCard.displayState}`
-          : 'Card status pending';
-        section.append(el('p', bal, { class: 'small muted' }));
+        section.append(el('p', cardSummary(selectedCard), { class: 'small muted' }));
       }
     }
     if (cardsCursor) section.append(btn('Load older cards', loadMoreCards));
@@ -534,6 +600,8 @@ export function mountLiveCards(root, {
   }
 
   function render() {
+    clearTimeout(reviewTimer);
+    if (ac.signal.aborted) return;
     work.replaceChildren();
     work.setAttribute('aria-busy', String(busy));
     if (renderOnboarding()) return;
@@ -557,7 +625,7 @@ export function mountLiveCards(root, {
 
   render();
   void run(loadSession, 'Checking Cards session');
-  return () => ac.abort();
+  return () => { clearTimeout(reviewTimer); ac.abort(); };
 }
 
 export async function probeAndInstallLiveCards({

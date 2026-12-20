@@ -586,7 +586,9 @@ function solComposerUnavailableText() {
 const fromSide = () => (sharedReady() && ui.solFrom?.gid === state.gid ? ui.solFrom.side
   : "private");
 const reviewing = () => solOpenHere() && !!sol.ctl.compose?.review;
-export { reviewing as reviewingPrivateSolana };
+export function reviewingPrivateSolana() {
+  return (ui.sendAsset === "sol" || ui.sendAsset === "usdc") && !plainOn() && reviewing();
+}
 function fromSwitch() {
   if (!sharedReady() || reviewing()) return null;
   const side = fromSide();

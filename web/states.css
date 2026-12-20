@@ -20,6 +20,13 @@
   display:grid; gap:var(--space-3); padding:var(--space-4) var(--panel-pad);
   min-width:0;
 }
+.state-loading-label {
+  color:var(--muted); font:var(--font-meta); overflow-wrap:anywhere;
+}
+button[aria-busy=true]:disabled,button[data-copy-state=pending] {
+  cursor:progress;
+  box-shadow:inset 0 -2px currentColor;
+}
 .sk {
   position:relative; overflow:hidden; display:block; max-inline-size:100%;
   background:var(--skeleton); border-radius:var(--skeleton-radius);

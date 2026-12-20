@@ -124,10 +124,15 @@ private fun privateSolanaReceiptApproval(
 internal fun WalletPage.approvalReadNotices(): List<String> = listOfNotNull(
     if (connectionError != null) "Zcash approvals could not be updated."
     else "Checking Zcash approvals…".takeUnless { zcashHistoryCurrent },
-    solanaPaymentError ?: "Reading public Solana approvals…".takeIf { publicSolana?.identity != null && !solanaHistoryRead },
-    privateSolanaApprovalError ?: "Reading private Solana approvals…".takeIf {
-        privateSolana?.privateIdentity != null && !privateSolanaHistoryRead
-    },
+    solanaPaymentError ?: approvalNotice("public", publicSolana?.identity != null, solanaHistoryRead),
+    privateSolanaApprovalError ?: approvalNotice("private", privateSolana?.privateIdentity != null, privateSolanaHistoryRead),
     zecMoveError,
     publicZecSendError,
 )
+
+private fun WalletPage.approvalNotice(side: String, configured: Boolean, read: Boolean): String? = when {
+    !configured -> null
+    connectionError != null -> "Refresh to check the latest $side Solana approvals."
+    !read -> "Reading $side Solana approvals…"
+    else -> null
+}

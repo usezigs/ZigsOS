@@ -2,5 +2,5 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Zigs Connector settings</title><link rel="stylesheet" href="options.css">
 <main><h1>Connect to your Zigs wallet</h1><p>Enter the HTTPS origin where you open Zigs. Verify it independently before saving. The connector sends website requests to this origin; your signing shares stay in the wallet.</p>
-<form><label for="origin">Zigs wallet origin</label><input id="origin" type="url" placeholder="https://wallet.example.com" required autocomplete="off"><button type="submit">Save wallet origin</button></form>
+<form><label for="origin">Zigs wallet origin</label><input id="origin" type="url" aria-describedby="status" placeholder="https://wallet.example.com" required autocomplete="off"><button type="submit">Save wallet origin</button></form>
 <p id="status" role="status"></p><p>Changing this origin disconnects websites. Use HTTP only for a wallet running on localhost. The connector supports reviewed SOL and USDC transfers prepared by Zigs, with device approvals.</p></main><script src="options.js"></script></html>

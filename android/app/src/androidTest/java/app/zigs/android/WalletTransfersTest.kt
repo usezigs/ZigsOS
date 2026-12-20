@@ -3635,9 +3635,9 @@ class WalletTransfersTest {
         revealBySwiping(activity, "Public ZEC balance is incomplete")
         waitUntilHidden("Private $80.00 · Public $20.00")
         setBalances(funds.copy(total = 0))
-        revealBySwiping(activity, "Everything is private")
+        revealBySwiping(activity, "Private $80.00 · Public $0.00")
         setBalances(funds, private = 0L)
-        revealBySwiping(activity, "Everything is public")
+        revealBySwiping(activity, "Private $0.00 · Public $20.00")
         setBalances(funds.copy(total = 0), private = 0L)
         waitUntilHidden("Wallet balance split")
     }
@@ -4982,6 +4982,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(displayed.value, null, wallet) {} } }
         }
+        tapWalletControl("Activity")
         tapWalletControl("Approvals")
         waitFor("Checking Zcash approvals…")
         waitFor("Reading public Solana approvals…")
@@ -5006,7 +5007,8 @@ class WalletTransfersTest {
                 canReview = false, canCheck = true, txId = "synthetic-unverified"), current.solanaPayments.last()))
         }
         tapWalletControl("Home")
-        tapWalletControl("Approvals, 1 waiting for you")
+        tapWalletControl("Activity")
+        tapWalletControl("Approvals (1)")
         revealBySwiping(activity, "Needs attention")
         revealBySwiping(activity, "Send USDC")
         press("Send USDC")
@@ -5139,12 +5141,18 @@ class WalletTransfersTest {
         press("Activity")
         waitFor("Reading private Solana activity…")
         waitUntilHidden("No payments yet")
+        test.runOnMainSync {
+            displayed.value = displayed.value.copy(privateSolanaHistoryRead = true,
+                privateSolanaApprovalError = "Synthetic read failure")
+        }
+        waitFor("Private Solana history may be incomplete.")
+        assertFalse(has("No payments yet"))
         test.runOnMainSync { displayed.value = displayed.value.copy(connectionError = "Synthetic connection error") }
         waitFor("Private Solana history may be incomplete.")
         revealOnHome(activity, "Try again")
         capture(activity, "activity-private-history")
         test.runOnMainSync {
-            displayed.value = displayed.value.copy(connectionError = null, privateSolanaHistoryRead = true)
+            displayed.value = displayed.value.copy(connectionError = null, privateSolanaApprovalError = null)
         }
         revealOnHome(activity, "No payments yet")
         waitUntilHidden("Reading private Solana activity…")
@@ -5383,7 +5391,8 @@ class WalletTransfersTest {
         revealOnHome(activity, "View all approvals")
         capture(activity, "standard-wallet-approvals-preview")
         automation.clearCache()
-        waitFor("Approvals, 1 waiting for you")
+        assertEquals("Approvals, 1 waiting for you",
+            waitFor("Activity", AccessibilityNodeInfo.ACTION_CLICK).stateDescription?.toString())
         press("View all approvals")
         revealBySwiping(activity, "Send USDC")
     }

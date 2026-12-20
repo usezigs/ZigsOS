@@ -20,9 +20,10 @@ struct SessionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     BalancePanel {
                         let fee = (try? ins.get()).map(networkFee)
-                        SectionLabel(text: fee == nil ? "Payment" : "Leaves the wallet")
+                        SectionLabel(text: fee == nil ? "Proposed payment" : "Proposed total")
                         Money(zat: ss.amount + (fee ?? 0), size: 34, sign: "out")
                         if let fee { Text("Includes the \(zec(fee)) network fee").font(.nativeCaption).foregroundStyle(Color.mist) }
+                        else { Text("Network fee unavailable. Check the transaction before approving.").font(.nativeCaption).foregroundStyle(Color.bad) }
                         Text("Proposed by \(model.proposerName(ss)) · \(when(ss.doc.int("createdAt")))")
                             .font(.nativeCaption).foregroundStyle(Color.mist)
                     }
@@ -37,10 +38,9 @@ struct SessionView: View {
                     if let final = ss.doc.doc("final") {
                         Card {
                             Text("Transaction").font(.nativeHeadline)
-                            Detail(label: "ID") { Text(final.str("txid") ?? "").font(.nativeCaption.monospaced()).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
+                            Detail(label: "ID") { Text(final.str("txid") ?? "Unavailable").font(.nativeCaption.monospaced()).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                             if let ms = final.int("ms") { Detail(label: "Proof time") { Text(String(format: "%.1f s", Double(ms) / 1000)) } }
                         }
-                        if has(ss.doc["broadcastTxid"]) { ChainView() }
                     }
                 }
                 .padding(20).frame(maxWidth: 840).frame(maxWidth: .infinity)
@@ -55,7 +55,7 @@ struct SessionView: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    let s = statusLabels[ss.status] ?? (ss.status, .plain)
+                    let s = model.paymentBadge(ss)
                     Badge(text: s.0, kind: s.1)
                 }
             }
@@ -317,7 +317,8 @@ struct Breakdown: View {
         Card {
             SectionLabel(text: "What this payment does")
             ForEach(Array(lines.filter { !isNote($0) }.enumerated()), id: \.offset) { _, l in
-                Line(label: "To \(short(l.str("who") ?? "", 10))", zat: l.int("value") ?? 0)
+                let visibility = l.str("pool") == "Transparent" ? " · Public" : ""
+                Line(label: "To \(short(l.str("who") ?? "", 10))\(visibility)", zat: l.int("value") ?? 0)
             }
             Line(label: "Network fee", zat: networkFee(ins), muted: true)
             SectionLabel(text: "Funds used")
@@ -329,6 +330,7 @@ struct Breakdown: View {
             Text("This \(deviceName) decoded this from the transaction itself, not from the proposer's description.")
                 .font(.nativeCaption).foregroundStyle(Color.mist)
         }
+        ChainView(outputs: lines.filter { $0.str("kind") == "output" && !isNote($0) })
     }
 
     private struct Line: View {
@@ -346,20 +348,30 @@ struct Breakdown: View {
     }
 }
 
-/// What anyone who reads the blockchain learns about a sent payment.
+/// Explain public outputs before approval using the decoded transaction.
 struct ChainView: View {
+    let outputs: [Doc]
+
     var body: some View {
         Card {
             SectionLabel(text: "What the chain sees")
-            Text("One shielded transaction.").font(.nativeSubheadline)
-            ForEach(["Recipients", "Amounts", "Signers", "Approval rule"], id: \.self) { item in
+            if outputs.contains(where: { $0.str("pool") == "Transparent" }) {
+                Text("Anyone can see each public recipient’s address and amount on Zcash. Check these details before approving.")
+                    .font(.nativeSubheadline).foregroundStyle(Color.signal)
+            } else if !outputs.isEmpty && outputs.allSatisfy({ ["Orchard", "Ironwood"].contains($0.str("pool") ?? "") }) {
+                Text("Shielded recipient addresses and amounts are hidden.").font(.nativeSubheadline)
+            } else {
+                Text("Recipient privacy could not be verified.").font(.nativeSubheadline).foregroundStyle(Color.signal)
+            }
+            ForEach(["Signers", "Approval rule"], id: \.self) { item in
                 HStack {
                     Text(item).font(.nativeSubheadline).foregroundStyle(Color.mist)
                     Spacer()
                     Text("Hidden").font(.nativeSubheadline.weight(.medium))
                 }
             }
-            Text("The fee and the number of actions are public.").font(.nativeCaption).foregroundStyle(Color.mist)
+            Text("The fee and the number of actions are public. One recipient can involve several actions.")
+                .font(.nativeCaption).foregroundStyle(Color.mist)
             Text("The expiry height is public too. Zigs sets it up to one day after the proposal, and a standard wallet sets it about 50 minutes ahead. So the expiry height can show that Zigs made this payment. Few wallets pay a priority fee, so a priority fee can mark a payment too.")
                 .font(.nativeCaption).foregroundStyle(Color.mist)
         }
@@ -390,13 +402,31 @@ struct Timeline: View {
             Step(state: ss.doc.doc("final") != nil ? .done : proving ? .now : .later, no: 4, title: "Proof",
                  text: ss.doc.doc("final") != nil ? "Proof built and the whole transaction checked."
                      : proving ? "A signer's device is building the proof…" : "Any signer can build the zero-knowledge proof once the payment is signed.")
-            Step(state: has(ss.doc["broadcastTxid"]) ? .done : has(ss.doc["broadcastError"]) ? .bad : ss.doc.doc("final") != nil ? .now : .later,
-                 no: 5, title: "Sent to the network",
-                 text: has(ss.doc["broadcastTxid"]) ? "Sent \(when(ss.doc.int("broadcastAt")))."
-                     : ss.doc.str("broadcastError") ?? (ss.doc.doc("final") != nil ? "Any signer can send the finished transaction." : "Available after the proof."))
-            Text("Opening the explorer shares your IP address and this transaction ID with that service.")
-                .font(.nativeCaption).foregroundStyle(Color.mist)
-            if let txid = ss.doc.str("broadcastTxid"), let url = URL(string: model.state.net.explorer + txid) {
+            if model.inSyncedBlock(ss) {
+                Step(state: .done, no: 5, title: "In a block", text: "A synced Zcash block contains the prepared transaction.")
+                SyncLine()
+            } else if has(ss.doc["broadcastTxid"]) {
+                let matched = ss.doc.str("broadcastTxid") != nil && ss.doc.str("broadcastTxid") == ss.doc.doc("final")?.str("txid")
+                Step(state: matched ? .now : .bad, no: 5, title: matched ? "Awaiting confirmation" : "Submission unverified",
+                     text: matched ? "A signer reported submission \(when(ss.doc.int("broadcastAt"))). Check the next sync before sending again."
+                         : "The submitted ID could not be matched to this payment. Check with the other signers before retrying.")
+                SyncLine()
+            } else if has(ss.doc["broadcastError"]) {
+                Step(state: .bad, no: 5, title: "Check submission",
+                     text: "Check the transaction ID and sync this wallet before retrying.")
+                if let error = ss.doc.str("broadcastError") { Text(error).font(.nativeCaption).foregroundStyle(Color.bad) }
+            } else {
+                Step(state: ss.doc.doc("final") != nil ? .now : .later, no: 5, title: "Submit to Zcash",
+                     text: ss.doc.doc("final") != nil ? "Any signer can submit this payment. A confirmed transfer cannot be reversed." : "Available after the proof.")
+            }
+            if let txid = ss.doc.str("broadcastTxid"), txid != ss.doc.doc("final")?.str("txid") {
+                Text("Reported transaction ID · \(txid)").font(.nativeCaption.monospaced()).textSelection(.enabled)
+            }
+            if let txid = ss.doc.doc("final")?.str("txid"), !txid.isEmpty,
+               model.inSyncedBlock(ss) || ss.doc.str("broadcastTxid") == txid,
+               let url = URL(string: model.state.net.explorer + txid) {
+                Text("Opening the explorer shares your IP address and this transaction ID with that service.")
+                    .font(.nativeCaption).foregroundStyle(Color.mist)
                 Link(destination: url) { Label("View in explorer", systemImage: "arrow.up.right.square") }.font(.nativeSubheadline)
             }
         }
@@ -414,7 +444,7 @@ struct NextAction: View {
         // A cancelled or failed payment takes no more steps. A mainnet wallet takes none here.
         if model.state.isMainnet {
             Text(ZcashNetwork.nativeLater).font(.nativeSubheadline).foregroundStyle(Color.bad)
-        } else if !has(ss.doc["error"]) { actions }
+        } else if !has(ss.doc["error"]) && !model.inSyncedBlock(ss) { actions }
     }
 
     @ViewBuilder private var actions: some View {
@@ -426,6 +456,8 @@ struct NextAction: View {
         if approve || model.canProve(ss) || send || proving || cancel {
             VStack(spacing: 8) {
                 if approve {
+                    Text("After \(model.state.t) approvals, the signers can finish and submit this payment. A confirmed transfer cannot be reversed.")
+                        .font(.nativeCaption).foregroundStyle(Color.mist)
                     if let singleSeat = mine.first, mine.count == 1 {
                         let label = model.localSeats.count > 1 ? "Approve as seat \(singleSeat)" : "Approve payment"
                         ZigsSlideToConfirm(label: "Slide to \(label.lowercased())") {
@@ -443,7 +475,7 @@ struct NextAction: View {
                 } else if model.canProve(ss) {
                     Button("Build proof") { model.prove(ss) }.primaryButton()
                 } else if send {
-                    Button(has(ss.doc["broadcastError"]) ? "Send again" : "Send to network") { model.broadcast(ss) }.primaryButton()
+                    Button(has(ss.doc["broadcastError"]) ? "Resubmit same transaction" : "Submit to Zcash") { model.broadcast(ss) }.primaryButton()
                 } else if proving {
                     ProgressView("Building the zero-knowledge proof…").font(.nativeSubheadline)
                 }

@@ -65,8 +65,7 @@ internal fun OverviewWalletSplit(split: WalletBalanceSplit) {
     val public = split.publicUsd
     val message = split.publicZecNote ?: when {
         private == null || public == null -> "Balance split unavailable"
-        public.signum() == 0 -> if (private.signum() == 0) return else "Everything is private"
-        private.signum() == 0 -> "Everything is public"
+        public.signum() == 0 && private.signum() == 0 -> return
         else -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -76,7 +75,7 @@ internal fun OverviewWalletSplit(split: WalletBalanceSplit) {
         } else if (private != null && public != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically) {
-                WalletSplitBar(private, public)
+                if (private.signum() > 0 && public.signum() > 0) WalletSplitBar(private, public)
                 QuietText("Private ${portfolioMoney(private)} · Public ${portfolioMoney(public)}")
             }
         }

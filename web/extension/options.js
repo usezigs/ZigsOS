@@ -11,9 +11,11 @@ function busy(active) {
 
 async function load() {
   busy(true);
+  status.textContent = "Checking saved wallet origin…";
   try {
     const value = await chrome.storage.local.get("walletOrigin");
     field.value = value.walletOrigin ?? "";
+    status.textContent = "";
   } catch {
     status.textContent = "Could not read your saved wallet origin.";
   } finally {
@@ -44,10 +46,16 @@ form.addEventListener("submit", async event => {
   busy(true);
   status.textContent = "Saving wallet origin…";
   try {
+    const { walletOrigin } = await chrome.storage.local.get("walletOrigin");
+    if (origin === walletOrigin) {
+      field.value = origin;
+      status.textContent = "This wallet origin is already saved.";
+      return;
+    }
     await chrome.storage.local.set({ walletOrigin: origin });
     field.value = origin;
     status.textContent = "Wallet origin saved. Reload the wallet and website to connect. "
-      + "If you changed the origin, reconnect websites before making requests.";
+      + (walletOrigin ? "Reconnect websites before making requests." : "");
   } catch {
     status.textContent = "Could not save the wallet origin. Try again.";
   } finally {

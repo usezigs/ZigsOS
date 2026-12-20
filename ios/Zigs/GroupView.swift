@@ -710,13 +710,19 @@ struct SyncLine: View {
     /// What the line says, and the colour of its dot. Progress that is left while no sync runs
     /// means that a sync stopped before the last block.
     private static func status(_ c: Chain, _ pct: Double) -> (text: String, color: Color, failed: Bool) {
-        if !c.syncing, c.error != nil { return ("Sync failed", .bad, true) }
+        if !c.syncing, c.error != nil {
+            return (c.balance == nil ? "Sync failed · balance unavailable" : "Sync failed · last known balance", .bad, true)
+        }
         if c.syncing {
             let text = c.progress != nil ? "Syncing · \(Int(pct * 100))%" : "Connecting to the network…"
             return (text, .signal, false)
         }
         if let p = c.progress { return ("Sync paused at block \(p.height.formatted())", .signal, false) }
-        return ("Up to date · block \((c.balance?.int("height") ?? 0).formatted())", .good, false)
+        guard let height = c.balance?.int("height") else { return ("Waiting for the first sync", .mist, false) }
+        if let tip = c.balance?.int("tip"), height < tip {
+            return ("Last known balance · block \(height.formatted()) of \(tip.formatted())", .signal, false)
+        }
+        return ("Synced through block \(height.formatted())", .good, false)
     }
 }
 
@@ -793,11 +799,11 @@ struct MoveCard: View {
             return ("A signer started moving this wallet to a new one. If you are one of its signers, ask them for its invite link.", nil, nil, false, false)
         }
         if model.wallets[to] == nil { return ("\(name) is still setting up. When its address is ready, move the funds here.", to, nil, false, false) }
-        if let ss, !has(ss.doc["broadcastTxid"]) {
+        if let ss, !model.inSyncedBlock(ss), !has(ss.doc["broadcastTxid"]) {
             return ("Moving the funds to \(name) is in progress. Open the payment to approve it or take the next step.", nil, ss, false, false)
         }
-        if let ss, model.inFlight.contains(where: { $0.id == ss.id }) {
-            return ("The funds are on their way to \(name). They arrive with the next block.", to, nil, false, false)
+        if let ss, !model.inSyncedBlock(ss) {
+            return ("A signer reported the move to \(name). Check the payment for block confirmation.", nil, ss, false, false)
         }
         // A rest that no payment can move (maxSend 0) stays, and the move is done without it.
         if ss != nil, let b, b.pending == 0, b.spendable == 0 || model.maxSend == 0 {
@@ -816,6 +822,11 @@ struct ActivityList: View {
     @State private var filter = "All"
     @State private var query = ""
 
+    private var historyIncomplete: Bool {
+        guard let chain = model.chain, let height = chain.balance?.int("height") else { return true }
+        return chain.syncing || chain.error != nil || chain.progress != nil || height < (chain.balance?.int("tip") ?? height)
+    }
+
     var body: some View {
         let items = activity()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -823,7 +834,7 @@ struct ActivityList: View {
             let dirOk = filter == "All" || (filter == "Sent" && a.ss != nil) || (filter == "Received" && a.r != nil)
             let qOk = q.isEmpty ||
                 (a.ss.map { ss in
-                    let label = statusLabels[ss.status]?.0 ?? ss.status
+                    let label = model.paymentBadge(ss).0
                     let amt = zec(ss.doc.int("amount") ?? 0)
                     return payTitle(ss).localizedCaseInsensitiveContains(q) ||
                         label.localizedCaseInsensitiveContains(q) ||
@@ -834,7 +845,7 @@ struct ActivityList: View {
                     let amt = zec(r.int("amount") ?? 0)
                     return (r.str("txid")?.localizedCaseInsensitiveContains(q) ?? false) ||
                         amt.localizedCaseInsensitiveContains(q) ||
-                        "received confirmed".localizedCaseInsensitiveContains(q)
+                        (has(r["confirmed"]) ? "Received confirmed" : "Received confirming").localizedCaseInsensitiveContains(q)
                 } ?? false)
             return dirOk && qOk
         }
@@ -860,12 +871,25 @@ struct ActivityList: View {
                 TextField("Search activity…", text: $query)
                     .textFieldStyle(.roundedBorder)
             }
-            if shown.isEmpty {
+            if historyIncomplete {
+                if model.chain?.syncing == true {
+                    ProgressView("Checking Zcash activity…")
+                } else {
+                    Text("Activity may be incomplete. Sync this wallet to check for received payments.")
+                        .font(.nativeCaption).foregroundStyle(Color.mist)
+                    if let chain = model.chain {
+                        Button("Refresh activity") { Task { await chain.sync() } }
+                    }
+                }
+            } else if shown.isEmpty {
                 InstrumentEmptyState(symbol: "arrow.down.left.arrow.up.right",
                     title: items.isEmpty ? "No activity yet" : "No matching activity",
                     detail: items.isEmpty
                         ? "Money you receive and payments that signers propose show up here."
                         : "Try clearing your search or switching back to All.")
+            }
+            if shown.isEmpty && !items.isEmpty && limit == nil {
+                Button("Clear filters") { query = ""; filter = "All" }
             }
             ForEach(shown, id: \.id) { a in
                 if let ss = a.ss { SentRow(ss: ss) } else if let r = a.r { ReceivedRow(r: r) }
@@ -888,9 +912,26 @@ struct ActivityList: View {
 
 let statusLabels: [String: (String, BadgeKind)] = [
     "collecting": ("Needs approval", .warn), "signing": ("Signing", .info), "signed": ("Ready to prove", .info),
-    "proving": ("Building proof", .info), "complete": ("Ready to send", .ok), "broadcast": ("Sent", .ok), "failed": ("Failed", .bad),
+    "proving": ("Building proof", .info), "complete": ("Ready to send", .info), "broadcast": ("Unverified", .warn), "failed": ("Failed", .bad),
     "cancelled": ("Cancelled", .plain),
 ]
+
+extension GroupModel {
+    func inSyncedBlock(_ ss: Session) -> Bool {
+        guard let chain, chain.gid == gid, let id = ss.doc.doc("final")?.str("txid"), !id.isEmpty else { return false }
+        return chain.sent.contains(id)
+    }
+
+    func paymentBadge(_ ss: Session) -> (String, BadgeKind) {
+        if inSyncedBlock(ss) { return ("In a block", .ok) }
+        if let id = ss.doc.str("broadcastTxid"), !id.isEmpty {
+            guard id == ss.doc.doc("final")?.str("txid") else { return ("Unverified", .warn) }
+            return ("Confirming", .info)
+        }
+        if has(ss.doc["broadcastError"]) { return ("Check submission", .warn) }
+        return statusLabels[ss.status] ?? ("Unverified", .warn)
+    }
+}
 
 func payTitle(_ ss: Session) -> String {
     let payees = ss.doc["payees"] as? [Doc] ?? []
@@ -942,13 +983,12 @@ struct SentRow: View {
     let ss: Session
 
     var body: some View {
-        let status = statusLabels[ss.status] ?? (ss.status, .plain)
+        let status = model.paymentBadge(ss)
         let mine = model.gid.map { model.needsMyApproval($0, ss) } ?? false
-        let confirming = model.inFlight.contains(where: { $0.id == ss.id })
         NavigationLink { SessionView(sid: ss.id) } label: {
             NativeTransactionSummary(title: payTitle(ss), detail: when(ss.doc.int("createdAt")),
-                amount: ss.amount, status: mine ? "Your approval" : confirming ? "Confirming" : status.0,
-                kind: mine ? .warn : confirming ? .info : status.1)
+                amount: ss.amount, status: mine ? "Your approval" : status.0,
+                kind: mine ? .warn : status.1)
         }.buttonStyle(.plain)
     }
 }

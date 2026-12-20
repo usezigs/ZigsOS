@@ -183,7 +183,7 @@ internal fun Overview(
     val knownZec = zec.total ?: zec.privateAmount
     val anyFunded = assets.any { (it.total?.signum() ?: 0) > 0 || (it.privateAmount?.signum() ?: 0) > 0 || (it.publicAmount?.signum() ?: 0) > 0 }
     val isZeroBalance = knownZec != null && knownZec.signum() == 0 && pending == 0L && !canSend && !anyFunded
-    if (isZeroBalance && !page.loading) {
+    if (isZeroBalance && !page.loading && page.zcashHistoryCurrent && !zec.privateSaved && page.connectionError == null) {
         GuidedZeroBalanceCard(
             onFund = receive,
             onExplore = openPortfolio,
@@ -247,8 +247,8 @@ private fun GuidedZeroBalanceCard(
                 letterSpacing = 1.2.sp,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Text("Your vault is ready", style = MaterialTheme.typography.titleMedium)
-            QuietText("Fund with shielded ZEC or private SOL to unlock instant private transfers, swaps, and yield.")
+            Text("Add funds to this wallet", style = MaterialTheme.typography.titleMedium)
+            QuietText("Choose an asset in Receive. Check the network before sharing your address. Incoming funds need confirmation before you can spend them.")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WalletAction("Add funds", modifier = Modifier.weight(1f)) {
                     ZigsHapticGrammar.select(view)
@@ -471,8 +471,11 @@ internal fun PairedWalletOverview(page: WalletPage, actions: PairedOverviewActio
 @Composable
 private fun OverviewRecentActivity(page: WalletPage, limit: Int, showAll: () -> Unit, open: (WalletActivityRecord) -> Unit) {
     val hasPublicSolana = page.publicSolana?.identity != null || page.solanaPayments.isNotEmpty()
-    val incomplete = !page.zcashHistoryCurrent || hasPublicSolana && !page.solanaHistoryRead
-    val failed = page.connectionError != null || page.solanaPaymentError != null
+    val hasPrivateSolana = page.privateSolana?.privateIdentity != null
+    val incomplete = !page.zcashHistoryCurrent || hasPublicSolana && !page.solanaHistoryRead ||
+        hasPrivateSolana && !page.privateSolanaHistoryRead
+    val failed = page.connectionError != null || page.solanaPaymentError != null ||
+        hasPrivateSolana && page.privateSolanaApprovalError != null
     val activity = walletActivity(page).take(limit)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OverviewHeading("Recent activity", "View all activity", showAll)
@@ -492,7 +495,10 @@ private fun OverviewRecentActivity(page: WalletPage, limit: Int, showAll: () -> 
             OverviewNotice(label, if (!failed && !incomplete) "Your wallet’s transactions will appear here." else null,
                 R.drawable.zigs_activity)
         }
-        if (activity.isNotEmpty() && (incomplete || failed)) QuietText("Some activity may still be missing.")
+        if (activity.isNotEmpty() && (incomplete || failed)) {
+            QuietText(if (failed) "Some activity may be missing. Open Activity to try again."
+                else "Checking for more activity…")
+        }
     }
 }
 
@@ -588,7 +594,6 @@ private fun PairedBalance(page: WalletPage, zec: OverviewAssetBalance, actions: 
                     QuietText("Total balance")
                     Text(zec.privateText ?: "—", style = MaterialTheme.typography.displaySmall)
                     QuietText("Private ZEC · ${zec.network}")
-                    if (zec.privateAmount?.signum() == 1) QuietText("Everything is private")
                     if (zec.privateSaved) QuietText("Saved private balance")
                     if (!page.zcashHistoryCurrent && page.connectionError == null) QuietText("Syncing private ZEC…")
                     if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")

@@ -311,10 +311,9 @@ function requestView(current) {
       el("button", { class: "btn", type: "button", onclick: () => checkOutcome("approvals") }, "Open Approvals")) : null,
     current.phase === "pending" ? el("div", { class: "callout" },
       el("p", { role: "status", "aria-live": "off" }, paymentStatus(current)),
-      el("button", { class: "btn", type: "button", "data-key": "site-request-next", onclick: () => {
-        ui.tab = current.stage ? "activity" : "approvals";
-        focusAfter("panel-" + ui.tab, true); render();
-      } }, progress ? "Open Activity" : "Open Approvals")) : null,
+      el("button", { class: "btn", type: "button", "data-key": "site-request-next",
+        onclick: () => checkOutcome(current.stage ? "activity" : "approvals") },
+      progress ? "Open Activity" : "Open Approvals")) : null,
     connectRequest ? el("div", {},
       el("h3", {}, "This website will be able to"), el("ul", {},
         el("li", {}, "See this public address and read its public balance and activity."),

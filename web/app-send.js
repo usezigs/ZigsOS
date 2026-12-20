@@ -812,7 +812,7 @@ function followMax(rows) {
   clearNotice();
   const field = amountFields.get(r);
   const max = maxSend(bal, ui.priority, r.to);
-  if (rows.length === 1 && was > 0 && toZat(r.amt) === was) field?.put(max);
+  if (rows.length === 1 && was > 0 && toZat(r.amt) === was && !isLastKnownZcashBalance(curChain())) field?.put(max);
   else field?.show();
 }
 
@@ -835,22 +835,25 @@ function amountField(r, n, rows, sumUp) {
     amountHint(hint, r.amt, true);
   };
   amountFields.set(r, { put, show: () => amountHint(hint, r.amt, true) });
+  const chain = curChain(), bal = chain?.bal;
+  const stale = isLastKnownZcashBalance(chain);
   const max = rows.length === 1 ? el("button", {
-    class: "btn sm", type: "button", disabled: !curChain()?.bal,
+    class: "btn sm", type: "button", disabled: !bal || stale,
+    "aria-describedby": stale ? "max-balance-note" : null,
     onclick: () => {
-      const bal = curChain()?.bal;
-      if (!bal) return;
-      clearNotice(); put(maxSend(bal, ui.priority, r.to)); sumUp();
+      if (!chain?.bal || chain !== curChain() || isLastKnownZcashBalance(chain)) return;
+      clearNotice(); put(maxSend(chain.bal, ui.priority, r.to)); sumUp();
     },
   }, "Max") : null;
-  const chain = curChain(), bal = chain?.bal;
   const availNote = bal ? el("span", { class: "small muted pay-avail-inline" },
-    isLastKnownZcashBalance(chain) ? "Last known available: " : "Available: ",
+    stale ? "Last known available: " : "Available: ",
     fmtZec(bal.spendable)) : null;
   noteFor(hint, amt);
   amountHint(hint, r.amt, true);
   return [labelled(AMOUNT_LABEL,
-    el("div", { class: "input-wrap pay-amount-wrap" }, amt, availNote, max), "pay-amt"), hint];
+    el("div", { class: "input-wrap pay-amount-wrap" }, amt, availNote, max), "pay-amt"), hint,
+    max && stale ? el("span", { id: "max-balance-note", class: "small muted", role: "status" },
+      chain.syncing ? "Updating balance… Max needs a current balance." : "Refresh the balance to use Max.") : null];
 }
 
 function addressChipText(value) {
@@ -869,6 +872,8 @@ function recipientInlineTools(to, r, number, chip) {
   });
   const paste = async () => {
     const attempt = ++revision, wallet = state.gid, before = to.value;
+    guidance.textContent = "Reading the clipboard…";
+    guidance.hidden = false;
     const current = () => attempt === revision && to.isConnected && state.gid === wallet
       && before === to.value && !to.readOnly && !to.disabled;
     let text;
@@ -936,7 +941,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
       render();
     },
   }, icon("close")) : null;
-  const [amount, amountNote] = amountField(r, n, rows, sumUp);
+  const amount = amountField(r, n, rows, sumUp);
   const saved = locked ? null : recipientSelect({ asset: "ZEC", network: netName(state.g), type: "shielded",
     id: "s-saved-" + r.k, onSelect: (address) => {
       // Start a fresh review run before changing the existing field. Its own input listener
@@ -951,7 +956,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
     labelled((locked ? "This wallet’s public ZEC address" : simple ? "Recipient" : toLabel()) + n,
       el("div", { class: "input-wrap pay-to-wrap" }, to, locked ? null : tools)),
     chip, hint, guidance, saved);
-  const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
+  const value = el("div", { class: "pay-amount-field" }, ...amount);
   return el("div", { class: "pay-row" }, recipient, value, remove,
     simple ? null : memoBox(r, n));
 }
@@ -1626,19 +1631,19 @@ export function sendDialog({ inline = false } = {}) {
   const lastKnown = isLastKnownZcashBalance(c);
   const available = bal ? money(spendable) : el("span", { class: "muted" },
     c?.syncing && !c.error ? "Checking balance…" : "Unavailable");
-  const retry = Z && why === FIRST_ZCASH_SYNC_FAILED && !c.syncing ? el("button", {
+  const retry = Z && (why === FIRST_ZCASH_SYNC_FAILED || lastKnown) && !c.syncing ? el("button", {
     class: "btn ghost", type: "button", "data-key": "send-retry-sync:" + balanceScope,
-    "aria-describedby": "why-send",
+    "aria-describedby": why ? "why-send" : rows.length === 1 ? "max-balance-note" : null,
     onclick: (ev) => {
       const button = ev.currentTarget;
       if (!button.isConnected || !Z || lockedVault || curChain() !== c || c.syncing
-        || sendBlocker() !== FIRST_ZCASH_SYNC_FAILED) return;
+        || (!isLastKnownZcashBalance(c) && sendBlocker() !== FIRST_ZCASH_SYNC_FAILED)) return;
       if (button === document.activeElement) focusAfter(balanceKey, true, {
         from: button.dataset.key, tab: ui.tab, scroll: inline, revealField: !inline,
       });
       void runSync(c);
     },
-  }, "Retry sync") : null;
+  }, lastKnown ? "Refresh balance" : "Retry sync") : null;
   const editor = [
     el("div", { class: "field" },
       rows.length > 1 ? el("span", {}, rows.length + " recipients, one transaction") : null,

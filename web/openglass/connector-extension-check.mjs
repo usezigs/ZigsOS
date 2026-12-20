@@ -93,6 +93,8 @@ try {
   await options.getByRole("button", { name: "Save wallet origin" }).click();
   await options.getByText(/Wallet origin saved\./).waitFor();
   await options.screenshot({ path: resolve(output, "options-local-wallet.png") });
+  await field.press("Enter");
+  await options.getByText("This wallet origin is already saved.").waitFor();
 
   const wallet = await context.newPage();
   await wallet.goto(walletOrigin);
