@@ -32,10 +32,12 @@ async function cards(page, panel, touch, disabled) {
   } else {
     await panel.getByText("Couldn’t check Cards availability").waitFor();
     assert.equal(await panel.getByRole("button", { name: "Sign in to Cards" }).count(), 0);
-    await panel.getByRole("button", { name: "Try again" }).click();
+    await panel.getByRole("button", { name: "Try again" }).press("Enter");
   }
   const button = panel.getByRole("button", { name: "Sign in to Cards", exact: true });
   await panel.locator('[aria-busy="false"]').waitFor();
+  if (!disabled) assert.ok(await panel.locator('[data-key="spend-cards"]:focus').isVisible(),
+    "Cards retains keyboard focus through the availability retry");
   assert.ok(await button.isEnabled());
   assert.ok(await button.evaluate(el => {
     const s = getComputedStyle(el);

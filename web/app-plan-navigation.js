@@ -129,6 +129,7 @@ function cardsFallbackPanel() {
       el("div", { class: "spend-copy" },
         el("h2", { role: "status" }, checking ? "Checking Cards availability…" : "Couldn’t check Cards availability"),
         checking ? null : el("button", { type: "button", class: "btn", onclick: () => {
+          focusAfter("spend-cards", true);
           checkCardsAvailability();
           render();
         } }, "Try again")));
