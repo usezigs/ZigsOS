@@ -59,7 +59,26 @@
 /* A compact explorer proportioned to fit cleanly inside the hero-card frame. */
 .hw-experience[data-view=journeys] .hw-toolbar{padding-block:8px}
 .hw-journeys{padding:14px var(--hw-gutter) 14px}
-.hw-journeys.hw-view-fade,.hw-guide.hw-view-fade{animation:hw-view-fade 220ms var(--ease) both}
+.hw-pause {
+  background:transparent;
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:var(--r-pill);
+  font:500 .8125rem/1.3 var(--sans);
+  min-height:44px;
+  padding:4px 12px;
+  cursor:pointer;
+}
+.hw-experience:not([data-guide-motion=true]) .hw-pause,
+.hw-experience[data-view=journeys]:not(:has(.hw-journey-figure .dxa-art)) .hw-pause,
+.hw-experience[data-view=payment]:not(:has(.hw-story-figure .dxa-art)) .hw-pause { display:none; }
+.hw-experience[data-guide-motion=false] .hw-art * { animation:none!important; }
+.hw-experience[data-guide-motion=false] .dxa-flow { stroke-dasharray:none; opacity:.45; }
+.hw-experience[data-guide-motion=false] :is(.dxa-scan-line,.dxa-scan-beam) { display:none; }
+@media (max-width:600px) {
+  .hw-experience .hw-toolbar-motion:has(.hw-pause) { height:auto; }
+  .hw-experience .hw-toolbar .hw-pause { min-height:44px; padding-inline:8px; }
+}
 .hw-overview-intro{display:none}
 .hw-reference-link{display:inline-flex;flex:none;align-items:center;gap:16px;min-height:40px;padding:8px 16px;border:1px solid var(--line-2);border-radius:var(--r-control);background:var(--panel);color:var(--text);font:500 13px/20px var(--sans)}
 .hw-reference-link:hover{background:var(--raised)}
@@ -178,10 +197,9 @@
 .hw-experience[data-paused=true] .hw-art *,.hw-experience[data-document-hidden=true] .hw-art *,.hw-experience[data-visible=false] .hw-art *{animation-play-state:paused!important}
 .hw-experience[data-paused=true] :is(.hw-art,.hw-step-copy){animation:none}
 @keyframes home-how-fade{from{opacity:0}to{opacity:1}}
-@keyframes hw-view-fade{from{opacity:0}to{opacity:1}}
 @keyframes hw-story-enter{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce),(update:slow){
- .dialog.home-how-dialog.home-how-enter,.hw-journeys.hw-view-fade,.hw-guide.hw-view-fade{animation:none}
+ .dialog.home-how-dialog.home-how-enter{animation:none}
 }
 @media(max-width:1100px){
  .hw-journey-workspace{grid-template-columns:184px minmax(0,1fr);gap:20px}

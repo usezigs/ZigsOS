@@ -6,7 +6,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -29,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,12 +75,8 @@ internal object ZigsHaptics {
 
 @Composable
 internal fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-    }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return !walletMotionEnabled() || lifecycle != Lifecycle.State.RESUMED
 }
 
 @Composable
@@ -117,8 +115,8 @@ internal fun ZebraShimmerSweepOverlay(triggerKey: Any?, modifier: Modifier = Mod
     val reduced = rememberReducedMotion()
     val sweep = remember { Animatable(-0.4f) }
     LaunchedEffect(triggerKey, reduced) {
-        if (reduced || triggerKey == null) return@LaunchedEffect
         sweep.snapTo(-0.4f)
+        if (reduced || triggerKey == null) return@LaunchedEffect
         sweep.animateTo(1.4f, tween(900, easing = FastOutSlowInEasing))
     }
     if (sweep.value in -0.35f..1.35f && !reduced) {

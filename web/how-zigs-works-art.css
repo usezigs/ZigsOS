@@ -16,29 +16,31 @@
 .dxa-specular{fill:none;stroke:#eee;stroke-width:.65;stroke-linecap:round;opacity:.54}
 .dxa-relief{fill:none;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 0 #020202)}
 .dxa-muted{opacity:.52}
-.dxa-flow{fill:none;stroke:#c5c5c5;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:3 97;stroke-dashoffset:0;opacity:.8;filter:drop-shadow(0 0 3px #ffffff26);animation:dxa-transit 12s cubic-bezier(.36,0,.2,1) infinite}
+.dxa-flow{fill:none;stroke:#c5c5c5;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:3 97;stroke-dashoffset:0;opacity:.8;filter:drop-shadow(0 0 3px #ffffff26);animation:dxa-transit 12s cubic-bezier(.36,0,.2,1) 1}
 .dxa-flow-b{animation-delay:-8s}
 .dxa-flow-c{animation-delay:-4s}
 .dxa-check circle{fill:#141414;stroke:#828282;stroke-width:.8}
 .dxa-check path,.dxa-check-stroke{fill:none;stroke:#e3e3e3;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-.dxa-check path{stroke-dasharray:18;stroke-dashoffset:0;animation:dxa-checkmark 12s cubic-bezier(.3,.7,.2,1) infinite}
-.dxa-phase-a{animation:dxa-first-light 12s ease-in-out infinite}
-.dxa-phase-b{animation:dxa-second-light 12s ease-in-out infinite}
-.dxa-phase-c{animation:dxa-third-light 12s ease-in-out infinite}
+.dxa-check path{stroke-dasharray:18;stroke-dashoffset:0;animation:dxa-checkmark 12s cubic-bezier(.3,.7,.2,1) 1}
+.dxa-phase-a{animation:dxa-first-light 12s ease-in-out 1}
+.dxa-phase-b{animation:dxa-second-light 12s ease-in-out 1}
+.dxa-phase-c{animation:dxa-third-light 12s ease-in-out 1}
 .dxa-muted.dxa-phase-c{animation:none}
 .dxa-phase-b .dxa-check path,.dxa-check.dxa-phase-b path{animation-delay:-8s}
 .dxa-phase-c .dxa-check path,.dxa-check.dxa-phase-c path{animation-delay:-4s}
-.dxa-vault-lid{animation:dxa-unseal 12s cubic-bezier(.24,.65,.2,1) infinite}
-.dxa-vault-middle{animation:dxa-vault-share 12s cubic-bezier(.24,.65,.2,1) infinite}
-.dxa-scan-beam{animation:dxa-scan 12s cubic-bezier(.4,0,.25,1) infinite}
-.dxa-scan-line{animation:dxa-scan-line 12s cubic-bezier(.4,0,.25,1) infinite}
-.dxa-recognized{animation:dxa-recognize 12s ease-in-out infinite}
-.dxa-pool-layer{animation:dxa-pool-seal 12s cubic-bezier(.24,.65,.2,1) infinite}
-.dxa-metadata circle{animation:dxa-observable 6s ease-in-out infinite}
+.dxa-vault-lid{animation:dxa-unseal 12s cubic-bezier(.24,.65,.2,1) 1}
+.dxa-vault-middle{animation:dxa-vault-share 12s cubic-bezier(.24,.65,.2,1) 1}
+.dxa-scan-beam{animation:dxa-scan 12s cubic-bezier(.4,0,.25,1) 1}
+.dxa-scan-line{animation:dxa-scan-line 12s cubic-bezier(.4,0,.25,1) 1}
+.dxa-recognized{animation:dxa-recognize 12s ease-in-out 1}
+.dxa-pool-layer{animation:dxa-pool-seal 12s cubic-bezier(.24,.65,.2,1) 1}
+.dxa-metadata circle{animation:dxa-observable 6s ease-in-out 1}
 .dxa-metadata circle:last-child{animation-delay:-3s}
 
-/* Each sequence resolves, rests and resets; no perpetual floating geometry. */
-@keyframes dxa-transit{0%,8%{stroke-dashoffset:6;opacity:0}12%{opacity:.9}35%,70%{stroke-dashoffset:-97;opacity:.9}75%,100%{stroke-dashoffset:-97;opacity:0}}
+/* Leave the paths readable after one pass. */
+.dxa-art .dxa-flow { stroke-dasharray:none; opacity:.45; }
+.dxa-art :is(.dxa-scan-line,.dxa-scan-beam) { opacity:0; }
+@keyframes dxa-transit{0%,100%{stroke-dasharray:3 97}0%,8%{stroke-dashoffset:6;opacity:0}12%{opacity:.9}35%,70%{stroke-dashoffset:-97;opacity:.9}75%,100%{stroke-dashoffset:-97;opacity:0}}
 @keyframes dxa-first-light{0%,4%{opacity:.67}12%,34%{opacity:1}46%,100%{opacity:.78}}
 @keyframes dxa-second-light{0%,24%{opacity:.67}34%,59%{opacity:1}72%,100%{opacity:.78}}
 @keyframes dxa-third-light{0%,52%{opacity:.67}63%,88%{opacity:1}100%{opacity:.78}}

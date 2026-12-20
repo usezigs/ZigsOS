@@ -1,15 +1,8 @@
 package app.zigs.android
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +50,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,7 +77,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 internal enum class Route {
     Welcome, Menu, ProtectDuringSetup, Ownership, CreatePlan, Rule, Create, CreateReview, IndividualCheckout,
@@ -105,33 +96,6 @@ private val sections = listOf(Route.Overview, Route.Send, Route.Approvals, Route
 private val mobileTabs = listOf(Route.Overview, Route.Earn, Route.Swap, Route.Activity, Route.Cards)
 private val refreshableRoutes = setOf(Route.Overview, Route.Portfolio)
 
-private fun routeTransition(from: Route, to: Route): ContentTransform {
-    val fromTab = mobileTabs.indexOf(from).takeIf { it >= 0 } ?: sections.indexOf(from)
-    val toTab = mobileTabs.indexOf(to).takeIf { it >= 0 } ?: sections.indexOf(to)
-    val ease = FastOutSlowInEasing
-    return when {
-        from == to -> fadeIn(tween(150)) togetherWith fadeOut(tween(120))
-        fromTab >= 0 && toTab >= 0 -> {
-            val dir = if (toTab >= fromTab) 1 else -1
-            (slideInHorizontally(tween(220, easing = ease)) { (it * 0.06f * dir).toInt() } +
-                fadeIn(tween(200, easing = ease))) togetherWith
-                (slideOutHorizontally(tween(180, easing = ease)) { (-it * 0.04f * dir).toInt() } +
-                    fadeOut(tween(140, easing = ease)))
-        }
-        toTab >= 0 -> {
-            (slideInHorizontally(tween(240, easing = ease)) { (-it * 0.08f).toInt() } +
-                fadeIn(tween(200, easing = ease))) togetherWith
-                (slideOutHorizontally(tween(200, easing = ease)) { (it * 0.08f).toInt() } +
-                    fadeOut(tween(140, easing = ease)))
-        }
-        else -> {
-            (slideInHorizontally(tween(240, easing = ease)) { (it * 0.08f).toInt() } +
-                fadeIn(tween(200, easing = ease))) togetherWith
-                (slideOutHorizontally(tween(200, easing = ease)) { (-it * 0.04f).toInt() } +
-                    fadeOut(tween(140, easing = ease)))
-        }
-    }
-}
 private val pairedRoutes = sections + setOf(Route.Receive, Route.Draft, Route.Payment, Route.Recipients,
     Route.ZcashReceipt, Route.Recovery, Route.RecoveryCheck, Route.PrivateSolana,
     Route.PrivateSolanaDeposit, Route.PrivateSolanaDepositReceipt, Route.PrivateSolanaApproval,
@@ -1595,56 +1559,47 @@ internal fun WalletScreen(
                     if (visibleRoute == Route.Activity && !locked) {
                         ActivityExportStatus(activityExport, wallet.activityCsvExport::dismissStatus)
                     }
-                    val pullScope = rememberCoroutineScope()
                     val pullView = androidx.compose.ui.platform.LocalView.current
-                    var pullRefreshing by remember { mutableStateOf(false) }
+                    val pullRefreshing = refreshingPortfolio || page.publicZecFunds is PublicZecFunds.Reading ||
+                        !torWallet && page.publicSolanaBalanceRead == PublicSolanaBalanceRead.Reading
                     val canPullRefresh = walletOpen && !locked && visibleRoute in refreshableRoutes
                     val triggerPullRefresh: () -> Unit = {
                         if (!pullRefreshing) {
-                            pullRefreshing = true
                             ZigsHaptics.tick(pullView)
                             refreshPrices()
                             wallet.readPublicZecBalance()
                             if (!torWallet) wallet.readPublicSolanaBalance()
-                            pullScope.launch {
-                                delay(650)
-                                pullRefreshing = false
-                            }
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        AnimatedContent(
-                            targetState = page.walletGroup to visibleRoute,
-                            transitionSpec = { routeTransition(initialState.second, targetState.second) },
-                            label = "wallet-route-transition",
-                            modifier = Modifier.fillMaxSize(),
-                        ) { (_, animatedRoute) ->
+                        // Only the current wallet and route may own visible content or input.
+                        key(page.walletGroup, visibleRoute) {
                             val scroll = rememberScrollState()
                             LaunchedEffect(trackedIncoming?.id) {
-                                if (animatedRoute == Route.TrackedRequests) scroll.scrollTo(0)
+                                if (visibleRoute == Route.TrackedRequests) scroll.scrollTo(0)
                             }
                             LaunchedEffect(page.business?.snapshot?.id, page.business?.section, page.business?.walletId) {
                                 if (route == Route.Business) scroll.scrollTo(0)
                             }
                             LaunchedEffect(page.networkMessageContact) {
-                                if (animatedRoute == Route.NetworkMessages) scroll.scrollTo(0)
+                                if (visibleRoute == Route.NetworkMessages) scroll.scrollTo(0)
                             }
                             LaunchedEffect(page.walletPro?.invoice?.terms?.id) {
-                                if (animatedRoute == Route.WalletPlan) scroll.scrollTo(0)
+                                if (visibleRoute == Route.WalletPlan) scroll.scrollTo(0)
                             }
                             val routeColumn: @Composable () -> Unit = {
                             Column(
-                                Modifier.widthIn(max = if (wide && (animatedRoute in setOf(Route.Welcome, Route.TrackedRequests,
+                                Modifier.widthIn(max = if (wide && (visibleRoute in setOf(Route.Welcome, Route.TrackedRequests,
                                         Route.Security, Route.Activity, Route.Approvals, Route.Settings, Route.Help, Route.GuideLesson,
                                         Route.NetworkMessages, Route.TorNetwork, Route.WalletPlan, Route.Recipients) ||
-                                        animatedRoute in portfolioRoutes ||
-                                        mainnetTor && animatedRoute == Route.Overview && page.privateSolana?.privateIdentity != null))
+                                        visibleRoute in portfolioRoutes ||
+                                        mainnetTor && visibleRoute == Route.Overview && page.privateSolana?.privateIdentity != null))
                                     920.dp else 560.dp)
                                     .fillMaxWidth().verticalScroll(scroll).padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(20.dp),
                             ) {
                                 if (paired && !locked && !page.loading && visibleRoute in sections) PairedWalletContext(page)
-                                val error = page.error ?: when (animatedRoute) {
+                                val error = page.error ?: when (visibleRoute) {
                                     Route.ContactCreate, Route.ContactJoin -> page.directError
                                     Route.Contacts, Route.DirectChat, Route.NetworkMessages -> null
                                     else -> page.connectionError
@@ -1673,7 +1628,7 @@ internal fun WalletScreen(
                                     setupIdentity != null -> setupFinishContents()
                                     page.started && !walletOpen && page.fileSetup == null -> SetupScreen(page, wallet::confirm)
                                     paired && route !in pairedRoutes -> WalletAction("Back to wallet") { route = Route.Overview }
-                                    else -> when (animatedRoute) {
+                                    else -> when (visibleRoute) {
                                         Route.Welcome -> {
                                             val create = {
                                                 if (page.setupProtectionReady) route = Route.Ownership
@@ -2128,7 +2083,7 @@ internal fun WalletScreen(
                                 }
                             }
                             }
-                            if (canPullRefresh && animatedRoute in refreshableRoutes) {
+                            if (canPullRefresh && visibleRoute in refreshableRoutes) {
                                 PullToRefreshBox(
                                     isRefreshing = pullRefreshing,
                                     onRefresh = triggerPullRefresh,
@@ -2307,7 +2262,7 @@ private fun StandardWalletBar(
 private fun WalletHeaderMark(page: WalletPage) {
     val identity = page.setupArtIdentity()
     Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        WalletArtwork(identity, WalletArtworkSize.Mark, Modifier.size(38.dp))
+        WalletOpeningMark(identity, Modifier.size(38.dp))
     }
 }
 
@@ -2426,13 +2381,15 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                     val item = appearance(section)
                     val selected = route == section || section == Route.More && (route in portfolioRoutes || route == Route.Cards)
                     val shape = RoundedCornerShape(24.dp)
-                    val state = if (selected) {
-                        Modifier.background(scheme.surfaceContainerHigh, shape)
-                            .border(1.dp, scheme.outline, shape)
-                    } else Modifier
+                    val highlight by animateColorAsState(
+                        if (selected) scheme.surfaceContainerHigh else scheme.surface,
+                        animationSpec = tween(160), label = "Selected tab",
+                    )
+                    val state = Modifier.background(highlight, shape)
+                        .then(if (selected) Modifier.border(1.dp, scheme.outline, shape) else Modifier)
                     val tint = if (selected) scheme.onSurface else scheme.onSurfaceVariant
                     val onTap = {
-                        ZigsHaptics.tick(view)
+                        if (!selected || section == Route.More) ZigsHaptics.tick(view)
                         select(section)
                     }
                     val action = if (section == Route.More && moreExpanded != null) {

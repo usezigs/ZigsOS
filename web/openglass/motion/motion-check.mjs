@@ -10,7 +10,7 @@ const check = (value, label) => { assert.ok(value, label); console.log(label); }
 const tick = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor"><path data-motion-tick pathLength="1" d="M3 8l3 3 7-7" stroke-width="2"/></svg>';
 const { outputFiles } = await build({
   stdin: {
-    contents: 'export * from "./index.js"; export * from "./primitives.jsx";',
+    contents: 'export * from "./index.js"; export * from "./primitives.jsx"; export * from "../../app-transitions.js";',
     resolveDir: here,
   },
   bundle: true, write: false, format: "iife", globalName: "ZigsMotion", jsx: "automatic",
@@ -88,6 +88,7 @@ async function install(page) {
   await page.addScriptTag({ content: outputFiles[0].text });
   await page.evaluate(() => {
     const $ = selector => document.querySelector(selector);
+    globalThis.ZigsMotion.mountTransitions();
     const motion = globalThis.ZigsMotion.installMotion(document);
     const sheet = $("#sheet"), trigger = $("#trigger"), review = $("#review");
     const open = () => {
@@ -109,6 +110,10 @@ async function install(page) {
 try {
   const page = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 730 } });
   await install(page);
+  await page.evaluate(() => {
+    dispatchEvent(new Event("online"));
+    dispatchEvent(new Event("offline"));
+  });
   check(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "Emulated mobile pointer is coarse");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("DOM.enable");
@@ -130,6 +135,21 @@ try {
   check(await page.locator(".page-view").getAttribute("data-nav") === null, "Keyboard navigation skips motion");
   await page.locator("#trigger").tap();
   await frames(page, "sheet", "#utility", "transform");
+  const handle = await page.locator("#handle").boundingBox();
+  const touch = (type, dx = 0, dy = 0) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: type === "touchCancel" || type === "touchEnd" ? [] :
+      [{ x: handle.x + 12 + dx, y: handle.y + 2 + dy }],
+  });
+  await touch("touchStart");
+  await touch("touchMove", 48, 12);
+  await touch("touchEnd");
+  check(await page.locator("#sheet[open]").count() === 1, "Horizontal travel leaves the sheet open");
+  await touch("touchStart");
+  await touch("touchMove", 0, 44);
+  await page.locator("#utility[data-motion-dragging]").waitFor({ timeout: 1500 });
+  await touch("touchCancel");
+  check(await page.locator("#utility").evaluate(node => !node.hasAttribute("data-motion-dragging")
+    && !node.style.transform && node.closest("dialog").open), "Touch cancellation clears sheet travel");
   await page.keyboard.press("Escape");
   check(await page.locator("#trigger").evaluate(button => document.activeElement === button),
     "Escape restores focus to the native sheet trigger");
@@ -186,6 +206,30 @@ try {
   });
   check(await page.locator("[data-motion-marker]").evaluate(node => node.getAnimations().length === 1),
     "The marker moves after selection updates");
+  check(await page.evaluate(() => {
+    const { motion } = globalThis.motionCheck;
+    const tabs = document.querySelectorAll("[aria-selected]");
+    const marker = document.querySelector("[data-motion-marker]");
+    tabs[1].setAttribute("aria-selected", "false");
+    motion.sync();
+    if (!marker.hidden) return false;
+    tabs[1].setAttribute("aria-pressed", "true");
+    motion.sync();
+    if (marker.hidden) return false;
+    tabs[1].setAttribute("aria-pressed", "false");
+    tabs[0].setAttribute("aria-pressed", "true");
+    motion.sync();
+    const first = marker.getAnimations()[0];
+    first.pause();
+    first.currentTime = first.effect.getTiming().duration / 2;
+    const before = marker.getBoundingClientRect().left;
+    tabs[0].setAttribute("aria-pressed", "false");
+    tabs[1].setAttribute("aria-pressed", "true");
+    motion.sync();
+    return marker.getAnimations().length === 1 && Math.abs(before - marker.getBoundingClientRect().left) < 1;
+  }), "A cleared selection hides the marker and a pressed-state reversal starts at its visible position");
+  check(await page.evaluate(() => document.documentElement.dataset.netState === "offline"),
+    "A superseded reconnect cannot erase the offline state");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-zigs-motion"));
   const still = () => page.evaluate(() => document.getAnimations().length === 0);

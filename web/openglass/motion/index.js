@@ -35,7 +35,7 @@ export function installMotion(root, animate = animateMini) {
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);
   observer.observe(doc.body, { subtree: true, childList: true, attributes: true,
-    attributeFilter: ["open", "aria-current", "aria-selected", "hidden", "inert",
+    attributeFilter: ["open", "aria-current", "aria-selected", "aria-pressed", "hidden", "inert",
       "class", "role", "data-motion-static", "data-theme"] });
 
   function sync() {

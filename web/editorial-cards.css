@@ -1023,10 +1023,7 @@ dialog::backdrop {
 }
 
 @media (min-width: 761px) {
-  .shell {
-    transition: grid-template-columns var(--zigs-duration-smooth) var(--zigs-ease-smooth);
-  }
-
+  /* Commit the content width once so balances and chart labels never reflow mid-transition. */
   :root[data-sidebar-collapsed="1"],
   :root[data-sidebar-collapsed="1"] .shell {
     --sidebar-width: 74px !important;

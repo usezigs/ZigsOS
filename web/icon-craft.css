@@ -242,15 +242,10 @@
     center/100% 2px no-repeat;
 }
 @keyframes passkey-scan-line { from { transform:translateY(-44%); } to { transform:translateY(44%); } }
-@keyframes passkey-scan-frame { from { opacity:.5; } to { opacity:1; } }
 @media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
-  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
-  .passkey-illustration[data-protection-art="pending"] .passkey-art::before {
-    animation:passkey-scan-frame 900ms ease-in-out infinite alternate;
-  }
   .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
   .passkey-illustration[data-protection-art="pending"] .passkey-art::after {
-    opacity:.9; animation:passkey-scan-line 1400ms cubic-bezier(.45,0,.55,1) infinite alternate;
+    opacity:.9; animation:passkey-scan-line 1200ms cubic-bezier(.45,0,.55,1) 2 alternate;
   }
 }
 @media (forced-colors:active) {

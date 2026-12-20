@@ -43,6 +43,7 @@ export function installSheet(root) {
     for (const [node, entry] of closePaths) {
       const { surface } = entry;
       if (!node.isConnected || !node.contains(surface)) {
+        if (drag?.node === node) release();
         reset(node, surface);
         closePaths.delete(node);
         continue;
@@ -89,12 +90,14 @@ export function installSheet(root) {
   }
 
   function start(event) {
-    if (!event.isPrimary || event.pointerType !== "touch" || !phone.matches || drag) return;
+    if (event.pointerType !== "touch") return;
+    if (drag) { release(); return; }
+    if (!event.isPrimary || !phone.matches) return;
     const handle = event.target.closest?.(grab);
     const node = handle?.closest('dialog[open][data-motion-overlay="sheet"]');
     const surface = closePaths.get(node)?.surface;
     if (!scope.allowed() || !isInterfaceMotionTargetSafe(surface)) return;
-    drag = { node, surface, handle, id: event.pointerId, start: event.clientY,
+    drag = { node, surface, handle, id: event.pointerId, start: event.clientY, startX: event.clientX,
       lastY: event.clientY, time: event.timeStamp, velocity: 0, height: surface.offsetHeight };
     handle.setPointerCapture(event.pointerId);
   }
@@ -106,13 +109,15 @@ export function installSheet(root) {
     drag.velocity = (event.clientY - drag.lastY) / time;
     drag.lastY = event.clientY;
     drag.time = event.timeStamp;
-    if (!drag.active && Math.abs(delta) < 10) return;
     if (!drag.active) {
+      const across = Math.abs(event.clientX - drag.startX);
+      if (Math.max(across, Math.abs(delta)) < 10) return;
+      if (across >= delta) { release(); return; }
       const transform = win.getComputedStyle(drag.surface).transform;
       drag.y = transform === "none" ? 0 : new win.DOMMatrixReadOnly(transform).m42;
     }
     drag.active = true;
-    drag.offset = drag.y + (delta < 0 ? delta * .55 : delta);
+    drag.offset = Math.max(0, drag.y + delta);
     drag.surface.setAttribute("data-motion-dragging", "");
     drag.surface.style.transform = `translateY(${drag.offset}px)`;
   }
@@ -123,7 +128,7 @@ export function installSheet(root) {
     if (active && scope.allowed() && isInterfaceMotionTargetSafe(surface)) {
       const speed = event.timeStamp - time < 80 ? velocity : 0;
       const projected = offset + Math.max(speed, 0) * readMotion(node, "sheet").duration * 1000;
-      if (event.type === "pointerup" && (projected > height * .4 || speed > .5)) {
+      if (event.type === "pointerup" && speed >= 0 && offset >= 24 && projected > height * .4) {
         closePaths.get(node)?.close();
       } else {
         const incoming = offset ? -speed * 440 / offset : 0;
@@ -146,6 +151,7 @@ export function installSheet(root) {
   scope.on(doc, "pointerdown", start);
   scope.on(doc, "pointermove", move);
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) scope.on(doc, type, finish);
+  scope.on(win, "blur", release);
   scope.on(phone, "change", settle);
   return { open, sync, settle, destroy() {
     settle();

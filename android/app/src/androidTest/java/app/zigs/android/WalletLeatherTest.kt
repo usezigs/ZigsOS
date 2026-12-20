@@ -3,7 +3,6 @@ package app.zigs.android
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
@@ -17,17 +16,24 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WalletLeatherTest {
     @Test
-    fun walletOpeningStartsAtTheTileAndEndsAtTheViewport() {
+    fun walletOpeningRequiresVisibleArtworkAndOnlyPlaysOnce() {
+        val art = identity(WalletNetwork.Mainnet, 0)
+        val saved = SavedWallet("4".repeat(20), "Example wallet", WalletPage().rules, artwork = art)
+        val selection = WalletOpeningSelection()
         val tile = Rect(20f, 104f, 369f, 260f)
-        val geometry = WalletOpeningGeometry(tile, Size(390f, 844f), density = 1f)
-        assertEquals(tile, geometry.leather(0f))
-        assertEquals(tile, geometry.pocket(0f))
-        assertEquals(195f, geometry.leather(320f).center.x, .01f)
-        assertTrue(geometry.metal(521f).top < geometry.leather(521f).top)
-        assertTrue(geometry.sheet(521f).width < geometry.sheet(780f).width)
-        assertEquals(390f, geometry.sheet(875f).width, .01f)
-        assertEquals(844f, geometry.sheet(875f).height, .01f)
-        assertEquals(0f, geometry.sheet(875f).top, .01f)
+        selection.viewport = Rect(0f, 0f, 390f, 844f)
+        selection.select(saved, Rect.Zero)
+        assertNull(selection.request)
+        selection.select(saved, tile)
+        val first = checkNotNull(selection.request)
+        assertEquals(art, first.identity)
+        selection.clear()
+        selection.select(saved, tile)
+        selection.clear(first)
+        selection.started(checkNotNull(selection.request))
+        selection.clear()
+        selection.select(saved, tile)
+        assertNull(selection.request)
     }
 
     @Test

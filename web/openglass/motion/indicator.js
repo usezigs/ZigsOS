@@ -2,7 +2,7 @@ import { createInterfaceMotionScope } from "../../interface-motion.js";
 
 const groupSelector = "[data-motion-selection]";
 const markerSelector = ":scope > [data-motion-marker]";
-const selectedSelector = '[aria-selected="true"],[aria-current]:not([aria-current="false"])';
+const selectedSelector = '[aria-selected="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"])';
 
 export function installIndicator(root, animate) {
   const doc = root.ownerDocument ?? root, win = doc.defaultView;
@@ -32,11 +32,13 @@ export function installIndicator(root, animate) {
     const edge = group.getBoundingClientRect();
     const box = selected?.getBoundingClientRect();
     const x = box?.width ? box.left - edge.left - group.clientLeft + group.scrollLeft : null;
-    const from = previous?.marker === marker ? win.getComputedStyle(marker).transform : "none";
-    return { group, marker, selected, previous, x, width: box?.width ?? 0, from };
+    const moving = previous?.marker === marker && previous.effect && previous.selected !== selected;
+    const from = moving ? marker.getBoundingClientRect() : null;
+    const origin = edge.left + group.clientLeft - group.scrollLeft;
+    return { group, marker, selected, previous, x, width: box?.width ?? 0, from, origin };
   }
 
-  function update({ group, marker, selected, previous, x, width, from }) {
+  function update({ group, marker, selected, previous, x, width, from, origin }) {
     const usable = previous?.marker === marker;
     if (previous && !usable) erase(group, previous);
     if (!usable) resize.observe(group);
@@ -44,22 +46,25 @@ export function installIndicator(root, animate) {
       if (usable && previous.selected) resize.unobserve(previous.selected);
       if (selected) resize.observe(selected);
     }
-    marker.style.setProperty("--zigs-marker-width", `${width}px`);
-    if (usable && previous.x === x && previous.selected === selected) return;
+    if (usable && previous.x === x && previous.width === width && previous.selected === selected) return;
+    const name = group.getAttribute("data-motion-selection");
+    const last = usable ? previous : named.get(name);
+    const start = from?.width ? { x: from.left - origin, width: from.width } : last;
     scope.cancel(usable ? previous.effect : null);
     marker.hidden = x === null;
+    marker.style.setProperty("--zigs-marker-width", `${width}px`);
     const transform = x === null ? "" : `translateX(${x}px)`;
     marker.style.transform = transform;
-    const changed = usable && previous.x !== null && x !== null && previous.selected !== selected;
-    const name = group.getAttribute("data-motion-selection"), last = name ? named.get(name) : null;
-    const rebuilt = !usable && last && x !== null && last.x !== x;
-    const effect = changed && from !== "none"
-      ? scope.play(animate, marker, { transform: [from, transform] }, "selection")
-      : rebuilt ? scope.play(animate, marker, { transform: [`translateX(${last.x}px)`, transform],
-        inlineSize: [`${last.width}px`, `${width}px`] }, "selection") : null;
-    if (name && x !== null) named.set(name, { x, width });
+    // Commit final geometry first. Scale only the decorative layer, even for unequal tabs.
+    const key = selected?.dataset.key || selected?.id || selected;
+    let effect = null;
+    if (width && start?.width && last?.key !== key && (start.x !== x || start.width !== width)) {
+      const initial = `translateX(${start.x}px) scaleX(${start.width / width})`;
+      effect = scope.play(animate, marker, { transform: [initial, transform] }, "selection");
+    }
+    if (name && width) named.set(name, { x, width, key });
     else if (name) named.delete(name);
-    groups.set(group, { marker, selected, x, effect });
+    groups.set(group, { marker, selected, key, x, width, effect });
   }
 
   function sync() {
@@ -67,10 +72,14 @@ export function installIndicator(root, animate) {
     const batch = [...root.querySelectorAll(groupSelector)].map(measure).filter(Boolean);
     const present = new Set(batch.map(entry => entry.group));
     for (const [group, entry] of groups) if (!present.has(group)) erase(group, entry);
+    const names = new Set(batch.map(({ group }) => group.dataset.motionSelection));
+    for (const name of named.keys()) if (!names.has(name)) named.delete(name);
     batch.forEach(update);
   }
 
-  scope.on(root, "scroll", sync, true);
+  if (doc.fonts) scope.on(doc.fonts, "loadingdone", sync);
+
+  // The marker shares the scroll container with its selection. Scrolling needs no remeasure.
   return { sync, settle: scope.settle, destroy() {
     for (const [group, entry] of groups) erase(group, entry);
     resize.disconnect();

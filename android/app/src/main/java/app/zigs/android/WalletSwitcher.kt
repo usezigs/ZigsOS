@@ -87,7 +87,7 @@ internal fun WalletSwitchTrigger(page: WalletPage, actions: WalletSwitchActions?
             }) {
             Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                WalletArtwork(page.setupArtIdentity(), WalletArtworkSize.Mark, Modifier.size(38.dp))
+                WalletOpeningMark(page.setupArtIdentity(), Modifier.size(38.dp))
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(page.walletName, style = MaterialTheme.typography.titleMedium, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)

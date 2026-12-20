@@ -11,28 +11,30 @@ export function createSwapPrivacyPlayback(element, target, callbacks) {
   const prefersStatic = () => !!reduced?.matches || !!win?.navigator.connection?.saveData;
   const state = { index: 0, elapsed: 0, playing: false, finished: false, manual: false,
     reduced: prefersStatic() };
+  let suspended = false;
   let held = false, visible = false, ready = false, frame = 0, last = 0;
   const observer = win?.IntersectionObserver ? new win.IntersectionObserver((entries) => {
-    visible = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.35);
+    const entry = entries.at(-1);
+    visible = !!entry?.isIntersecting && entry.intersectionRatio >= (visible ? 0.15 : 0.35);
     sync();
-  }, { threshold: [0, 0.35] }) : null;
+  }, { threshold: [0.15, 0.35] }) : null;
   observer?.observe(target);
 
   function eligible() {
-    return ready && visible && element.isConnected && !doc.hidden && !state.reduced
+    return !suspended && ready && visible && element.isConnected && !doc.hidden && !state.reduced
       && !held && !state.finished;
   }
-  function paint() {
+  function paintFrame() {
     const progress = state.manual ? 1
       : (state.elapsed - CHAPTER_START_MS[state.index]) / CHAPTER_MS[state.index];
     callbacks.frame(state.index, state.finished ? 1 : progress,
       state.elapsed / SWAP_PRIVACY_DURATION_MS);
-    callbacks.change(state);
   }
   function stop() {
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0; last = 0; state.playing = false;
-    paint();
+    paintFrame();
+    callbacks.change(state);
   }
   function sync() {
     if (!eligible()) { stop(); return; }
@@ -49,15 +51,17 @@ export function createSwapPrivacyPlayback(element, target, callbacks) {
     const index = CHAPTER_START_MS.findLastIndex((start) => state.elapsed >= start);
     if (index !== state.index) { state.index = index; callbacks.select(index); }
     state.finished = state.elapsed >= SWAP_PRIVACY_DURATION_MS;
-    paint();
     if (state.finished) { stop(); return; }
+    paintFrame();
     frame = win.requestAnimationFrame(tick);
   }
   function reset() {
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0; ready = true;
     Object.assign(state, { index: 0, elapsed: 0, finished: false, manual: false, playing: false });
-    callbacks.select(0); paint(); sync();
+    callbacks.select(0);
+    if (eligible()) paintFrame();
+    sync();
   }
   function seek(index) {
     held = true;
@@ -82,13 +86,15 @@ export function createSwapPrivacyPlayback(element, target, callbacks) {
   doc?.addEventListener?.('visibilitychange', visibility);
   reduced?.addEventListener?.('change', preference);
   win?.navigator.connection?.addEventListener?.('change', preference);
+  win?.addEventListener('pageshow', () => { suspended = false; sync(); });
   win?.addEventListener('pagehide', (event) => {
+    suspended = true;
     stop();
     if (event.persisted) return;
     observer?.disconnect();
     doc.removeEventListener('visibilitychange', visibility);
     reduced?.removeEventListener('change', preference);
     win?.navigator.connection?.removeEventListener?.('change', preference);
-  }, { once: true });
+  });
   return { state, reset, seek, toggle, pause() { held = true; stop(); } };
 }

@@ -71,7 +71,11 @@ try {
     scope.play(animate, mark, { opacity: [.5, 1] }, "hover", { duration: 10 });
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !globalThis.__motionCheck.scope.allowed());
+  // The media query can match before the browser delivers its change event.
+  await page.waitForFunction(() => {
+    const { scope, records } = globalThis.__motionCheck;
+    return !scope.allowed() && records.at(-1).cancelled === 1;
+  }, null, { timeout: 2000 });
   const restricted = await page.evaluate(() => {
     const { scope, mark, records, animate } = globalThis.__motionCheck;
     return { cancelled: records.at(-1).cancelled === 1,

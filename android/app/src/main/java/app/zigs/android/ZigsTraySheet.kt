@@ -1,24 +1,17 @@
 package app.zigs.android
 
-import android.os.Build
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,70 +35,40 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/**
- * Standardized 5-level mobile haptic grammar across Zigs:
- * - [tick]: keypad press, chart scrubber point, pull-to-refresh release
- * - [select]: tab switch, pill toggle, vault card snap
- * - [confirm]: slide-to-confirm lock, approval sign-off
- * - [success]: double-pulse celebration on broadcast / confirmed action
- * - [warning]: invalid input, low health factor, or blocked action
- */
+/** Touch feedback describes a gesture. Outcome feedback belongs to the result screen. */
 internal object ZigsHapticGrammar {
-    fun tick(view: View) {
-        val code = if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE
-        else HapticFeedbackConstants.CLOCK_TICK
-        runCatching { view.performHapticFeedback(code) }
-    }
+    fun tick(view: View) = ZigsHaptics.tick(view)
 
     fun select(view: View) {
-        val code = if (Build.VERSION.SDK_INT >= 23) HapticFeedbackConstants.CONTEXT_CLICK
-        else HapticFeedbackConstants.CLOCK_TICK
-        runCatching { view.performHapticFeedback(code) }
-    }
-
-    fun confirm(view: View) {
-        val code = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
-        else HapticFeedbackConstants.LONG_PRESS
-        runCatching { view.performHapticFeedback(code) }
-    }
-
-    fun success(view: View, scope: CoroutineScope) {
-        scope.launch {
-            confirm(view)
-            delay(105)
-            confirm(view)
-        }
-    }
-
-    fun warning(view: View) {
-        val code = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT
-        else HapticFeedbackConstants.LONG_PRESS
-        runCatching { view.performHapticFeedback(code) }
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
     }
 }
 
@@ -144,125 +107,86 @@ internal fun ZigsTraySheet(
     }
 }
 
-/**
- * Physical Slide-to-Confirm gesture pill with progressive haptic ticks and accessibility fallback.
- */
+/** Sliding requests a review. The review screen owns validation and the next action. */
 @Composable
-internal fun ZigsSlideToConfirm(
+internal fun ZigsSlideToReview(
     label: String,
-    confirmedLabel: String = "Confirmed",
     enabled: Boolean = true,
     accentColor: Color = Color(0xFFCFE6E4),
-    onConfirm: () -> Unit,
+    onReview: () -> Unit,
 ) {
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
+    val review by rememberUpdatedState(onReview)
     val density = LocalDensity.current
+    val direction = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
     val thumbSize = 48.dp
     val trackHeight = 56.dp
     val pad = 4.dp
 
-    val dragX = remember { Animatable(0f) }
-    var confirmed by remember { mutableStateOf(false) }
-    var crossedMidpoint by remember { mutableStateOf(false) }
-
-    LaunchedEffect(enabled) {
-        if (!enabled && !confirmed) dragX.snapTo(0f)
+    fun requestReview() {
+        ZigsHapticGrammar.select(view)
+        review()
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(trackHeight)
-            .clip(CircleShape)
-            .background(
-                if (confirmed) accentColor.copy(alpha = 0.22f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-            )
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-                if (enabled && !confirmed) {
-                    onClick(label = label) {
-                        confirmed = true
-                        ZigsHapticGrammar.confirm(view)
-                        onConfirm()
-                        true
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(trackHeight).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = label
+                    if (enabled) {
+                        onClick(label = label) {
+                            requestReview()
+                            true
+                        }
+                    } else disabled()
+                },
+        ) {
+            val distance = with(density) { (maxWidth - trackHeight).toPx().coerceAtLeast(1f) }
+            var offset by remember(distance, enabled, label, direction) { mutableFloatStateOf(0f) }
+            Box(Modifier.matchParentSize().drawBehind {
+                val width = size.height + offset
+                val start = if (direction == 1) 0f else size.width - width
+                drawRect(accentColor.copy(alpha = 0.15f), Offset(start, 0f), Size(width, size.height))
+            })
+            Surface(
+                shape = CircleShape,
+                color = if (enabled) accentColor else MaterialTheme.colorScheme.outlineVariant,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = pad)
+                    .offset { IntOffset(offset.roundToInt(), 0) }.size(thumbSize)
+                    .pointerInput(enabled, distance, label, direction) {
+                        if (!enabled) return@pointerInput
+                        var reachedThreshold = false
+                        detectHorizontalDragGestures(
+                            onDragStart = { reachedThreshold = false },
+                            onDragCancel = { offset = 0f },
+                            onDragEnd = {
+                                val reached = offset >= distance * 0.86f
+                                offset = 0f
+                                if (reached) requestReview()
+                            },
+                        ) { _, delta ->
+                            offset = (offset + direction * delta).coerceIn(0f, distance)
+                            if (offset >= distance * 0.86f && !reachedThreshold) {
+                                reachedThreshold = true
+                                ZigsHapticGrammar.tick(view)
+                            }
+                        }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.graphicsLayer { scaleX = direction.toFloat() }) {
+                        Glyph(R.drawable.zigs_chevronright, tint = Color(0xFF09090B))
                     }
                 }
-            },
-    ) {
-        val maxDragPx = with(density) { (maxWidth - thumbSize - pad * 2).toPx().coerceAtLeast(1f) }
-        val progress = (dragX.value / maxDragPx).coerceIn(0f, 1f)
-
-        Box(
-            Modifier
-                .fillMaxWidth(fraction = (0.12f + progress * 0.88f).coerceIn(0f, 1f))
-                .height(trackHeight)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(accentColor.copy(alpha = 0.14f), accentColor.copy(alpha = 0.34f)),
-                    ),
-                ),
-        )
-
-        Text(
-            text = if (confirmed) confirmedLabel else label,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (confirmed) accentColor else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .alpha(if (confirmed) 1f else (1f - progress * 1.15f).coerceIn(0.15f, 1f)),
-        )
-
-        Surface(
-            shape = CircleShape,
-            color = if (enabled) accentColor else MaterialTheme.colorScheme.outlineVariant,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = pad)
-                .offset { IntOffset(dragX.value.roundToInt(), 0) }
-                .size(thumbSize)
-                .draggable(
-                    enabled = enabled && !confirmed,
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        val next = (dragX.value + delta).coerceIn(0f, maxDragPx)
-                        scope.launch { dragX.snapTo(next) }
-                        val ratio = next / maxDragPx
-                        if (ratio >= 0.5f && !crossedMidpoint) {
-                            crossedMidpoint = true
-                            ZigsHapticGrammar.tick(view)
-                        } else if (ratio < 0.45f && crossedMidpoint) {
-                            crossedMidpoint = false
-                        }
-                    },
-                    onDragStopped = {
-                        if (dragX.value / maxDragPx >= 0.86f) {
-                            confirmed = true
-                            ZigsHapticGrammar.confirm(view)
-                            scope.launch {
-                                dragX.animateTo(
-                                    maxDragPx,
-                                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
-                                )
-                            }
-                            onConfirm()
-                        } else {
-                            crossedMidpoint = false
-                            scope.launch {
-                                dragX.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
-                            }
-                        }
-                    },
-                ),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Glyph(
-                    if (confirmed) R.drawable.zigs_approvals else R.drawable.zigs_chevronright,
-                    tint = Color(0xFF09090B),
-                )
             }
         }
     }
@@ -277,28 +201,21 @@ internal fun ZigsSkeletonBox(
     height: androidx.compose.ui.unit.Dp = 16.dp,
     cornerRadius: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val reducedMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-    }
-    val alpha = if (reducedMotion) {
-        0.38f
-    } else {
-        val pulse = rememberInfiniteTransition(label = "zigs-skeleton")
-        pulse.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.58f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-            label = "zigs-skeleton-alpha",
-        ).value
+    val reducedMotion = rememberReducedMotion()
+    val pulse = remember { Animatable(0.38f) }
+    LaunchedEffect(reducedMotion) {
+        pulse.snapTo(0.38f)
+        if (!reducedMotion) {
+            pulse.animateTo(0.58f, repeatable(4, tween(680, easing = LinearEasing), RepeatMode.Reverse))
+            pulse.snapTo(0.38f)
+        }
     }
     Box(
         modifier = modifier
             .height(height)
+            .graphicsLayer { alpha = if (reducedMotion) 0.38f else pulse.value }
             .clip(RoundedCornerShape(cornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     )
 }
 

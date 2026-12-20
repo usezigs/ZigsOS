@@ -198,7 +198,8 @@ final class GroupModel {
     var banner: String?
     /// A message that is not an error, but that the person must read.
     var warning: String?
-    var notice: String?
+    private(set) var noticeID = UUID()
+    var notice: String? { didSet { noticeID = UUID() } }
     var path: [String] = []
     /// Invalidates local address-book presentation after a successful Vault save.
     private(set) var recipientRevision = 0

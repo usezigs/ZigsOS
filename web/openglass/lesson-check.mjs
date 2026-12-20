@@ -181,6 +181,20 @@ async function verifyPlayback(context, page) {
   await dialog.getByRole("button", { name: "A payment walkthrough", exact: true }).click();
   await waitForAttribute(page, start, "aria-disabled", "true");
   assert.equal(await selection(lesson).textContent(), "Shielded recipient", "leaving the lesson stops the sequence");
+  await dialog.getByRole("button", { name: "Complete guide" }).click();
+  const diagram = dialog.locator(".hw-figure .dxa-art");
+  await diagram.scrollIntoViewIfNeeded();
+  await dialog.locator('.hw-figure[data-motion-suspended="false"]').waitFor();
+  await dialog.getByRole("button", { name: "Pause diagrams" }).click();
+  assert.ok(await diagram.evaluate(node => {
+    const animations = node.getAnimations({ subtree: true });
+    return animations.length > 0 && animations.every(effect =>
+      effect.playState === "paused" && effect.effect.getTiming().iterations === 1);
+  }), "reference diagrams pause together and play at most once");
+  await dialog.getByRole("button", { name: "Resume diagrams" }).press("Enter");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await dialog.locator(".hw-pause").waitFor({ state: "hidden" });
+  assert.equal(await diagram.evaluate(node => node.getAnimations({ subtree: true }).length), 0);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   cases++;

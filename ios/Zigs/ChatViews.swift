@@ -413,7 +413,7 @@ private struct ChatInviteCard: View {
                     .controlSize(.large)
             }
             DisclosureGroup("Show QR code", isExpanded: $showQR) {
-                QRCode(text: link).frame(maxWidth: 240).frame(maxWidth: .infinity)
+                QRCode(text: link, purpose: "Chat invitation QR code. You can also copy the link.").frame(maxWidth: 240).frame(maxWidth: .infinity)
             }
             .font(.nativeSubheadline)
         }

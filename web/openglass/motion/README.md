@@ -14,7 +14,7 @@ independent chrome and decorative marks move. A focused or protected surface set
 | Overlay | Registered dialog/popover or direct `[data-motion-overlay-surface]` | 220 ms utility entrance; desktop opacity-only 120 ms exit; phone translateY with the sheet spring, 200 ms exit. Grab handle alone owns drag. |
 | Review chrome | Native `::backdrop`, `[data-motion-review-footer]` | Scrim 220 ms; independent footer opacity 160 ms only if safe. No movement, fade or gesture on the document. |
 | Confirmation | `[data-motion-copy-*]`, `[data-motion-mark] [data-motion-tick]` | Real state sets icon, label and tone immediately. The shared `zigs-draw` animates a normalized SVG path at completion timing. Copy state holds for 1600 ms. |
-| Indicator | Direct `[data-motion-marker]` of `[data-motion-selection]` | 160 ms translateX from the rendered position; width and semantics change immediately. |
+| Indicator | Direct `[data-motion-marker]` of `[data-motion-selection]` | 160 ms translateX and scaleX from the visible mark. Selection and final width update immediately. |
 | Loading | `[data-motion-skeleton]::after`, `[data-motion-busy-ring]` | Three one-second composite sweeps; busy ring spins at 800 ms only while the controller sets `aria-busy`. Keep the label. |
 | Stagger | Decorative `[aria-hidden="true"][data-motion-stagger-item]` | Rare milestone only. Opacity, 160 ms; opt-in offsets for a handful of marks via `--zigs-stagger-index` (0–4). Never combine with an ancestor entrance. |
 

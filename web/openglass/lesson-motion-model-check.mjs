@@ -85,9 +85,10 @@ for (const example of [
     controller.setActive(true);
     controller.play();
     assert.deepEqual(changes, []);
-    scene.visible(.005);
+    scene.visible(.25);
     assert.deepEqual(availability, []);
-    scene.visible();
+    scene.visible(.4);
+    scene.visible(.25);
     assert.deepEqual(availability, [[false, true, 0]]);
     controller.play();
     scene.tick(example.end - 1);

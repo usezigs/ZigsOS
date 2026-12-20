@@ -174,13 +174,9 @@ internal fun renderWalletLeather(art: WalletLeather, texture: Bitmap?, mark: Bit
     return bitmap
 }
 
-internal enum class WalletLeatherTileLayer { Full, Back, Card, Front }
-
-internal fun renderWalletLeatherTile(art: WalletLeather, texture: Bitmap?, mark: Bitmap?,
-    layer: WalletLeatherTileLayer = WalletLeatherTileLayer.Full,
-): Bitmap {
+internal fun renderWalletLeatherTile(art: WalletLeather, texture: Bitmap?, mark: Bitmap?): Bitmap {
     val bitmap = Bitmap.createBitmap(640, 288, Bitmap.Config.ARGB_8888)
-    LeatherCanvas(Canvas(bitmap), art, texture, mark).paintTile(layer)
+    LeatherCanvas(Canvas(bitmap), art, texture, mark).paintTile()
     return bitmap
 }
 
@@ -207,10 +203,10 @@ private class LeatherCanvas(
         front()
     }
 
-    fun paintTile(layer: WalletLeatherTileLayer) {
-        if (layer == WalletLeatherTileLayer.Full || layer == WalletLeatherTileLayer.Back) tileBack()
-        if (layer == WalletLeatherTileLayer.Full || layer == WalletLeatherTileLayer.Card) tileCard()
-        if (layer == WalletLeatherTileLayer.Full || layer == WalletLeatherTileLayer.Front) tileFront()
+    fun paintTile() {
+        tileBack()
+        tileCard()
+        tileFront()
     }
 
     private fun fill(shape: Path, color: Int = Color.BLACK, shader: Shader? = null) {

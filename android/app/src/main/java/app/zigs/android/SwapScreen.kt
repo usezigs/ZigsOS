@@ -167,10 +167,10 @@ internal fun SwapScreen(
     }
     if (current != null) {
         val reviewLabel = if (route == null) "Review estimate" else "Review swap"
-        ZigsSlideToConfirm(
+        ZigsSlideToReview(
             label = if (route == null) "Slide to review estimate" else "Slide to review swap",
             enabled = true,
-            onConfirm = { reviewing = true },
+            onReview = { reviewing = true },
         )
         TextButton(onClick = { reviewing = true }, modifier = Modifier.fillMaxWidth()) {
             Text(reviewLabel)

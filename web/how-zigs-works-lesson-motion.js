@@ -1,6 +1,6 @@
 import { createInterfaceMotionScope } from "./interface-motion.js";
 
-const VISIBLE_FRACTION = 0.01;
+const ENTER = .35, EXIT = .15;
 
 /**
  * Runs an explicitly requested lesson on its visible illustration. Start with step 0
@@ -24,10 +24,10 @@ export function createLessonPlayback(element, {
       if (!active || destroyed) return;
       for (const entry of entries) {
         if (entry.target === element)
-          intersecting = entry.isIntersecting && entry.intersectionRatio >= VISIBLE_FRACTION;
+          intersecting = entry.isIntersecting && entry.intersectionRatio >= (intersecting ? EXIT : ENTER);
       }
       sync();
-    }, { threshold: VISIBLE_FRACTION })
+    }, { threshold: [EXIT, ENTER] })
     : null;
 
   const allowsMotion = () => active && !destroyed && scope.allowed();

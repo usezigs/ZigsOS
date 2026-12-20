@@ -178,6 +178,7 @@ export function walletReveal(g, onContinue, completionMark = null, actionLabel =
       const dlg = walletRarityDialog(activeTier);
       document.body.append(dlg);
       dlg.addEventListener("close", () => dlg.remove(), { once: true });
+      globalThis.zigsGlass?.motion?.openOverlay(dlg, { kind: "review" });
       dlg.showModal();
     },
   }, icon("info"));

@@ -1,6 +1,8 @@
 // Fingerprint ridge animation inside the original zebra alpha mask (.nav-zebra).
 // Keeps the outer zebra silhouette pixel-identical while animating the inner ridges on hover/click.
 
+import { createInterfaceMotionScope } from "./interface-motion.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // 49 ridge centerlines traced from /assets/brand/rail-zebra.png, sorted outward from cheek whorl.
@@ -57,10 +59,10 @@ const RIDGES = [
   "M96 14L98 9",
 ];
 
-let pulseTimer = 0;
+let running = null;
 let introPlayed = false;
 let baseFaviconHref = null;
-let heroParallaxMounted = false;
+let scope;
 
 const APPROVAL_FAVICON = "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
@@ -79,20 +81,29 @@ export function syncApprovalFavicon(pending) {
   if (link.getAttribute("href") !== next) link.setAttribute("href", next);
 }
 
-/** Subtle 4px pointer parallax and tab-visibility pause for hero zebra art (items 123–124). */
-export function mountHeroParallax() {
-  if (heroParallaxMounted || typeof window === "undefined") return;
-  heroParallaxMounted = true;
-  document.addEventListener("visibilitychange", () => {
-    document.documentElement.toggleAttribute("data-tab-hidden", document.hidden);
+function settleLogo() {
+  if (!running) return;
+  running.logo.classList.remove(running.name);
+  running = null;
+}
+
+function trace(logo, name) {
+  if (!scope) {
+    scope = createInterfaceMotionScope(logo.ownerDocument, { material: true, onChange() {
+      if (!scope.allowed()) settleLogo();
+    } });
+  }
+  if (!scope.allowed() || running?.name === name) return;
+  settleLogo();
+  const current = { logo, name };
+  running = current;
+  logo.classList.add(name);
+  // The last ridge is delayed. Wait for this run only, including CSS cancellations.
+  const effects = logo.getAnimations?.({ subtree: true }) ?? [];
+  Promise.allSettled(effects.filter(effect => effect.animationName?.startsWith("zigs-"))
+    .map(effect => effect.finished)).then(() => {
+    if (running === current) settleLogo();
   });
-  window.addEventListener("pointermove", (ev) => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const x = ((ev.clientX / (window.innerWidth || 1)) - 0.5) * 8;
-    const y = ((ev.clientY / (window.innerHeight || 1)) - 0.5) * 8;
-    document.documentElement.style.setProperty("--hero-px", x.toFixed(1) + "px");
-    document.documentElement.style.setProperty("--hero-py", y.toFixed(1) + "px");
-  }, { passive: true });
 }
 
 function buildRidgeSvg() {
@@ -125,8 +136,7 @@ export function mountLogoMotion(logo) {
   mark.replaceChildren(base, beam, buildRidgeSvg());
   if (!introPlayed) {
     introPlayed = true;
-    logo.classList.add("logo-intro");
-    setTimeout(() => logo.classList.remove("logo-intro"), 960);
+    trace(logo, "logo-intro");
   }
 }
 
@@ -137,32 +147,7 @@ export function syncLogoState(logo, { loading = false, signing = false } = {}) {
   logo.toggleAttribute("data-logo-signing", !!signing);
 }
 
-function spawnSilverPoints(logo) {
-  if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-  const host = logo.querySelector(".nav-zebra");
-  if (!host) return;
-  const wrap = document.createElement("span");
-  wrap.className = "logo-sparks";
-  wrap.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 10; i++) {
-    const pt = document.createElement("span");
-    pt.className = "logo-spark";
-    const ang = (i / 10) * Math.PI * 2;
-    pt.style.setProperty("--sx", (Math.cos(ang) * 26).toFixed(1) + "px");
-    pt.style.setProperty("--sy", (Math.sin(ang) * 26).toFixed(1) + "px");
-    wrap.append(pt);
-  }
-  host.append(wrap);
-  setTimeout(() => wrap.remove(), 560);
-}
-
-/** Plays a radial fingerprint unlock ripple outward from the cheek whorl on click. */
+/** Trace the fingerprint once, even on repeated taps. */
 export function pulseLogo(logo) {
-  if (!logo) return;
-  clearTimeout(pulseTimer);
-  logo.classList.remove("logo-pulse");
-  void logo.offsetWidth;
-  logo.classList.add("logo-pulse");
-  spawnSilverPoints(logo);
-  pulseTimer = setTimeout(() => logo.classList.remove("logo-pulse"), 760);
+  if (logo) trace(logo, "logo-pulse");
 }

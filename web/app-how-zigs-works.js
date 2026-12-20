@@ -213,13 +213,7 @@ export function howZigsWorks(el) {
   let currentMode = "journeys", paymentScroll = 0;
   const modeButtons = [];
   const modes = el("div", { class: "hw-view-choices", role: "group", "aria-label": "Guide view" });
-  function fadePanel(node) {
-    node.classList.remove("hw-view-fade");
-    void node.offsetWidth;
-    node.classList.add("hw-view-fade");
-  }
   function switchView(mode) {
-    const changed = currentMode !== mode;
     if (currentMode === "payment") paymentScroll = experience.closest(".home-how-content")?.scrollTop || 0;
     experience.dataset.view = mode;
     root.hidden = mode !== "reference";
@@ -227,7 +221,6 @@ export function howZigsWorks(el) {
     story.hidden = mode !== "payment";
     modeButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === mode)));
     currentMode = mode;
-    if (changed) fadePanel(mode === "reference" ? root : mode === "payment" ? story : journeys.element);
     syncLessonVisibility();
     scrollReader(mode === "payment" ? paymentScroll : 0);
   }
@@ -248,8 +241,15 @@ export function howZigsWorks(el) {
     el("span", { class: "hw-view-label-compact", "aria-hidden": "true" }, compact[mode]));
     modeButtons.push(button); modes.append(button);
   }
+  const pause = el("button", { type: "button", class: "hw-pause", "data-key": "hw-pause",
+    onclick: () => {
+      const paused = experience.dataset.paused !== "true";
+      experience.dataset.paused = String(paused);
+      pause.textContent = paused ? "Resume diagrams" : "Pause diagrams";
+    },
+  }, "Pause diagrams");
   experience.append(el("div", { class: "hw-toolbar" }, modes,
-    el("div", { class: "hw-toolbar-motion" },
+    el("div", { class: "hw-toolbar-motion" }, pause,
       el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), journeys.element, story, root);
   guide = experience;
   choose(0, { focus: false });

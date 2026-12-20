@@ -98,6 +98,11 @@ export function installTooltip(root) {
     tip.remove();
   }
 
+  function reset() {
+    hide();
+    lastHidden = -Infinity;
+  }
+
   function show(target, hovered) {
     const text = textOf(target);
     if (!target.isConnected || redundant(target, text)) return;
@@ -140,7 +145,8 @@ export function installTooltip(root) {
       const target = targetOf(event);
       if (target?.matches(":focus-visible")) request(target, true);
     }],
-    ["focusout", hide],
+    ["focusout", reset],
+    ["visibilitychange", reset],
     ["pointerdown", hide],
     ["keydown", (event) => { if (event.key === "Escape") hide(); }],
     ["scroll", hide],
@@ -153,7 +159,7 @@ export function installTooltip(root) {
     sync() {
       if (current && (!current.isConnected || redundant(current, textOf(current)))) hide();
     },
-    settle() {},
+    settle: reset,
     destroy() {
       hide();
       for (const [type, listener] of listeners) doc.removeEventListener(type, listener, true);

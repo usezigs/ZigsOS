@@ -48,6 +48,14 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
-button:active { opacity: .85; }
-input:hover { border-color: var(--text); }
+button:enabled:active { opacity: .85; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+button:disabled { cursor: progress; }
+@media (hover: hover) and (pointer: fine) {
+  input:hover { border-color: var(--text); }
+  button:enabled:hover:not(:active) { opacity: .92; }
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) and (forced-colors: none) {
+  button { transition: opacity 120ms ease-out; }
+  input { transition: border-color 120ms ease-out; }
+}

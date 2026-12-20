@@ -426,12 +426,14 @@ struct SectionLabel: View {
 /// A QR code drawn by Core Image; no third-party code.
 struct QRCode: View {
     let text: String
+    let purpose: String
 
     var body: some View {
         if let image = Self.image(text) {
             Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
                 .padding(12).background(.white, in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityLabel("QR code")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(purpose)
         }
     }
 
@@ -451,20 +453,41 @@ struct CopyButton: View {
     let text: String
     var label = "Copy"
     var sensitive = false
-    @State private var copied = false
+    @State private var feedback = CopyFeedback()
 
     var body: some View {
-        Button(copied ? "Copied" : label, systemImage: copied ? "checkmark" : "doc.on.doc") {
-            copyToClipboard(text, sensitive: sensitive)
-            copied = true
-            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+        Button(feedback.message ?? label, systemImage: feedback.copied ? "checkmark" : "doc.on.doc") {
+            feedback.copy(text, sensitive: sensitive)
+        }
+        .onChange(of: text) { feedback = CopyFeedback() }
+        .task(id: feedback.id) {
+            guard let id = feedback.id else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled && feedback.id == id { feedback = CopyFeedback() }
         }
     }
 }
 
-func copyToClipboard(_ text: String, sensitive: Bool = false) {
+struct CopyFeedback {
+    private(set) var id: UUID?
+    private(set) var copied = false
+    var message: String? {
+        guard id != nil else { return nil }
+        return copied ? "Copied" : "Copy failed"
+    }
+
+    @MainActor mutating func copy(_ text: String, sensitive: Bool) {
+        copied = !text.isEmpty && copyToClipboard(text, sensitive: sensitive)
+        id = UUID()
+        if copied { ZigsHaptics.select() }
+        else { ZigsHaptics.warning() }
+    }
+}
+
+@MainActor private func copyToClipboard(_ text: String, sensitive: Bool) -> Bool {
     let lifetime: TimeInterval = 120
     #if os(iOS)
+    let previous = UIPasteboard.general.changeCount
     if sensitive {
         // Local only: Universal Clipboard does not send it to the person's other devices.
         UIPasteboard.general.setItems(
@@ -473,11 +496,12 @@ func copyToClipboard(_ text: String, sensitive: Bool = false) {
     } else {
         UIPasteboard.general.string = text
     }
+    return UIPasteboard.general.changeCount != previous
     #else
     let board = NSPasteboard.general
     board.clearContents()
-    board.setString(text, forType: .string)
-    guard sensitive else { return }
+    guard board.setString(text, forType: .string) else { return false }
+    guard sensitive else { return true }
     // Clipboard managers skip an item with this type. The text goes after 2 minutes, unless the
     // person has copied something else since.
     board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
@@ -486,6 +510,7 @@ func copyToClipboard(_ text: String, sensitive: Bool = false) {
         let current = NSPasteboard.general
         if current.changeCount == count { current.clearContents() }
     }
+    return true
     #endif
 }
 

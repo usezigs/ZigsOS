@@ -34,6 +34,61 @@ try {
       value: { writeText: async value => { globalThis.__auditClipboard = value;
         globalThis.__auditCopyWrites = (globalThis.__auditCopyWrites || 0) + 1; } } });
   });
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search sections and wallets" });
+  await search.fill("s");
+  await search.press("ArrowDown");
+  const activeCommand = page.locator('.command-menu-option[aria-selected="true"]');
+  const selection = await activeCommand.innerText();
+  await search.fill("");
+  check(await activeCommand.innerText() === selection, "Clearing search keeps the selected command");
+  await search.fill("zzzzzzzz");
+  check(await activeCommand.count() === 0 && !await search.getAttribute("aria-activedescendant"),
+    "An empty result drops the active selection");
+  await search.press("Escape");
+  await search.waitFor({ state: "hidden" });
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const rail = page.getByRole("button", { name: "Collapse sidebar", exact: true });
+  await rail.press("Enter");
+  const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
+  await expand.waitFor();
+  check(await expand.evaluate(button => document.activeElement === button &&
+    !getComputedStyle(document.querySelector(".shell")).transitionProperty.includes("grid-template-columns")),
+    "Collapsing the sidebar retains keyboard focus and commits chart width immediately");
+  await expand.press("Enter");
+  await rail.waitFor();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  check(await page.evaluate(async () => {
+    const { launchCounterCard } = await import("/app-plan-counter-motion.js");
+    const live = launchCounterCard({ count: 1256, limit: 2000, live: true });
+    const offline = launchCounterCard({ count: 2000, limit: 2000, live: false });
+    return live.querySelector(".plan-odometer").textContent === "1,256"
+      && live.querySelector(".plan-counter-fill").style.getPropertyValue("--fill") === "0.6280"
+      && !offline.querySelector(".plan-counter-track");
+  }), "Launch availability starts exact and skips the meter for unknown availability");
+  check(await page.evaluate(async () => {
+    const { scrubbableChart } = await import("/app-earn-fx.js");
+    const { projectionSeries } = await import("/earn-model.js");
+    const series = projectionSeries(10, 4, 2, 2);
+    const chart = scrubbableChart({ series });
+    document.body.append(chart);
+    const { left, right } = chart.querySelector("svg").getBoundingClientRect();
+    const point = clientX => chart.dispatchEvent(new PointerEvent("pointermove", {
+      clientX, pointerType: "touch", isPrimary: true,
+    }));
+    point(right);
+    point(left);
+    await new Promise(requestAnimationFrame);
+    const start = chart.getAttribute("aria-valuenow") === "0";
+    point(left);
+    chart.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+    await new Promise(requestAnimationFrame);
+    const end = chart.getAttribute("aria-valuenow") === "2";
+    chart.remove();
+    return right > left && start && end;
+  }), "The newest touch sample wins and a queued sample cannot override keyboard input");
   const button = name => page.getByRole("button", { name, exact: true });
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js");
@@ -117,6 +172,40 @@ try {
   await keyboardDialog(); await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
   await settleOverview(page);
+
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 900 });
+    await page.evaluate(async () => {
+      (await import("/app-state.js")).ui.receive = true;
+      (await import("/app-loop.js")).draw();
+    });
+    const aligned = async name => {
+      const group = page.locator(`[data-motion-selection="${name}"]`);
+      await settleOverview(page);
+      check(await group.evaluate(node => {
+        const marker = node.querySelector("[data-motion-marker]").getBoundingClientRect();
+        const selected = node.querySelector('[aria-selected="true"],[aria-pressed="true"]').getBoundingClientRect();
+        return marker.height > 0 && selected.width > 0 && Math.abs(marker.left - selected.left) <= 1
+          && Math.abs(marker.width - selected.width) <= 1;
+      }), width + " " + name + " marker tracks its selected control");
+    };
+    await page.locator("#receive-tab-zec").press("End");
+    await page.locator('#receive-tab-usdc[aria-selected="true"]:focus').waitFor();
+    await aligned("receive-asset");
+    await page.keyboard.press("Home");
+    await page.locator('#receive-tab-zec[aria-selected="true"]:focus').waitFor();
+    await aligned("receive-asset");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.evaluate(async () => (await import("/app-balance-sides.js")).openMove("zec", "private"));
+    await page.locator('[data-key="move-dir-public"]').click();
+    await page.locator('[data-key="move-dir-public"][aria-pressed="true"]').waitFor();
+    await aligned("move-dir");
+    await aligned("move-asset");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+  await page.setViewportSize(originalViewport);
 
   await page.evaluate(async () => {
     const { el } = await import("/app-dom.js"); globalThis.__auditClicks = 0;
@@ -234,20 +323,20 @@ try {
   await settleOverview(page);
   const sidebar = await page.evaluate(async () => {
     const nav = document.getElementById("side-nav"), field = document.activeElement;
-    const group = nav.querySelector("#nav-group-wallet");
+    const group = nav.querySelector("#tab-activity");
     nav.scrollTop = nav.scrollHeight;
     const scroll = nav.scrollTop;
     const { draw } = await import("/app-loop.js");
     const { ui } = await import("/app-state.js");
     draw();
-    const retained = nav.querySelector("#nav-group-wallet") === group
+    const retained = !!group && nav.querySelector("#tab-activity") === group
       && nav.scrollTop === scroll && field === document.activeElement && field.isConnected;
     // A disclosure change forces an actual rebuild even when the wallet
     // and unread counts are unchanged. Exercise both redraw paths.
     ui.settingsNavOpen = true;
     draw();
     return { retained, expanded: !!nav.querySelector("#side-settings-sub"),
-      scroll, restored: nav.scrollTop, replaced: nav.querySelector("#nav-group-wallet") !== group,
+      scroll, restored: nav.scrollTop, replaced: nav.querySelector("#tab-activity") !== group,
       editing: field === document.activeElement && field.isConnected, value: field.value };
   });
   check(sidebar.retained, "An unchanged sidebar keeps its buttons, draft focus and scroll");

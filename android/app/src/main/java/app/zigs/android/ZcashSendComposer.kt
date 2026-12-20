@@ -229,10 +229,10 @@ internal fun ZcashSendForm(
     val readyToCheck = !page.busy && !syncing && sendBlock == null && maximum != null && maximum > 0 && complete &&
         !exceedsLimit && !feeExhaustsBalance && walletNote.trim().length <= walletNoteLimit
     if (readyToCheck) {
-        ZigsSlideToConfirm(
+        ZigsSlideToReview(
             label = "Slide to review payment",
             enabled = true,
-            onConfirm = { check(displayedNames) },
+            onReview = { check(displayedNames) },
         )
         TextButton(onClick = { check(displayedNames) }, modifier = Modifier.fillMaxWidth()) {
             Text("Check payment")

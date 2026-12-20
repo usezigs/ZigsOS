@@ -33,20 +33,6 @@ private fun artworkMaterials(assets: AssetManager): WalletArtworkMaterials =
         assets.open("rail-zebra.png").use { BitmapFactory.decodeStream(it) },
     ).also { sharedMaterials = it }
 
-internal data class WalletOpeningArtwork(val back: ImageBitmap, val card: ImageBitmap, val front: ImageBitmap)
-
-internal suspend fun loadWalletOpeningArtwork(assets: AssetManager, identity: WalletArtIdentity): WalletOpeningArtwork? =
-    withContext(artworkDispatcher) {
-        runCatching {
-            val materials = artworkMaterials(assets)
-            val art = identity.leather()
-            fun paint(layer: WalletLeatherTileLayer) =
-                renderWalletLeatherTile(art, materials.texture, materials.logo, layer).asImageBitmap()
-            WalletOpeningArtwork(paint(WalletLeatherTileLayer.Back), paint(WalletLeatherTileLayer.Card),
-                paint(WalletLeatherTileLayer.Front))
-        }.getOrNull()
-    }
-
 @Composable
 internal fun WalletArtwork(
     identity: WalletArtIdentity?,

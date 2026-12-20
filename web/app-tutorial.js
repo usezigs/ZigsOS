@@ -171,8 +171,7 @@ const passkeyFlowStep = (step, glyph, title, copy) =>
   el("li", { class: "pk-flow-node", "data-pk-step": String(step) },
     el("span", { class: "pk-flow-orb", "aria-hidden": "true" },
       el("span", { class: "pk-flow-ring" }),
-      icon(glyph),
-      step === 3 ? el("span", { class: "pk-flow-check" }, icon("check")) : null),
+      icon(glyph)),
     el("strong", {}, title),
     el("span", { class: "small muted" }, copy));
 

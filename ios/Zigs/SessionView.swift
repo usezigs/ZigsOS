@@ -435,7 +435,7 @@ struct NextAction: View {
                     ForEach(mine, id: \.self) { i in
                         let label = mine.count > 1 || model.localSeats.count > 1 ? "Approve as seat \(i)" : "Approve payment"
                         Button(label) {
-                            ZigsHaptics.confirm()
+                            ZigsHaptics.select()
                             model.approve(ss, i)
                         }
                         .primaryButton()

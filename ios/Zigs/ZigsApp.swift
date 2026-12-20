@@ -158,11 +158,9 @@ struct RootView: View {
                     else { tabPlaceholderContent(tab) }
                 }
                 .padding(20).frame(maxWidth: .infinity)
-                .animation(.snappy(duration: 0.24), value: workspace)
             }
             .refreshable {
                 model.refresh()
-                try? await Task.sleep(for: .milliseconds(350))
             }
             .instrumentScreen()
             .navigationTitle(workspace == .overview ? "Zigs" : workspace.rawValue)
@@ -530,18 +528,22 @@ struct Banners: ViewModifier {
                 Text(model.warning ?? "")
             }
             .overlay(alignment: .bottom) {
-                if let n = model.notice {
-                    Text(n).font(.nativeSubheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Color.room, in: Capsule()).overlay(Capsule().stroke(Color.good.opacity(0.5)))
-                        .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .task(id: n) {
-                            try? await Task.sleep(for: .seconds(3))
-                            model.notice = nil
-                        }
+                ZStack {
+                    if let n = model.notice {
+                        let id = model.noticeID
+                        Text(n).font(.nativeSubheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Color.room, in: Capsule()).overlay(Capsule().stroke(Color.mist.opacity(0.5)))
+                            .padding(.bottom, 24)
+                            .transition(reduceMotion ? .identity : .opacity)
+                            .task(id: id) {
+                                try? await Task.sleep(for: .seconds(3))
+                                guard !Task.isCancelled, model.noticeID == id else { return }
+                                model.notice = nil
+                            }
+                    }
                 }
+                .animation(reduceMotion ? nil : Instrument.motion, value: model.notice != nil)
             }
-            .animation(reduceMotion ? nil : Instrument.motion, value: model.notice)
     }
 }
 

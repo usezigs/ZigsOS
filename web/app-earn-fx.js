@@ -6,6 +6,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function hapticTap(ms = 8) {
   try {
+    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(ms);
     }
@@ -67,7 +68,7 @@ export function scrubbableChart({
     svgNode("line", { class: "earn-grid-line", x1: "14", y1: "38", x2: "446", y2: "38" }),
     svgNode("line", { class: "earn-grid-line", x1: "14", y1: "92", x2: "446", y2: "92" }),
     svgNode("path", { d: paths.area, fill: "url(#" + gradId + ")" }),
-    svgNode("path", { class: "earn-line-path earn-draw-path", d: paths.line, stroke }),
+    svgNode("path", { class: "earn-line-path", d: paths.line, stroke }),
     cross,
     hoverDot,
   ]);
@@ -85,6 +86,7 @@ export function scrubbableChart({
     "aria-valuetext": caption(last) }, badge, svg);
   let current = last;
   const show = (idx) => {
+    if (idx === current && cross.classList.contains("is-on")) return;
     const [x, y] = paths.coords[idx];
     cross.setAttribute("x1", x.toFixed(1));
     cross.setAttribute("x2", x.toFixed(1));
@@ -105,7 +107,14 @@ export function scrubbableChart({
     const ratio = Math.min(1, Math.max(0, (px - start) / (paths.endX - start)));
     show(Math.round(ratio * last));
   };
+  let frame = 0;
+  let latestX;
+  function stopTracking() {
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+  }
   const reset = () => {
+    stopTracking();
     cross.classList.remove("is-on");
     hoverDot.setAttribute("cx", String(paths.endX));
     hoverDot.setAttribute("cy", String(paths.endY));
@@ -120,12 +129,24 @@ export function scrubbableChart({
       PageDown: -5, PageUp: 5, Home: -last, End: last };
     if (!Object.hasOwn(steps, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
+    stopTracking();
     show(Math.min(last, Math.max(0, current + steps[e.key])));
   });
   wrap.addEventListener("focus", () => show(current));
   wrap.addEventListener("blur", reset);
-  wrap.addEventListener("pointermove", e => updateAt(e.clientX));
-  wrap.addEventListener("pointerdown", e => { hapticTap(6); updateAt(e.clientX); });
+  wrap.addEventListener("pointermove", e => {
+    if (!e.isPrimary) return;
+    latestX = e.clientX;
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (wrap.isConnected) updateAt(latestX);
+    });
+  });
+  wrap.addEventListener("pointerdown", e => {
+    if (!e.isPrimary) return;
+    stopTracking();
+    updateAt(e.clientX);
+  });
   wrap.addEventListener("pointercancel", reset);
   wrap.addEventListener("pointerleave", e => {
     if (e.pointerType === "mouse" && document.activeElement !== wrap) reset();

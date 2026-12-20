@@ -41,10 +41,9 @@ give it the same leather pattern and tier as on web. **Save and exit** returns t
 wallet list so setup can be resumed later. The wallet picker and active wallet header
 reuse the verified artwork. Wallets without a locally verified identity show the
 standard wallet icon.
-When you tap a verified card, the native opening scene lifts the card and expands into
-Overview once the wallet is ready. Tap again or press Back to skip it. The scene uses an
-illustration during the handoff. Keyboard and accessibility activation and reduced motion
-open Overview directly.
+The first eligible tap on a verified wallet briefly lifts its mark in Overview.
+The next tap reaches the visible control immediately. The mark stays still on
+repeat entry, with motion disabled, or when the artwork arrives too late.
 Tap the active wallet in a standard wallet's header to switch directly. The picker marks
 the current wallet and shows each wallet's network and approval rule. Drag a grip to
 reorder the list, hold Alt with the arrow keys, or use the screen reader's Move up and

@@ -186,7 +186,9 @@ struct NativeWelcome: View {
                 ForEach(slides.indices, id: \.self) { i in
                     Button {
                         slide = i
+                        #if !os(iOS)
                         ZigsHaptics.tick()
+                        #endif
                     } label: {
                         Capsule()
                             .fill(slide == i ? Color.zigsMint : Color.mist)
@@ -394,18 +396,6 @@ enum ZigsHaptics {
         #endif
     }
 
-    static func confirm() {
-        #if os(iOS)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        #endif
-    }
-
-    static func success() {
-        #if os(iOS)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        #endif
-    }
-
     static func warning() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -416,90 +406,57 @@ enum ZigsHaptics {
 /// Physical Slide-to-Confirm gesture pill for irreversible financial actions on iOS.
 struct ZigsSlideToConfirm: View {
     let label: String
-    var confirmedLabel = "Confirmed"
     var enabled = true
     var accent: Color = .signal
     let onConfirm: () -> Void
 
-    @State private var dragX: CGFloat = 0
-    @State private var confirmed = false
-    @State private var crossedMidpoint = false
+    @Environment(\.layoutDirection) private var direction
+    @GestureState private var dragX: CGFloat = 0
+    @Namespace private var track
 
-    private let trackHeight: CGFloat = 56
-    private let thumbSize: CGFloat = 48
-    private let pad: CGFloat = 4
+    private func request() {
+        guard enabled else { return }
+        ZigsHaptics.select()
+        onConfirm()
+    }
 
     var body: some View {
-        GeometryReader { geo in
-            let maxDrag = max(1, geo.size.width - thumbSize - pad * 2)
-            let progress = min(1, max(0, dragX / maxDrag))
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(confirmed ? accent.opacity(0.22) : Color.secondary.opacity(0.14))
-
-                Capsule()
-                    .fill(accent.opacity(0.28))
-                    .frame(width: thumbSize + pad * 2 + dragX)
-
-                Text(confirmed ? confirmedLabel : label)
-                    .font(.nativeHeadline)
-                    .foregroundStyle(confirmed ? accent : Color.primary)
-                    .opacity(confirmed ? 1 : max(0.15, 1 - progress * 1.15))
-                    .frame(maxWidth: .infinity)
-
-                Circle()
-                    .fill(enabled ? accent : Color.gray.opacity(0.4))
-                    .frame(width: thumbSize, height: thumbSize)
-                    .overlay(
-                        Image(systemName: confirmed ? "checkmark" : "chevron.right")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color.black)
-                    )
-                    .offset(x: pad + dragX)
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                guard enabled, !confirmed else { return }
-                                let next = min(maxDrag, max(0, value.translation.width))
-                                dragX = next
-                                let ratio = next / maxDrag
-                                if ratio >= 0.5 && !crossedMidpoint {
-                                    crossedMidpoint = true
-                                    ZigsHaptics.tick()
-                                } else if ratio < 0.45 && crossedMidpoint {
-                                    crossedMidpoint = false
+        VStack(spacing: 6) {
+            Text(label).font(.nativeHeadline)
+            GeometryReader { geo in
+                let maxDrag = max(1, geo.size.width - 56)
+                let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+                let offset = min(maxDrag, max(0, dragX * sign))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.14))
+                    Capsule().fill(accent.opacity(0.28)).frame(width: 56 + offset)
+                    Circle()
+                        .fill(enabled ? accent : Color.gray.opacity(0.4))
+                        .frame(width: 48, height: 48)
+                        .overlay(Image(systemName: "chevron.forward").bold().foregroundStyle(Color.black))
+                        .offset(x: sign * (4 + offset))
+                        .gesture(
+                            DragGesture(minimumDistance: 6, coordinateSpace: .named(track))
+                                .updating($dragX) { value, state, _ in
+                                    if enabled { state = value.translation.width }
                                 }
-                            }
-                            .onEnded { _ in
-                                guard enabled, !confirmed else { return }
-                                if dragX / maxDrag >= 0.86 {
-                                    confirmed = true
-                                    ZigsHaptics.confirm()
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                                        dragX = maxDrag
-                                    }
-                                    onConfirm()
-                                } else {
-                                    crossedMidpoint = false
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                        dragX = 0
-                                    }
+                                .onEnded { value in
+                                    if value.translation.width * sign >= maxDrag * 0.86 { request() }
                                 }
-                            }
-                    )
+                        )
+                }
+                .coordinateSpace(name: track)
+                .onChange(of: offset >= maxDrag * 0.86) { _, reached in
+                    if reached { ZigsHaptics.tick() }
+                }
             }
+            .frame(height: 56)
         }
-        .frame(height: trackHeight)
+        .disabled(!enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            guard enabled, !confirmed else { return }
-            confirmed = true
-            ZigsHaptics.confirm()
-            onConfirm()
-        }
+        .accessibilityAction { request() }
     }
 }
 
@@ -645,9 +602,10 @@ struct ZigsSkeleton: View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(Color.primary.opacity(reduceMotion ? 0.10 : (pulse ? 0.16 : 0.07)))
             .frame(height: height)
-            .onAppear {
+            .task(id: reduceMotion) {
+                pulse = false
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                withAnimation(.easeInOut(duration: 0.9).repeatCount(3, autoreverses: true)) {
                     pulse = true
                 }
             }

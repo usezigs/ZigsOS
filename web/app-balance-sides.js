@@ -35,7 +35,9 @@ function chooseSide(id) {
 
 const segment = (label, items, current, choose, key) => el("div", {
   class: "receive-tabs side-switch", role: "group", "aria-label": label,
-}, items.map(([id, text]) => el("button", {
+  "data-motion-selection": key,
+}, el("span", { hidden: true, "data-motion-marker": "", "aria-hidden": "true" }),
+items.map(([id, text]) => el("button", {
   class: "receive-tab" + (current === id ? " is-active" : ""), type: "button",
   "data-key": key + "-" + id, "aria-pressed": String(current === id), onclick: () => choose(id),
 }, text)));

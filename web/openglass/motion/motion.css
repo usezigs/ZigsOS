@@ -168,7 +168,15 @@
 
 [data-motion-selection] { position: relative; }
 
+.receive-tabs > [data-motion-marker] {
+  bottom: 3px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+}
+
 [data-motion-marker] {
+  transform-origin: left center;
   position: absolute;
   inset-inline-start: auto;
   left: 0;

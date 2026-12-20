@@ -670,11 +670,6 @@
   transition:opacity 120ms var(--ease);
 }
 .earn-crosshair.is-on { opacity:1; }
-.earn-draw-path {
-  stroke-dasharray:800;
-  stroke-dashoffset:0;
-  animation:earnDraw 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 .earn-cta-btn {
   border-radius:999px;
   background:var(--primary);
@@ -691,12 +686,7 @@
 }
 .earn-intel-card:hover { border-color:rgba(255, 255, 255, 0.18); transform:translateY(-1px); }
 
-@keyframes earnDraw {
-  from { stroke-dashoffset:800; }
-  to { stroke-dashoffset:0; }
-}
-@media(prefers-reduced-motion:reduce) {
-  .earn-draw-path { animation:none; }
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(update:slow) {
   .earn-gauge-arc,.earn-ring-fill { transition:none; }
 }
 

@@ -132,7 +132,7 @@ internal fun GiftCardsScreen(
                 )
             }
             WalletAction("Create anonymous invoice", enabled = !loading) {
-                ZigsHapticGrammar.confirm(view)
+                ZigsHapticGrammar.select(view)
                 scope.launch {
                     loading = true
                     error = null
@@ -159,7 +159,7 @@ internal fun GiftCardsScreen(
             inv.paymentAddress?.let { addr ->
                 WalletFact("One-time address", addr)
                 WalletAction("Pay from Solana USDC", enabled = !loading) {
-                    ZigsHapticGrammar.confirm(view)
+                    ZigsHapticGrammar.select(view)
                     onPaySolanaUsdc(addr, inv.paymentAmount.orEmpty())
                 }
             }
@@ -185,8 +185,8 @@ internal fun GiftCardsScreen(
                 red.code?.let { code ->
                     WalletFact("Gift card code", code)
                     WalletAction("Copy code", primary = false) {
-                        ZigsHapticGrammar.success(view, scope)
                         clipboard.setText(AnnotatedString(code))
+                        ZigsHapticGrammar.select(view)
                     }
                 }
                 red.pin?.let { WalletFact("PIN", it) }

@@ -115,7 +115,10 @@ export function createSwapPrivacyExplainer() {
       + 'tracking; a receipt alone cannot prove that the payout reached the wallet.')));
   const more = el('button', { type: 'button', class: 'swap-privacy-more', 'data-interface-control': '',
     'aria-haspopup': 'dialog', onclick: () => {
-      player.pause(); details.showModal(); details.querySelector('h2').focus();
+      player.pause();
+      globalThis.zigsGlass?.motion?.openOverlay(details, { kind: 'review' });
+      details.showModal();
+      details.querySelector('h2').focus();
     } }, 'Privacy details, refunds and recovery', interfaceIcon('info'));
   const controls = labels.map((label, i) => el('button', { type: 'button',
     class: 'swap-privacy-stop', 'data-interface-control': '', onclick: () => {

@@ -2,13 +2,13 @@
 // unit. Its text is final from the first frame. A section that shows the balance or a review,
 // or that holds focus in one of its controls, does not move. Limits follow
 // "Expressive allowance" in MOTION_GUIDELINES.md.
-import { createInterfaceMotionScope } from "../../interface-motion.js";
+import { createInterfaceMotionScope, isInterfaceMotionTargetSafe } from "../../interface-motion.js";
 
 const SECTION = "#app .wallet-page > .panel[id]";
 // Any balance, and any amount that is not part of a list row, keeps its section still.
 const STATIC = ".overview-hero,[class*=balance],[data-send-balance-status],.send-ledger,"
   + ".portfolio-value,.portfolio-chart-value,.money:not(.row-item *),.amount:not(.row-item *),"
-  + ".sol-review,.review-warnings,.transaction-receipt,[data-motion-static]";
+  + ".earn-tabs,.earn-cockpit,.plan-price,.sol-review,.review-warnings,.transaction-receipt,[data-motion-static]";
 const DURATION = 200, OFFSET = 6;
 
 export function installSection(root) {
@@ -25,14 +25,17 @@ export function installSection(root) {
 
   function still(section) {
     const focused = doc.activeElement;
-    return section.closest("[hidden],[inert],[data-motion-static]") || section.querySelector(STATIC)
+    return !isInterfaceMotionTargetSafe(section) || section.querySelector(STATIC)
       || (focused !== section && section.contains(focused));
   }
 
   function play(section) {
     const easing = win.getComputedStyle(section).getPropertyValue("--ease").trim() || "ease-out";
+    const direction = doc.documentElement.dataset.navDir;
+    const offset = direction ? `translateX(${direction === "back" ? -OFFSET : OFFSET}px)`
+      : `translateY(${OFFSET}px)`;
     const started = section.animate([
-      { opacity: 0, transform: `translateY(${OFFSET}px)` }, { opacity: 1, transform: "none" },
+      { transform: offset }, { transform: "none" },
     ], { duration: DURATION, easing });
     effect = started;
     target = section;

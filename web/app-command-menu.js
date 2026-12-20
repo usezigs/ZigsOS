@@ -107,7 +107,6 @@ function option(command, index) {
   const row = doc.createElement("li");
   row.id = "command-menu-option-" + index;
   row.className = "command-menu-option";
-  row.style.setProperty("--stagger", String(Math.min(index, 12)));
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", index === active ? "true" : "false");
   const label = doc.createElement("span");
@@ -127,7 +126,9 @@ function option(command, index) {
     row.append(mark);
   }
   row.addEventListener("click", () => run(index));
-  row.addEventListener("pointermove", () => select(index));
+  row.addEventListener("pointermove", event => {
+    if (event.pointerType === "mouse" && (event.movementX || event.movementY)) select(index);
+  });
   return row;
 }
 
@@ -152,13 +153,14 @@ function renderTabs() {
 }
 
 function draw() {
+  const previous = shown[active];
   const query = input.value.trim();
   const pool = activeGroup === "All"
     ? commands : commands.filter(command => command.group === activeGroup);
   shown = pool.map(command => ({ command, rank: score(command.label + " " + (command.alias || ""), query) }))
     .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
     .map(entry => entry.command);
-  active = 0;
+  active = Math.max(0, shown.indexOf(previous));
   list.replaceChildren(...shown.map(option));
   list.hidden = shown.length === 0;
   dialog.querySelector(".command-menu-empty").hidden = shown.length > 0;
@@ -248,13 +250,14 @@ function build() {
   dialog.addEventListener("keydown", cycleFocus);
   // A press on the backdrop lands on the dialog itself.
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => { if (!dialog.open) dialog.remove(); });
 }
 
 function open() {
   commands = [...places(), ...quickActions(), ...wallets()].filter(command => command.label);
   if (!commands.length) return false;
   if (!dialog) build();
+  shown = [];
   activeGroup = "All";
   input.value = "";
   doc.body.append(dialog);

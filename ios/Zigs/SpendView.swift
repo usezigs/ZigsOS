@@ -96,15 +96,6 @@ private struct GiftCardInvoiceResponse: Decodable, Sendable {
     let error: String?
 }
 
-private func copyText(_ value: String) {
-    #if os(iOS)
-    UIPasteboard.general.string = value
-    #elseif os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(value, forType: .string)
-    #endif
-}
-
 struct NativeSpendView: View {
     @State private var module: SpendModule = .cards
 
@@ -136,13 +127,14 @@ struct NativeSpendView: View {
 }
 
 private struct SpendCardsPanel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flipped = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Button {
                 ZigsHaptics.tick()
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { flipped.toggle() }
+                withAnimation(reduceMotion ? nil : Instrument.motion) { flipped.toggle() }
             } label: {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
@@ -237,7 +229,6 @@ private struct SpendGiftCardsPanel: View {
     @State private var customAmount = ""
     @State private var invoice: GiftCardInvoiceItem?
     @State private var error: String?
-    @State private var copiedNote: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -307,7 +298,7 @@ private struct SpendGiftCardsPanel: View {
                             .textFieldStyle(.roundedBorder)
                     }
                     Button("Create anonymous invoice") {
-                        ZigsHaptics.confirm()
+                        ZigsHaptics.select()
                         Task { await createInvoice(for: product) }
                     }
                     .buttonStyle(.borderedProminent)
@@ -332,11 +323,7 @@ private struct SpendGiftCardsPanel: View {
                         Text(addr)
                             .font(.caption.monospaced())
                             .textSelection(.enabled)
-                        Button("Copy one-time address") {
-                            ZigsHaptics.success()
-                            copyText(addr)
-                            copiedNote = "Address copied"
-                        }
+                        CopyButton(text: addr, label: "Copy one-time address", sensitive: true)
                         .buttonStyle(.bordered)
                     }
                     if let invId = inv.id {
@@ -350,11 +337,7 @@ private struct SpendGiftCardsPanel: View {
                     if let red = inv.orders?.compactMap(\.redemption).first {
                         if let code = red.code {
                             Text("Code: \(code)").font(.subheadline.monospaced().weight(.semibold))
-                            Button("Copy gift card code") {
-                                ZigsHaptics.success()
-                                copyText(code)
-                                copiedNote = "Gift card code copied"
-                            }
+                            CopyButton(text: code, label: "Copy gift card code", sensitive: true)
                             .buttonStyle(.borderedProminent)
                         }
                         if let pin = red.pin { Text("PIN: \(pin)").font(.caption.monospaced()) }
@@ -362,9 +345,6 @@ private struct SpendGiftCardsPanel: View {
                         if let info = red.instructions {
                             Text(info).font(.caption).foregroundStyle(Color.inkMuted)
                         }
-                    }
-                    if let copiedNote {
-                        Text(copiedNote).font(.caption).foregroundStyle(Color.signal)
                     }
                 }
                 .padding(16)

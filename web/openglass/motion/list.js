@@ -4,7 +4,7 @@
 import { createInterfaceMotionScope } from "../../interface-motion.js";
 
 const LIST = ".activity-ledger", ROW = ".row-item[data-key]";
-const STEP = 30, STAGGER = 120, ARRIVE = 120, MOVE = 240, OFFSET = 6, FAR = 400;
+const ARRIVE = 120, MOVE = 160, OFFSET = 6, FAR = 400;
 
 export function installList(root) {
   const doc = root.ownerDocument ?? root, win = doc.defaultView;
@@ -35,12 +35,12 @@ export function installList(root) {
     effect.finished.then(done, done);
   }
 
-  const arrive = (row, delay, duration) => play(row, [
-    { opacity: 0, transform: `translateY(${OFFSET}px)` }, { opacity: 1, transform: "none" },
-  ], { delay, duration });
+  const arrive = row => play(row, [
+    { transform: `translateY(${OFFSET}px)` }, { transform: "none" },
+  ], { duration: ARRIVE });
 
   function change(row, before, top) {
-    if (before === undefined) arrive(row, 0, MOVE);
+    if (before === undefined) arrive(row);
     else if (Math.abs(before - top) > 1 && Math.abs(before - top) < FAR) {
       play(row, [{ transform: `translateY(${before - top}px)` }, { transform: "none" }],
         { duration: MOVE });
@@ -60,16 +60,15 @@ export function installList(root) {
     if (!list || list.checkVisibility?.() === false) { known = null; settle(); return; }
     settleUnavailableRows(list);
     const origin = list.getBoundingClientRect().top, next = new Map();
-    const first = !known?.size, moving = scope.allowed();
-    [...list.querySelectorAll(ROW)].forEach((row, index) => {
+    const moving = scope.allowed() && !!known?.size;
+    [...list.querySelectorAll(ROW)].forEach(row => {
       const key = row.dataset.key, before = known?.get(key);
       // A row in flight reports a moved position; keep where it is heading.
       if (running.has(row) && before !== undefined) { next.set(key, before); return; }
       const top = row.getBoundingClientRect().top - origin;
       next.set(key, top);
       if (!moving) return;
-      if (first) arrive(row, Math.min(index * STEP, STAGGER), ARRIVE);
-      else change(row, before, top);
+      change(row, before, top);
     });
     known = next;
   }

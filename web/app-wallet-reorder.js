@@ -1,13 +1,23 @@
 // Presentation only. The wallets in the switcher can be put in the reader's own order: drag a
 // row with a mouse or pen, or hold Alt and press the up or down arrow. The row follows the
 // pointer; the rows it passes step aside. Nothing but the display order changes.
+import { createInterfaceMotionScope } from "./interface-motion.js";
 import { announce } from "./app-dom.js";
 import { saveWalletOrder } from "./wallet-order.js";
 
-const START_PX = 6, STEP_MS = 160;
-const rowsOf = (menu) => [...menu.querySelectorAll(".wallet-picker-row")];
-const still = (menu) => menu.ownerDocument.defaultView
-  .matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches;
+const START_PX = 6;
+const rowsOf = menu => [...menu.querySelectorAll(".wallet-picker-row")];
+let motion;
+
+function movement(menu) {
+  if (!motion) motion = createInterfaceMotionScope(menu.ownerDocument);
+  return motion;
+}
+
+function translate(row, frames, { duration, ease }) {
+  const easing = Array.isArray(ease) ? "cubic-bezier(" + ease.join(",") + ")" : ease;
+  return row.animate(frames, { duration: duration * 1000, easing });
+}
 
 function commit(menu, row) {
   const rows = rowsOf(menu), ids = rows.map((each) => each.dataset.walletId);
@@ -18,20 +28,20 @@ function commit(menu, row) {
   announce(row.dataset.name + ", position " + (rows.indexOf(row) + 1) + " of " + rows.length + ".");
 }
 
-// A row that was passed moves from its old place to its new one.
-function stepAside(menu, row, from) {
-  if (still(menu)) return;
-  const by = from - row.getBoundingClientRect().top;
-  if (by) row.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }],
-    { duration: STEP_MS, easing: "cubic-bezier(.2,.8,.2,1)" });
-}
-
-function swap(menu, row, other) {
-  const from = other.getBoundingClientRect().top;
-  // The neighbour is the one that leaves the page for a moment, so `row` keeps the focus.
-  if (row.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) row.before(other);
-  else row.after(other);
-  stepAside(menu, other, from);
+// Read all visual positions before moving neighbours. The selected row stays mounted.
+function displace(menu, row, neighbours, upwards) {
+  const scope = movement(menu);
+  const before = neighbours.map(other => other.getBoundingClientRect().top);
+  scope.settle();
+  if (upwards) row.after(...neighbours);
+  else row.before(...neighbours);
+  if (!scope.allowed()) return;
+  const offsets = neighbours.map((other, i) => before[i] - other.getBoundingClientRect().top);
+  neighbours.forEach((other, i) => {
+    if (offsets[i]) scope.play(translate, other, {
+      translate: [`0 ${offsets[i]}px`, "0 0"],
+    }, "selection");
+  });
 }
 
 /** Alt+ArrowUp or Alt+ArrowDown on a wallet row moves it one place. Returns true when handled. */
@@ -40,23 +50,16 @@ export function moveWalletRow(event, menu) {
   if (!event.altKey || !row || !["ArrowUp", "ArrowDown"].includes(event.key)) return false;
   event.preventDefault();
   const other = event.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
-  if (!other) return true;
-  swap(menu, row, other);
+  if (!other) {
+    const boundary = event.key === "ArrowUp" ? "first" : "last";
+    announce(row.dataset.name + " is already " + boundary + ".");
+    return true;
+  }
+  displace(menu, row, [other], event.key === "ArrowUp");
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block: "nearest" });
   commit(menu, row);
   return true;
-}
-
-// The neighbour whose middle an edge of the dragged row has passed, if any. A neighbour is
-// measured at its place in the list, not where its step-aside animation shows it. `row` has no
-// offset of its own while this runs.
-function passed(row, box) {
-  const top = box.top - row.getBoundingClientRect().top + row.offsetTop;
-  const middle = (each) => each.offsetTop + each.offsetHeight / 2;
-  const before = row.previousElementSibling, after = row.nextElementSibling;
-  if (before && top < middle(before)) return before;
-  return after && top + box.height > middle(after) ? after : null;
 }
 
 export function installWalletReorder(menu) {
@@ -64,19 +67,29 @@ export function installWalletReorder(menu) {
   let drag = null, ended = -Infinity;
 
   function place(event) {
-    const { row } = drag;
-    row.style.translate = "";
-    const home = row.getBoundingClientRect();
+    const { row, grip, offset } = drag;
     const bounds = menu.getBoundingClientRect();
-    const top = Math.min(Math.max(event.clientY - drag.grip, bounds.top), bounds.bottom - home.height);
-    // One pointer update can cross several rows; each one it has passed steps aside.
-    const box = { top, height: home.height };
-    for (let other = passed(row, box), left = rowsOf(menu).length; other && left > 0; left--) {
-      swap(menu, row, other);
-      other = passed(row, box);
-    }
-    row.style.translate = `0 ${top - row.getBoundingClientRect().top}px`;
+    const home = row.getBoundingClientRect().top - offset;
+    const height = row.offsetHeight;
+    const top = Math.min(Math.max(event.clientY - grip, bounds.top), bounds.bottom - height);
+    const upwards = top < home;
+    const edge = top - home + row.offsetTop + (upwards ? 0 : height);
+    const rows = rowsOf(menu), index = rows.indexOf(row);
+    const passed = rows.filter((other, i) => {
+      const middle = other.offsetTop + other.offsetHeight / 2;
+      return upwards ? i < index && middle > edge : i > index && middle < edge;
+    });
+    if (passed.length) displace(menu, row, passed, upwards);
+    const destination = passed.length ? row.getBoundingClientRect().top - offset : home;
+    drag.offset = top - destination;
+    row.style.translate = `0 ${drag.offset}px`;
   }
+
+  function checkRow() {
+    if (drag && (!menu.isConnected || !menu.contains(drag.row))) cancel();
+  }
+
+  function cancel() { finish(false); }
 
   // Escape puts the row back, wherever the focus is, and leaves the list open.
   function escape(event) {
@@ -90,13 +103,18 @@ export function installWalletReorder(menu) {
     const current = drag;
     if (!current) return;
     drag = null;
+    current.removal?.disconnect();
     doc.removeEventListener("keydown", escape, true);
+    doc.removeEventListener("visibilitychange", cancel);
+    doc.defaultView.removeEventListener("blur", cancel);
     const { row, order, id } = current;
     if (row.hasPointerCapture(id)) row.releasePointerCapture(id);
     row.style.translate = "";
     delete row.dataset.dragging;
     if (!current.moving) return;
     if (!keep) {
+      movement(menu).settle();
+      if (!menu.isConnected || order.some(item => !menu.contains(item))) return;
       const held = doc.activeElement === row;
       menu.replaceChildren(...order);
       if (held) row.focus({ preventScroll: true });
@@ -107,7 +125,8 @@ export function installWalletReorder(menu) {
   menu.addEventListener("pointerdown", (event) => {
     const row = event.target.closest(".wallet-picker-row");
     if (!row || !event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
-    drag = { row, id: event.pointerId, startY: event.clientY, moving: false, order: rowsOf(menu),
+    movement(menu).settle();
+    drag = { row, offset: 0, id: event.pointerId, startY: event.clientY, moving: false, order: rowsOf(menu),
       grip: event.clientY - row.getBoundingClientRect().top };
   });
   menu.addEventListener("pointermove", (event) => {
@@ -117,15 +136,19 @@ export function installWalletReorder(menu) {
     if (!drag.moving && Math.abs(event.clientY - drag.startY) < START_PX) return;
     if (!drag.moving) {
       drag.moving = true;
+      drag.removal = new doc.defaultView.MutationObserver(checkRow);
+      drag.removal.observe(doc.body, { childList: true, subtree: true });
       drag.row.setPointerCapture(drag.id);
       drag.row.dataset.dragging = "";
       doc.addEventListener("keydown", escape, true);
+      doc.addEventListener("visibilitychange", cancel);
+      doc.defaultView.addEventListener("blur", cancel);
     }
     place(event);
   });
   // The release of a drag is not a choice of that wallet.
   menu.addEventListener("click", (event) => {
-    if (performance.now() - ended < 60) event.stopImmediatePropagation();
+    if (event.detail && performance.now() - ended < 60) event.stopImmediatePropagation();
   }, true);
   menu.addEventListener("pointerup", (event) => { if (drag?.id === event.pointerId) finish(true); });
   menu.addEventListener("pointercancel", () => finish(false));

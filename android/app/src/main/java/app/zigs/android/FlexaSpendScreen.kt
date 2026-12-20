@@ -111,7 +111,7 @@ internal fun FlexaSpendScreen(
                 "Open Flexa Pay",
                 enabled = !page.busy && privacyAccepted,
                 action = {
-                    ZigsHapticGrammar.confirm(view)
+                    ZigsHapticGrammar.select(view)
                     val activity = context.findComponentActivity()
                     if (activity == null) {
                         statusMessage = "Unable to open Flexa from this window."

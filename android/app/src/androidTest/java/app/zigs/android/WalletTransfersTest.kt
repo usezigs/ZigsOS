@@ -1,7 +1,6 @@
 package app.zigs.android
 
 import android.content.ClipboardManager
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,6 +14,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1324,8 +1324,9 @@ class WalletTransfersTest {
         showWithScroll(activity) {
             scroll.set(it)
             if (review.value) CreateReview(form.copy(addPro = chosen.value), false, DeviceProtection.Unlocked,
-                setupOffer = offer) {} else ChooseWalletSetupPlan(offer, false, chosen.value, { chosen.value = it }, {},
-                { review.value = true }, {})
+                setupOffer = offer) {} else ChooseWalletSetupPlan(offer, false, chosen.value,
+                password = "", updatePassword = {}, choosePro = { chosen.value = it }, refresh = {},
+                next = { review.value = true }, openBusiness = {})
         }
         waitFor("Choose your wallet plan")
         waitFor("0.1 SOL one time")
@@ -1891,6 +1892,7 @@ class WalletTransfersTest {
         setText("Amount in SOL", "0.025")
         press("USDC")
         waitFor("Amount in USDC")
+        automation.clearCache()
         assertFalse(has("0.025"))
         setText("Solana recipient address", "synthetic-usdc-recipient")
         setText("Amount in USDC", "5.25")
@@ -4156,6 +4158,38 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun slideToReviewResetsWithoutClaimingConfirmation() = withActivity { activity ->
+        val requests = AtomicInteger()
+        val label = "Slide to review payment"
+        test.runOnMainSync {
+            activity.setContent {
+                ZigsTheme {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        ZigsSlideToReview(label) { requests.incrementAndGet() }
+                    }
+                }
+            }
+        }
+        val bounds = Rect().also(waitFor(label, AccessibilityNodeInfo.ACTION_CLICK)::getBoundsInScreen)
+        fun drag(fraction: Float) {
+            val start = bounds.left + bounds.height() / 2
+            val end = start + ((bounds.width() - bounds.height()) * fraction).toInt()
+            val y = bounds.centerY()
+            val swipe = automation.executeShellCommand("input swipe $start $y $end $y 350")
+            ParcelFileDescriptor.AutoCloseInputStream(swipe).use { it.readBytes() }
+            test.waitForIdleSync()
+        }
+        drag(0.6f)
+        assertEquals(0, requests.get())
+        drag(1f)
+        assertEquals(1, requests.get())
+        assertFalse(has("Confirmed"))
+        press(label)
+        assertEquals(2, requests.get())
+        assertFalse(has("Confirmed"))
+    }
+
+    @Test
     fun walletOpeningIsInterruptibleAndRespectsInputAndMotionSettings() = withActivity { activity ->
         val art = WalletArtIdentity(WalletNetwork.Mainnet, "u1" + "q".repeat(160) + "11")
         val saved = SavedWallet("4".repeat(20), "Example opening wallet", page.rules, artwork = art)
@@ -4170,12 +4204,17 @@ class WalletTransfersTest {
                 ZigsTheme {
                     WalletOpeningHost(if (opened.value) active else library, overview = opened.value,
                         inFlow = true, blocked = false) {
-                        Box(Modifier.fillMaxSize().background(input).clickable(enabled = opened.value) {
+                        Box(Modifier.fillMaxSize().background(input).clickable(
+                            interactionSource = null, indication = null, enabled = opened.value,
+                        ) {
                             presses.incrementAndGet()
                         }) {
                             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                if (opened.value) Text("Example Overview ready")
+                                if (opened.value) {
+                                    WalletOpeningMark(art, Modifier.size(38.dp))
+                                    Text("Example Overview ready")
+                                }
                                 else Welcome(false, listOf(saved), { opened.value = true }, {}, {}, {}, {}, null)
                             }
                         }
@@ -4188,14 +4227,6 @@ class WalletTransfersTest {
             return try {
                 screen.getPixel(screen.width / 2, screen.height * 3 / 4) == 0xff13679b.toInt()
             } finally { screen.recycle() }
-        }
-        fun awaitPixels(live: Boolean) {
-            val deadline = SystemClock.elapsedRealtime() + 3_500
-            while (SystemClock.elapsedRealtime() < deadline) {
-                if (hasLivePixels() == live) return
-                SystemClock.sleep(24)
-            }
-            assertEquals("Wallet opening scene visibility", live, hasLivePixels())
         }
         fun reset() {
             test.runOnMainSync { opened.value = false }
@@ -4210,31 +4241,13 @@ class WalletTransfersTest {
         reset()
         tapWalletControl(saved.name)
         waitFor("Example Overview ready")
-        if (InstrumentationRegistry.getArguments().getString("expectOpeningMotion") == "false") {
-            repeat(8) { assertTrue("Reduced motion should open immediately", hasLivePixels()) }
-        } else {
-            awaitPixels(false)
-            SystemClock.sleep((470f * ValueAnimator.getDurationScale()).toLong())
-            capture(activity, "wallet-opening-before-back")
-            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent KEYCODE_BACK"))
-                .use { it.readBytes() }
-            awaitPixels(true)
-            waitFor("Example Overview ready")
-            reset()
-            tapWalletControl(saved.name)
-            waitFor("Example Overview ready")
-            awaitPixels(false)
-            val screen = activity.resources.displayMetrics
-            val skip = automation.executeShellCommand("input tap ${screen.widthPixels / 2} ${screen.heightPixels * 3 / 4}")
-            ParcelFileDescriptor.AutoCloseInputStream(skip).use { it.readBytes() }
-            awaitPixels(true)
-            assertEquals("The skip must not click the wallet beneath the illustration", 0, presses.get())
-            reset()
-            tapWalletControl(saved.name)
-            waitFor("Example Overview ready")
-            awaitPixels(false)
-            awaitPixels(true)
-        }
+        assertTrue("Opening artwork must leave Overview visible", hasLivePixels())
+        val screen = activity.resources.displayMetrics
+        val tap = automation.executeShellCommand("input tap ${screen.widthPixels / 2} ${screen.heightPixels * 3 / 4}")
+        ParcelFileDescriptor.AutoCloseInputStream(tap).use { it.readBytes() }
+        test.waitForIdleSync()
+        assertEquals("The first tap must reach the visible wallet", 1, presses.get())
+        repeat(4) { assertTrue("Opening must stay inside the wallet mark", hasLivePixels()) }
     }
 
     @Test

@@ -11,10 +11,12 @@ export function guideMotion(root) {
     const allowed = scope.allowed();
     for (const entry of entries) {
       if (!figures.has(entry.target)) continue;
-      figures.set(entry.target, entry.isIntersecting);
-      entry.target.dataset.motionSuspended = String(!allowed || !entry.isIntersecting);
+      const threshold = figures.get(entry.target) ? .15 : .35;
+      const visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
+      figures.set(entry.target, visible);
+      entry.target.dataset.motionSuspended = String(!allowed || !visible);
     }
-  }, { threshold: 0 }) : null;
+  }, { threshold: [.15, .35] }) : null;
 
   function syncPolicy() {
     const allowed = scope.allowed();

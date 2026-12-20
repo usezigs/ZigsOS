@@ -217,8 +217,10 @@ function receiveZecPanel(moved) {
   };
   const toggle = pub ? el("div", {
     class: "receive-tabs side-switch receive-side-toggle", role: "group",
+    "data-motion-selection": "receive-side",
     "aria-label": "ZEC receive balance", "data-key": "receive-zec-side",
   },
+  el("span", { hidden: true, "data-motion-marker": "", "aria-hidden": "true" }),
   el("button", {
     class: "receive-tab" + (side === "private" ? " is-active" : ""), type: "button",
     "aria-pressed": String(side === "private"), "data-key": "receive-zec-private",
@@ -296,7 +298,9 @@ function receiveTabs(selected) {
     event.preventDefault();
     choose(assets[(target[event.key] + assets.length) % assets.length]);
   };
-  return el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset" },
+  return el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset",
+    "data-motion-selection": "receive-asset" },
+    el("span", { hidden: true, "data-motion-marker": "", "aria-hidden": "true" }),
     assets.map(id => el("button", {
       class: "receive-tab" + (selected === id ? " is-active" : ""),
       type: "button", role: "tab", "aria-selected": String(selected === id),

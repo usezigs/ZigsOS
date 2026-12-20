@@ -186,10 +186,20 @@ async function reveal() {
   check(await surface.evaluate(node => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'
     && getComputedStyle(node).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
   await capture('wallet-reveal');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const info = rarity.getByRole('button');
+  await info.press('Enter');
+  const details = page.locator('.wallet-rarity-dialog[open]');
+  await details.waitFor();
+  check(await details.evaluate(node => node.contains(document.activeElement)
+    && node.dataset.motionOverlay === 'review' && getComputedStyle(node).opacity === '1'
+    && !node.getAnimations().length), 'focused artwork details remain stationary');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'detached' });
+  check(await info.evaluate(node => node === document.activeElement), 'artwork details restore the trigger');
   await action.press('Enter');
   await page.getByRole('heading', { name: 'Wallet opened', exact: true }).waitFor();
   check(await surface.count() === 0, 'the keyboard action leaves the identity reveal and opens the wallet');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async () => {
     const { state } = await import('/app-state.js');
     const { setSecrets } = await import('/app-keystore.js');
@@ -253,6 +263,19 @@ async function swap() {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), width + ' Swap has no horizontal overflow');
     await capture('swap-' + width);
   }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const more = page.locator('.swap-privacy-more');
+  const details = page.locator('.swap-privacy-dialog');
+  await more.press('Enter');
+  await details.waitFor();
+  check(await details.evaluate(dialog => dialog.querySelector('h2') === document.activeElement
+    && !dialog.hasAttribute('data-motion-overlay-ready') && !dialog.getAnimations().length),
+    'Focused privacy details open at rest');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  check(await more.evaluate(button => button === document.activeElement),
+    'Closing privacy details returns to the disclosure');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => globalThis.__swap.setContext({ ...globalThis.__swapSource, solGroup: { mode: 'plain' } }));
   check(await page.locator('.swap-wallet-provider').isHidden(), 'public SOL never receives a private-wallet provider claim');
 }
@@ -436,6 +459,17 @@ async function similarWalletNames() {
     await visibleWalletOptions(width);
     const names = await list.locator('.wallet-picker-title').allTextContents();
     check(names.includes(name + 'A') && names.includes(name + 'B'), 'both wallet names available');
+    if (width === 1440) {
+      const current = list.locator('.wallet-picker-row[aria-checked="true"]');
+      await page.keyboard.press('Alt+ArrowDown');
+      await page.keyboard.press('Alt+ArrowDown');
+      await page.locator('[role="status"]').filter({ hasText: 'is already last.' }).waitFor();
+      check(await current.evaluate(row => !row.nextElementSibling && row === document.activeElement),
+        'Reordering keeps the current wallet focused and announces the last position');
+      await page.keyboard.press('Alt+ArrowUp');
+      check(await current.evaluate(row => !row.previousElementSibling && row === document.activeElement),
+        'Reversing a move restores the first wallet without opening it');
+    }
     await page.keyboard.press('Escape');
     await list.waitFor({ state: 'hidden' });
   }
@@ -517,6 +551,46 @@ async function compactHeader() {
   await title.evaluate((node, name) => { node.textContent = name; }, original);
 }
 
+async function opening() {
+  // Use a verified tile and the live destination header in the synthetic wallet.
+  await page.evaluate(async () => {
+    const { state } = await import('/app-state.js');
+    const { walletTileArt } = await import('/app-wallet-art.js');
+    const { requestWalletOpening } = await import('/app-wallet-opening.js');
+    const { draw } = await import('/app-loop.js');
+    const source = document.createElement('button');
+    source.id = 'opening-tile';
+    source.style.cssText = 'position:fixed;left:20px;top:96px;z-index:9999';
+    source.append(walletTileArt(state.g));
+    source.onclick = event => {
+      requestWalletOpening(event, state.gid, { expand: true });
+      draw();
+      const stage = document.querySelector('.wallet-opening-stage');
+      for (const effect of stage?.getAnimations({ subtree: true }) ?? []) effect.pause();
+    };
+    document.body.append(source);
+  });
+  const tile = page.locator('#opening-tile');
+  const stage = page.locator('.wallet-context-header .wallet-opening-stage');
+  await tile.locator('canvas').waitFor();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tile.click();
+  check(await stage.count() === 0, 'reduced motion opens the still');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await tile.press('Enter');
+  check(await stage.count() === 0, 'keyboard opens the still');
+  await tile.click();
+  check(await stage.count() === 1 && await stage.evaluate(el =>
+    getComputedStyle(el).pointerEvents === 'none' && el.closest('.wallet-leather-mark')
+      && !document.querySelector('#panel-overview').closest('[inert]')), 'only the header artwork lifts');
+  await page.keyboard.press('Escape');
+  check(await stage.count() === 0, 'Escape settles the opening');
+  await tile.click();
+  check(await stage.count() === 0, 'repeat entry skips the lift');
+  await tile.evaluate(el => el.remove());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+}
+
 async function overview() {
   await overviewFixture(context, page, { messaging: true, staticChain: true });
   await context.route('**/portfolio/prices', route => route.fulfill({ status: 503,
@@ -552,6 +626,7 @@ async function overview() {
   check(await walletMark.getAttribute('aria-hidden') === 'true'
     && await walletMark.getAttribute('data-art-state') === 'ready',
     'the verified Overview displays the still wallet as decorative artwork');
+  await opening();
   check(await page.locator('.portfolio-chart-value').innerText() === '$0.00'
     && await page.locator('.portfolio-change-label').isHidden()
     && await page.locator('.portfolio-chart-plot').isVisible()
