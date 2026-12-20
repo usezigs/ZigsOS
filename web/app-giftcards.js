@@ -3,6 +3,7 @@ import { copyBtn, el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { isSiteAddress } from "./site-codec.js";
 import { state, ui } from "./app-state.js";
+import { reviewingPrivateSolana } from "./app-sol.js";
 
 const COUNTRIES = ["US", "ES", "GB", "DE", "FR", "CA", "NL"];
 // Keep each order in the wallet that requested it, in memory only.
@@ -179,6 +180,7 @@ function openRoute(gc, tab) {
 // Keep the verified terms beside Send without replacing an existing draft or review.
 export function giftInvoiceReference() {
   if (!sendInvoice || sendInvoice.wallet !== state.gid || ui.tab !== "send" || ui.sendReview) return null;
+  if (reviewingPrivateSolana()) return null;
   if (ui.sendingSol || ui.sendFor || ui.requestPayment || ui.businessPayment || ui.sendMove || ui.after) return null;
   const { payment, expiration } = sendInvoice.invoice;
   const remaining = Date.parse(expiration) - Date.now();

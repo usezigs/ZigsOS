@@ -177,6 +177,12 @@ async function check(width, height, colorScheme) {
     ui.sendReview = { requesting: true };
     if (giftInvoiceReference()) throw new Error("Invoice shown in an unrelated review");
     ui.sendReview = null;
+    const { sol } = await import("/app-sol.js");
+    const draft = sol.ctl.compose;
+    sol.ctl.compose = { review: { asset: "sol" } };
+    if (giftInvoiceReference()) throw new Error("Invoice shown in a private Solana review");
+    sol.ctl.compose = draft;
+    if (!giftInvoiceReference()) throw new Error("Invoice missing after leaving review");
   });
   await reference.getByRole("button", { name: "Return to invoice" }).click();
   await panel.getByText(/Last known · Awaiting payment/).waitFor();
