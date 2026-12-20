@@ -160,19 +160,19 @@ function optionIntelSection(market) {
   const p = EARN_OPTION_PROFILES[market.id];
   if (!p) return null;
   return el("section", { class: "earn-intel-grid", "aria-label": "Yield, risk, and privacy" },
-    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+    el("article", { class: "earn-intel-card card" },
       el("div", { class: "earn-intel-top" },
         el("span", { class: "earn-bal-label" }, "HOW IT WORKS"),
         el("span", { class: "earn-pill" }, "Risk model")),
       el("strong", {}, p.yieldTitle),
       el("p", { class: "small muted" }, p.yieldNote)),
-    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+    el("article", { class: "earn-intel-card card" },
       el("div", { class: "earn-intel-top" },
         el("span", { class: "earn-bal-label" }, "RISK PROFILE"),
         riskMeter(p.riskScore)),
       el("strong", {}, p.riskLabel),
       el("p", { class: "small muted" }, p.riskNote)),
-    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+    el("article", { class: "earn-intel-card card" },
       el("div", { class: "earn-intel-top" },
         el("span", { class: "earn-bal-label" }, "PRIVACY BOUNDARY"),
         el("span", { class: "earn-pill" }, p.privacyTier)),
@@ -515,7 +515,7 @@ export function earnView() {
   active ? vaultTabs(markets, active) : el("p", { class: "small muted", role: "status" },
     earnState.loading ? "Checking markets…" : "Markets unavailable. Select Refresh to try again."),
   active ? el("section", {
-    class: "earn-cockpit card", "data-in-view": "1", role: "tabpanel",
+    class: "earn-cockpit card", role: "tabpanel",
     id: "earn-vault", "aria-labelledby": "earn-tab-" + active.id,
   },
     active.id === "zigs-zec-credit" && !zecPrice

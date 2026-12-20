@@ -28,8 +28,15 @@ async function marbles() {
   });
   await page.waitForFunction(() => document.querySelectorAll('.wallet-marble[data-motion=playing]').length === 4);
   const pixels = () => page.locator('.wallet-marble canvas').evaluateAll(nodes => nodes.map(n => n.toDataURL()));
-  const before = await pixels(); await page.waitForTimeout(300); const after = await pixels();
-  check(before.every((value, i) => value !== after[i]), 'every visible marble animates automatically');
+  // Wait for a new painted frame, including after remounting the canvas on a redraw.
+  const expectMotion = async (previous, label) => {
+    await page.waitForFunction(values => {
+      const canvases = document.querySelectorAll('.wallet-marble canvas');
+      return canvases.length === values.length && values.every((value, i) => canvases[i].toDataURL() !== value);
+    }, previous, { timeout: 3000, polling: 100 });
+    checks.push(label);
+  };
+  await expectMotion(await pixels(), 'every visible marble animates automatically');
   check(await page.locator('button.wallet-marble,.wallet-marble-control,.wallet-marble>.openglass-backdrop-slot').count() === 0,
     'marbles have no playback control or glass box');
   check(await page.locator('.wallet-marble canvas').evaluateAll(nodes => nodes.every(n => {
@@ -42,16 +49,14 @@ async function marbles() {
     'every identity exposes a valid tier');
   await page.evaluate(async () => (await import('/app-loop.js')).draw()); await settle();
   await page.waitForFunction(() => document.querySelectorAll('.wallet-marble[data-motion=playing]').length === 4);
-  const redrawn = await pixels(); await page.waitForTimeout(250);
-  check(redrawn.every((value, i) => value !== before[i]), 'ordinary redraws retain live artwork');
+  await expectMotion(await pixels(), 'ordinary redraws retain live artwork');
   await page.locator('.wallet-marble').last().evaluate(n => { n.style.position = 'absolute'; n.style.top = '2000px'; });
   await page.waitForTimeout(180);
   const offscreen = await pixels(); await page.waitForTimeout(180);
   check(offscreen.at(-1) === (await pixels()).at(-1), 'offscreen identities stop rendering');
   await page.locator('.wallet-marble').last().evaluate(n => { n.style.position = ''; n.style.top = ''; });
   await page.waitForFunction(() => document.querySelectorAll('.wallet-marble[data-motion=playing]').length === 4);
-  await page.waitForTimeout(180);
-  check(offscreen.at(-1) !== (await pixels()).at(-1), 'returning identities resume automatically');
+  await expectMotion(await pixels(), 'returning identities resume automatically');
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForTimeout(100);
   const still = await pixels(); await page.waitForTimeout(150);
   check(JSON.stringify(still) === JSON.stringify(await pixels()), 'reduced motion preserves a crisp still');

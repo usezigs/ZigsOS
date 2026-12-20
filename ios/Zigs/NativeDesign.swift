@@ -382,7 +382,7 @@ struct NativeSavedWalletSummary: View {
     }
 }
 
-/// Standardized 5-level mobile haptic grammar across Zigs iOS.
+/// Ticks mark thresholds, selection acknowledges input and warnings flag errors.
 enum ZigsHaptics {
     static func tick() {
         #if os(iOS)
@@ -403,7 +403,7 @@ enum ZigsHaptics {
     }
 }
 
-/// Physical Slide-to-Confirm gesture pill for irreversible financial actions on iOS.
+/// The gesture requests the labeled action. Its caller owns the result.
 struct ZigsSlideToConfirm: View {
     let label: String
     var enabled = true
