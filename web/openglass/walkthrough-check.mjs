@@ -72,6 +72,27 @@ try {
         }
       }
       await page.screenshot({ path: resolve(output, `${theme}-${width}-submit.png`), animations: "disabled" });
+      if (width <= 900) {
+        const reader = dialog.locator(".home-how-content");
+        const position = await reader.evaluate(node => {
+          node.scrollTop = node.scrollHeight;
+          return node.scrollTop;
+        });
+        assert.ok(position > 0);
+        const journeys = dialog.locator('[data-key="hw-view-journeys"]');
+        const point = await journeys.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        assert.ok(point, "Journeys is reachable without scrolling away from the payment");
+        await page.mouse.click(point.x, point.y);
+        await story.waitFor({ state: "hidden" });
+        await dialog.getByRole("button", { name: "A payment walkthrough" }).click();
+        await settleOverview(page);
+        assert.ok(Math.abs(await reader.evaluate(node => node.scrollTop) - position) <= 1,
+          "Returning to Payment restores the reading position");
+      }
       if (width > 800 && height > 680) {
         await page.mouse.move(width * 0.75, height * 0.65);
         await page.mouse.wheel(0, -640);

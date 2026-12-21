@@ -207,7 +207,8 @@
  .hw-step-copy h4{font-size:1.625rem}
 }
 @media(max-width:900px){
- .hw-toolbar{position:static;padding-block:12px}.hw-guide{display:block;padding-top:0}.hw-navigation{position:sticky;top:0;z-index:5;max-height:none;overflow:visible;border:0;padding:0;background:var(--bg);margin-bottom:30px}
+ .hw-experience:not([data-view=payment]) .hw-toolbar{position:static}
+ .hw-toolbar{padding-block:12px}.hw-guide{display:block;padding-top:0}.hw-navigation{position:sticky;top:0;z-index:5;max-height:none;overflow:visible;border:0;padding:0;background:var(--bg);margin-bottom:30px}
  .hw-reference-brand,.hw-navigation-meta{display:none}.hw-chapters summary{display:flex;align-items:center;gap:12px;min-height:56px;font-size:13px;border-bottom:1px solid var(--line);cursor:pointer;list-style:none}
  .hw-chapters summary::-webkit-details-marker{display:none}.hw-menu-current{margin-left:auto;color:var(--muted);font-size:13px}
  .hw-chapters:not([open])>.hw-tabs{display:none}.hw-chapters[open]>.hw-tabs{max-height:50dvh;overflow:auto;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:0 0 12px 12px}
