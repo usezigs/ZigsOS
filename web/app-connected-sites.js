@@ -84,11 +84,11 @@ function clearPoll(current) {
   }
 }
 function pollDelay(current) {
-  if (document.hidden) return 10_000;
+  const remaining = Math.max(50, current.expiresAt - Date.now());
+  if (document.hidden) return Math.min(10_000, remaining);
   const steady = current.unchangedPolls ?? 0;
-  if (steady >= 8) return 6000;
-  if (steady >= 4) return 3000;
-  return 1500;
+  const base = steady >= 8 ? 6000 : steady >= 4 ? 3000 : 1500;
+  return Math.min(base, remaining);
 }
 function finish(result, failure, current = request) {
   if (!current || request !== current) return;
@@ -263,7 +263,7 @@ async function propose(current) {
 function pollProposal(current, gid) {
   clearPoll(current);
   if (request !== current) return;
-  if (lockedVault || state.gid !== gid || Date.now() >= current.expiresAt) {
+  if (lockedVault || state.gid !== gid) {
     finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;
   }
   const row = plainSol?.sendRow(current.proposalId);
@@ -274,6 +274,9 @@ function pollProposal(current, gid) {
   if (["failed", "superseded"].includes(row?.state)) {
     finish(null, "The wallet proposal ended. Review its record in Activity.", current);
     rememberOutcome(current, row.state); return;
+  }
+  if (Date.now() >= current.expiresAt) {
+    finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;
   }
   const stage = row ? PAYMENT_PROGRESS[row.state] && row.state : current.stage;
   const rowAvailable = Boolean(row);
