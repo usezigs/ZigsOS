@@ -115,21 +115,29 @@ enum Cmd {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let store = Store::new(&cli.dir);
+    let handoff = |commands: &str| {
+        if cli.dir != "wallet-data" {
+            println!("Use the same --dir value before {commands}.");
+        }
+    };
     match cli.cmd {
         Cmd::Init { names, threshold } => {
             let cfg = dkg::init(&store, names, threshold)?;
             println!("group: {}-of-{} {:?}", cfg.min_signers, cfg.max_signers, cfg.names);
             println!("Each participant now runs dkg-round1 --id with their own number.");
+            handoff("dkg-round1");
         }
         Cmd::DkgRound1 { id } => {
             dkg::round1(&store, id)?;
             println!("participant {id}: round 1 commitment published");
             println!("Once everyone has published round 1, run dkg-round2 --id {id}.");
+            handoff("dkg-round2");
         }
         Cmd::DkgRound2 { id } => {
             dkg::round2(&store, id)?;
             println!("participant {id}: round 2 shares sent");
             println!("Once you have a round 2 share from every other participant, run dkg-finish --id {id}.");
+            handoff("dkg-finish");
         }
         Cmd::DkgFinish { id } => {
             let p = dkg::finish(&store, id)?;
@@ -139,6 +147,7 @@ fn main() -> Result<()> {
             );
             println!("After everyone finishes, the coordinator runs wallet-create.");
             println!("Once the wallet is published, run wallet-verify --id {id}.");
+            handoff("wallet-create and wallet-verify");
         }
         Cmd::WalletCreate { network } => {
             dkg::publish_group_key(&store)?;

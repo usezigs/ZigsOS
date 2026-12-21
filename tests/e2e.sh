@@ -18,12 +18,18 @@ expect_fail() { local name="$1" pat="$2"; shift 2; if "$@" >/dev/null 2>"$WORK/e
 D="$WORK/w"
 z() { "$BIN" --dir "$D" "$@"; }
 
+handoff() {
+    local next="$1"
+    shift
+    z "$@" | grep -F -- "--dir value before $next" >/dev/null
+}
+
 echo "== Setup: 3-of-5 group via separate CLI calls"
-expect_ok "init 3-of-5" z init --names alice,bob,carol,dave,erin --threshold 3
-for i in 1 2 3 4 5; do z dkg-round1 --id "$i" >/dev/null || bad "round1 $i"; done
+expect_ok "init 3-of-5" handoff dkg-round1 init --names alice,bob,carol,dave,erin --threshold 3
+for i in 1 2 3 4 5; do handoff "dkg-round2" dkg-round1 --id "$i" || bad "round1 $i"; done
 expect_fail "round2 blocks until all round-1 packages exist" "missing" bash -c "rm -f $D/public/dkg/round1/5.json.bak; mv $D/public/dkg/round1/5.json $D/r1-5 && $BIN --dir $D dkg-round2 --id 1; rc=\$?; mv $D/r1-5 $D/public/dkg/round1/5.json; exit \$rc"
-for i in 1 2 3 4 5; do z dkg-round2 --id "$i" >/dev/null || bad "round2 $i"; done
-for i in 1 2 3 4 5; do z dkg-finish --id "$i" >/dev/null || bad "finish $i"; done
+for i in 1 2 3 4 5; do handoff "dkg-finish" dkg-round2 --id "$i" || bad "round2 $i"; done
+for i in 1 2 3 4 5; do handoff "wallet-create and wallet-verify" dkg-finish --id "$i" || bad "finish $i"; done
 expect_ok "wallet-create" z wallet-create --network testnet
 for i in 1 2 3 4 5; do expect_ok "participant $i verifies wallet" z wallet-verify --id "$i"; done
 
