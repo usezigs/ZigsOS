@@ -46,6 +46,12 @@ const PAYMENT_OUTCOME_DETAILS = {
   failed: "Ended before submission. No network fee was charged, and the website was notified.",
   superseded: "Superseded before submission. No network fee was charged, and the website was notified.",
 };
+const PAYMENT_OUTCOME_DISCONNECTED = {
+  sent: "Submitted to Solana. The website was disconnected earlier and was not sent the signature.",
+  chain: "Failed on Solana. The network fee still applies. The website was disconnected earlier.",
+  failed: "Ended before submission. No network fee was charged. The website was disconnected earlier.",
+  superseded: "Superseded before submission. No network fee was charged. The website was disconnected earlier.",
+};
 function paymentStatus(current) {
   if (current.rowAvailable) return PAYMENT_PROGRESS[current.stage] ?? PAYMENT_WAITING;
   const unavailable = "The current proposal status is unavailable.";
@@ -67,7 +73,8 @@ function selectedOutcome() {
 }
 function rememberOutcome(current, stage) {
   const title = PAYMENT_OUTCOMES[stage];
-  const detail = PAYMENT_OUTCOME_DETAILS[stage] ?? "";
+  const details = current.disconnected ? PAYMENT_OUTCOME_DISCONNECTED : PAYMENT_OUTCOME_DETAILS;
+  const detail = details[stage] ?? "";
   outcome = { gid: current.gid, address: current.params.account, origin: current.origin,
     proposalId: current.proposalId, title, detail };
   if (!selectedOutcome() || ui.tab !== "connected-sites") return;
@@ -452,6 +459,7 @@ function savedAccessView() {
       + "Disconnecting ends this access. The site can keep the address and existing proposals stay in your wallet."),
     el("button", { class: "btn", type: "button", onclick: act(async () => {
       const gid = state.gid; await sitesVault.revoke(gid, grant.origin);
+      if (request?.origin === grant.origin) request.disconnected = true;
       post({ type: "revoke", origin: grant.origin }); listedFor = null; render();
     }) }, "Disconnect " + grant.origin)));
 }
