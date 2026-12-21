@@ -123,8 +123,8 @@ function confVisualizer(vault) {
         el("span", { class: "earn-bal-label" }, "Planned conversion"),
         el("strong", { class: "fig earn-accent" }, "No public hop")),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Activation Gate"),
-        el("strong", {}, vault.readinessLabel))));
+        el("span", { class: "earn-bal-label" }, "Transfers"),
+        el("strong", {}, "Unavailable"))));
 }
 
 function confControls(market, vault) {
@@ -141,8 +141,8 @@ function confControls(market, vault) {
   const notified = isNotified();
   return el("div", { class: "earn-cockpit-pane" },
     el("div", { class: "earn-cockpit-head" },
-      el("span", { class: "earn-bal-label" }, "ENCRYPTED VAULT ARCHITECTURE"),
-      el("span", { class: "small muted" }, "Audit-Gated Preview")),
+      el("span", { class: "earn-bal-label" }, "Vault previews"),
+      el("span", { class: "small muted" }, "Transfers unavailable")),
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === vault.id ? " is-active" : ""),
@@ -156,8 +156,8 @@ function confControls(market, vault) {
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),
-        el("span", { class: "fig earn-accent" }, formatApy(s.estApyPct))),
-      el("span", { class: "small muted" }, s.summary)))),
+        el("span", { class: "fig earn-accent" }, "Example ", formatApy(s.estApyPct))),
+      el("span", { class: "small muted" }, s.asset + " · Transfers unavailable")))),
     el("div", { class: "earn-amount-box" },
       el("span", { class: "pa-coin" }, icon(isUsd ? "usdc" : "sol")),
       el("input", {
@@ -167,7 +167,7 @@ function confControls(market, vault) {
         step: "any",
         min: "0",
         value: String(amt),
-        "aria-label": "Confidential vault simulation amount",
+        "aria-label": "Confidential vault simulation amount in " + vault.asset,
         oninput: (e) => setAmt(e.target.value),
       }),
       el("span", { class: "earn-unit" }, vault.asset)),
@@ -181,13 +181,15 @@ function confControls(market, vault) {
     el("div", { class: "earn-inline-route" },
       el("div", { class: "earn-summary-list" },
         el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Privacy design"),
-          el("strong", { class: "earn-accent" }, vault.privacyScore)),
+          el("span", { class: "muted" }, "Design goal"),
+          el("strong", {}, "Hide vault balances")),
         el("div", { class: "earn-sum-row" },
           el("span", { class: "muted" }, "Execution status"),
-          el("strong", {}, "Locked pending mainnet audit"))),
+          el("strong", {}, vault.id === "conf-stream-vault"
+            ? "Requires mainnet support and an audit" : "Requires a mainnet security audit"))),
       el("p", { class: "small muted" },
-        "Deposits are unavailable pending audit. Reminders appear only here on this device."),
+        "Reminders stay in this browser until removed here or browser data is cleared. "
+          + "No notifications are sent."),
       confState.reminderError
         ? el("p", { class: "earn-error small", role: "alert" }, confState.reminderError) : null,
       el("button", {

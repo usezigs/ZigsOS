@@ -107,10 +107,10 @@ private val onboardingSlides = listOf(
         body = "Approve payments across your own devices or team. No seed phrase lying around and no single device holds the full key.",
     ),
     OnboardingSlide(
-        eyebrow = "PRIVATE EARN · 6 VERIFIED VAULTS",
-        title = "Put private cash",
-        accent = "to work.",
-        body = "Earn privately on shielded ZEC, SOL, and USDC with quantized privacy buckets and transparent exit liquidity.",
+        eyebrow = "EARN · SIMULATIONS",
+        title = "Compare potential",
+        accent = "returns.",
+        body = "Explore estimates for ZEC, SOL and USDC. Check the risks and withdrawal conditions before committing funds.",
     ),
 )
 

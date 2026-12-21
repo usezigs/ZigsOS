@@ -41,7 +41,7 @@ import {
 } from "./app-shell.js";
 import { recipientsView } from "./app-recipients.js";
 import { portfolioAnalyticsView } from "./app-portfolio-analytics.js";
-import { earnView } from "./app-earn.js";
+import { closeEarnQuotes, earnView } from "./app-earn.js";
 import { sessionLayer } from "./app-drawer.js";
 import { solanaReviewMode, solPending, solReact } from "./app-sol.js";
 import { publishTaddressKeys } from "./app-taddress.js";
@@ -545,6 +545,7 @@ export function draw() {
     && app.firstElementChild?.dataset.walletContext === state.gid;
   const snap = focusSnapshot(shell);
   scopeGiftCards(lockedVault);
+  if (lockedVault || ui.tab !== "earn") closeEarnQuotes();
   scopeSupport(lockedVault);
   keepRequestReviewScoped();
   keepBatchDiscardScoped();
@@ -809,10 +810,11 @@ function trackLayer(top) {
   const receipt = ui.tab === "activity" && ui.activityReceipt?.gid === state.gid ? ui.activityReceipt : null;
   const receiptKey = receipt && "pay-" + receipt.id;
   if (key && !openLayer) {
-    opener = handoff && state.sid === handoff.id && layer.classList.contains("drawer")
-      ? handoffKey : lastTrigger;
+    opener = lastTrigger;
     lastTrigger = "";
   }
+  // The Send dialog can transition directly into the proposal drawer.
+  if (key && handoff && state.sid === handoff.id && layer.classList.contains("drawer")) opener = handoffKey;
   if (key && receipt && state.sid === receipt.id && layer.classList.contains("drawer")) opener = receiptKey;
   if (!key && openLayer && opener) {
     if (!wantFocus?.force) wantFocus = { key: opener, force: true, revealOpener: openLayer === "restore-title",

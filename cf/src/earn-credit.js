@@ -1,6 +1,8 @@
 // Live read-only query for Zigs Private Dollar Credit (isolated ZEC -> Solana USDC
 // market on NEAR mainnet). Zero user headers or credentials sent upstream.
 
+import { marketNumber } from "./earn-numbers.js";
+
 const CREDIT_CONTRACT = "izec-isolusdc.v1.tmplr.near";
 const ZEC_SCALE = 1e8;
 const USDC_SCALE = 1e6;
@@ -11,7 +13,7 @@ function decodeBytes(bytes) {
 }
 
 function toRatioPct(mcr) {
-  const num = Number(mcr);
+  const num = marketNumber(mcr);
   if (!Number.isFinite(num) || num <= 0) return null;
   return Math.round((100 / num) * 10) / 10;
 }
@@ -24,7 +26,7 @@ function toUnits(raw, scale) {
 
 export function parseCreditMarket(config, snapshot) {
   if (!config || !snapshot) return null;
-  const apr = Number(snapshot.interest_rate);
+  const apr = marketNumber(snapshot.interest_rate);
   const depositedUsdc = toUnits(snapshot.borrow_asset_deposited_active, USDC_SCALE);
   const borrowedUsdc = toUnits(snapshot.borrow_asset_borrowed, USDC_SCALE);
   const availableUsdc = depositedUsdc != null && borrowedUsdc != null
@@ -32,13 +34,13 @@ export function parseCreditMarket(config, snapshot) {
   const collateralZec = toUnits(snapshot.collateral_asset_deposited, ZEC_SCALE);
   return {
     borrowAprPct: Number.isFinite(apr) ? Math.round(apr * 10_000) / 100 : null,
-    maxLtvPct: toRatioPct(config.borrow_mcr_maintenance) ?? 66.7,
-    liquidationLtvPct: toRatioPct(config.borrow_mcr_liquidation) ?? 71.4,
+    maxLtvPct: toRatioPct(config.borrow_mcr_maintenance),
+    liquidationLtvPct: toRatioPct(config.borrow_mcr_liquidation),
     availableUsdc,
     depositedUsdc,
     borrowedUsdc,
     collateralZec,
-    originationFeePct: 0,
+    originationFeePct: null,
   };
 }
 

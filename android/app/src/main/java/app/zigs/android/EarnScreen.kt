@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal class EarnPreferences(context: Context) {
@@ -72,30 +72,45 @@ private fun accentForVault(id: String): Color = when (id) {
 }
 
 @Composable
-internal fun EarnScreen(page: WalletPage, portfolio: () -> Unit) {
+internal fun EarnScreen(
+    page: WalletPage,
+    portfolio: () -> Unit,
+    loadMarkets: () -> List<EarnVaultMarket> = { EarnMarketsClient().fetchMarkets() },
+) {
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { EarnPreferences(context) }
-    val client = remember { EarnMarketsClient() }
     var markets by remember { mutableStateOf(defaultEarnMarkets()) }
     var refreshing by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
     var activeId by remember { mutableStateOf("zigs-zec-yield") }
     var activeHorizon by remember { mutableStateOf(earnHorizons[2]) }
     var selectedStrategyId by remember { mutableStateOf<String?>(null) }
-    var simAmount by remember { mutableDoubleStateOf(25.0) }
+    var amounts by remember { mutableStateOf(emptyMap<String, Double>()) }
     var routeNotice by remember { mutableStateOf<String?>(null) }
     var auditAlert by remember(preferences) { mutableStateOf(preferences.isAuditAlertSaved()) }
 
     LaunchedEffect(refreshTick) {
         refreshing = true
-        markets = withContext(Dispatchers.IO) { client.fetchMarkets() }
+        markets = withContext(Dispatchers.IO) { loadMarkets() }
         refreshing = false
+    }
+    val expiry = markets.firstNotNullOfOrNull { it.expiresAtMs }
+    LaunchedEffect(expiry) {
+        if (expiry != null) {
+            delay((expiry - System.currentTimeMillis()).coerceAtLeast(0))
+            markets = defaultEarnMarkets()
+        }
     }
 
     val active = markets.find { it.id == activeId } ?: markets.first()
     val strategy = active.strategies.find { it.id == selectedStrategyId } ?: active.strategies.firstOrNull()
     val ratePct = strategy?.estApyPct ?: active.headlineRatePct
     val unitSymbol = strategy?.assetSymbol ?: active.asset.symbol
+    val simAmount = amounts[unitSymbol] ?: when (unitSymbol) {
+        "USDC" -> 1000.0
+        "SOL" -> 10.0
+        else -> 25.0
+    }
     val displayAsset = when (unitSymbol) {
         "USDC" -> OverviewAsset.Usdc
         "SOL" -> OverviewAsset.Sol
@@ -110,7 +125,6 @@ internal fun EarnScreen(page: WalletPage, portfolio: () -> Unit) {
     EarnVaultGrid(markets, active.id) { picked ->
         activeId = picked.id
         selectedStrategyId = picked.strategies.firstOrNull()?.id
-        simAmount = picked.presets.getOrElse(1) { picked.presets.firstOrNull() ?: 10.0 }
         routeNotice = null
     }
     EarnCockpitPanel(
@@ -126,18 +140,17 @@ internal fun EarnScreen(page: WalletPage, portfolio: () -> Unit) {
         onHorizon = { activeHorizon = it },
         onStrategy = {
             selectedStrategyId = it.id
-            simAmount = if (it.assetSymbol == "USDC") 1000.0 else active.presets.getOrElse(1) { 10.0 }
             routeNotice = null
         },
         onPreset = {
-            simAmount = it
+            amounts = amounts + (unitSymbol to it)
             routeNotice = null
         },
         onVerifyRoute = {
             routeNotice = if (active.id == "zigs-sol-usd") {
                 "USDC deposits require an audited route. Deposits are currently unavailable."
             } else {
-                "A verified quote is required before transferring funds. This view only simulates amounts."
+                "Check the vault, destination, fees and where you can withdraw before funding. This view only simulates amounts."
             }
         },
         onToggleAuditAlert = {
@@ -185,7 +198,7 @@ private fun EarnHeaderCopy() {
         QuietText("Zigs Private Yield & Credit")
         ScreenTitle(
             "Earn and borrow",
-            "Simulate shielded yield, private credit, or encrypted vaults and verify your privacy boundary.",
+            "Compare simulated returns and borrowing costs. Transfers are unavailable here.",
         )
     }
 }
@@ -221,7 +234,7 @@ private fun EarnVaultTile(
     val colors = MaterialTheme.colorScheme
     val border = if (isActive) accent else colors.outlineVariant
     val badge = when {
-        market.status == "preview" -> "Audit gate"
+        market.status == "preview" -> "Preview"
         market.headlineRatePct == null -> "Unavailable"
         market.live -> "Estimate"
         else -> "Example"
@@ -279,7 +292,7 @@ private fun EarnCockpitPanel(
     }
     val curve = remember(market.id, simAmount, ratePct, horizon.days) {
         val r = ratePct ?: return@remember emptyList()
-        if (market.id == "zigs-zec-credit" || r <= 0.0 || simAmount <= 0.0) emptyList()
+        if (market.id == "zigs-zec-credit" || r <= -100.0 || simAmount <= 0.0) emptyList()
         else List(24) { idx ->
             val day = ((horizon.days * idx) / 23)
             simAmount + (estimateEarnReturn(simAmount, r, day) ?: 0.0)
@@ -296,7 +309,11 @@ private fun EarnCockpitPanel(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     QuietText(market.rateLabel)
-                    if (!(strategy?.rateFromFeed ?: market.live)) QuietText("Illustrative rate")
+                    if (strategy?.rateFromFeed ?: market.live) {
+                        QuietText("Estimate")
+                    } else {
+                        QuietText("Illustrative rate")
+                    }
                     Text(formatEarnRate(ratePct), style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
@@ -315,15 +332,16 @@ private fun EarnCockpitPanel(
                 val activeIdx = (scrubIdx ?: curve.lastIndex).coerceIn(0, curve.lastIndex)
                 val dayAt = ((horizon.days * activeIdx) / (curve.size - 1)).toInt()
                 val valAt = curve[activeIdx]
-                val gainAt = (valAt - simAmount).coerceAtLeast(0.0)
+                val gainAt = valAt - simAmount
+                val sign = if (gainAt > 0) "+" else ""
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.fillMaxWidth()) {
                         QuietText("Projected balance · Day $dayAt")
                         Text(
-                            "${fmtAmt(valAt)} (+${fmtAmt(gainAt)})",
+                            "${fmtAmt(valAt)} ($sign${fmtAmt(gainAt)})",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = accent,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     ZigsScrubChart(
@@ -374,7 +392,11 @@ private fun EarnCockpitPanel(
                                         color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                 }
                                 if (!s.rateFromFeed) QuietText("Illustrative rate")
-                                QuietText(s.summary)
+                                if (market.status == "preview") {
+                                    QuietText("${s.assetSymbol} · Transfers unavailable pending audit")
+                                } else {
+                                    QuietText(s.summary)
+                                }
                             }
                         }
                     }
@@ -385,8 +407,7 @@ private fun EarnCockpitPanel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 presets.forEach { n ->
                     val on = simAmount == n
-                    val lbl = if (unitSymbol == "USDC") String.format(Locale.US, "$%,.0f", n)
-                    else "${n.toInt()} $unitSymbol"
+                    val lbl = "${n.toInt()} $unitSymbol"
                     Surface(
                         Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = on }
                             .clip(RoundedCornerShape(10.dp)).clickable { onPreset(n) },
@@ -403,7 +424,7 @@ private fun EarnCockpitPanel(
             }
 
             if (market.quantizedBuckets) {
-                Text("Quantized privacy bucket · reduces amount-correlation across Ring exits.",
+                Text("Standard amounts help deposits look alike. Timing can still reveal connections.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
@@ -413,21 +434,33 @@ private fun EarnCockpitPanel(
                 WalletFact("Borrowing APR", ratePct?.let {
                     String.format(Locale.US, "%.2f%% (variable)", it)
                 } ?: "—")
-                WalletFact("Max LTV / Liquidation", "66.7% / 71.4%")
+                ratePct?.let { apr ->
+                    val interest = 100.0 * apr / 100.0 * horizon.days / 365
+                    WalletFact("Example interest on 100 USDC · ${horizon.label}",
+                        String.format(Locale.US, "%.2f USDC", interest))
+                    QuietText("Assumes a constant rate and simple interest, before fees. Actual limits and liquidation terms require a quote.")
+                }
             } else {
-                WalletFact("Projected (${horizon.label})", earned?.let { "+${fmtAmt(it)}" } ?: "—")
+                WalletFact("Projected (${horizon.label})", earned?.let {
+                    if (it > 0) "+${fmtAmt(it)}" else fmtAmt(it)
+                } ?: "—")
                 WalletFact("Est. ending balance", earned?.let { fmtAmt(simAmount + it) } ?: "—")
             }
-            strategy?.exitLiquidityLabel?.let { WalletFact("Instant exit liquidity", it) }
-            strategy?.tvlLabel?.let { WalletFact("Vault TVL", it) }
+            strategy?.exitLiquidityLabel?.let { WalletFact("Reported exit liquidity", it) }
+            strategy?.tvlLabel?.let { WalletFact(if (unitSymbol == "USDC") "Invested" else "Pool size", it) }
             val bal = holding?.amount?.let { "${it.stripTrailingZeros().toPlainString()} $unitSymbol" } ?: "—"
             WalletFact("Available private $unitSymbol", bal)
+            QuietText(market.riskNote)
+            if (strategy?.id == "sol-zerofee") {
+                QuietText("Example with 0% validator commission. From 0.10 SOL in rewards, 0.01 SOL in network and exit fees leaves 0.09 SOL. Actual fees vary.")
+            }
 
             routeNotice?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
 
             if (market.status == "preview") {
+                QuietText("Transfers are unavailable pending security review. This reminder stays on this device. You can remove it here. No notifications are sent.")
                 WalletAction(
                     if (auditAlert) "Remove local reminder" else "Save a reminder on this device",
                     Modifier.fillMaxWidth(),
@@ -470,7 +503,6 @@ private fun EarnProfileMatrix(market: EarnVaultMarket) {
                         }
                     }
                 }
-                QuietText(market.riskNote)
             }
             WalletFact("Privacy boundary (${market.privacyBadge})", market.privacyNote)
         }
@@ -482,7 +514,7 @@ private fun EarnFlowPanel(market: EarnVaultMarket) {
     WalletPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(market.flowTitle, style = MaterialTheme.typography.titleMedium)
-            QuietText("Zero custody · Zero wallet linkage")
+            QuietText("Amounts and timing may be observable")
             market.flowSteps.forEachIndexed { idx, (title, sub) ->
                 WalletFact("0${idx + 1} · $title", sub)
             }

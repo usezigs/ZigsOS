@@ -34,7 +34,7 @@ struct EarnVaultOption: Identifiable {
     let accent: Color
 
     var rateBadge: String {
-        if status == "preview" { return "Audit gate" }
+        if status == "preview" { return "Preview" }
         return live ? "Estimate" : "Example"
     }
 }
@@ -50,37 +50,37 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
     [
         EarnVaultOption(
             id: "zigs-zec-yield", title: "Shielded ZEC Yield", subtitle: "Native Zcash Vault",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 1.85, rateLabel: "Variable yield · APY",
-            privacyBadge: "Zero Main-Wallet Linkage", riskScore: 2, riskLabel: "Low–Moderate Risk",
+            assetSymbol: "ZEC", status: "degraded", live: false, ratePct: 1.85, rateLabel: "Variable yield · APY",
+            privacyBadge: "Wallet separation", riskScore: 2, riskLabel: "Low–Moderate Risk",
             riskNote: "Smart-contract and utilization risk; high utilization can delay withdrawals.",
             yieldNote: "Borrowing demand determines the rate. Withdrawals depend on pool liquidity.",
             privacyNote: "Funds leave your shielded balance through your device approval rule into an isolated vault.",
             flowTitle: "Confidential yield flow",
             flowSteps: [("Shielded Wallet", "Approved locally by your devices"),
-                        ("Private Routing", "Breaks link to your main wallet"),
+                        ("Private Routing", "Uses a separate deposit address"),
                         ("Isolated Vault", "Withdrawals depend on pool liquidity")],
             strategies: [], presets: [5, 25, 100], quantized: false, accent: Color.zigsMint
         ),
         EarnVaultOption(
             id: "zigs-zec-credit", title: "Private Dollar Credit", subtitle: "ZEC Collateral · Isolated Line",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 8.50, rateLabel: "Borrowing APR",
+            assetSymbol: "ZEC", status: "degraded", live: false, ratePct: 8.50, rateLabel: "Borrowing APR",
             privacyBadge: "Isolated Position", riskScore: 3, riskLabel: "Moderate Risk (Liquidation)",
             riskNote: "If ZEC drops near your liquidation price, collateral may be liquidated to cover debt.",
             yieldNote: "Unlock private dollars against shielded ZEC without selling your position.",
-            privacyNote: "Isolated per-position vault keeps your main balance and spending history private.",
+            privacyNote: "Separate positions reduce direct links. Timing and amounts may still be observable.",
             flowTitle: "Confidential credit flow",
             flowSteps: [("Shielded ZEC Collateral", "Approved locally by your devices"),
-                        ("Isolated Credit Vault", "Zero pooled contagion across users"),
+                        ("Isolated Credit Vault", "Collateral is tracked separately"),
                         ("Private USD Settlement", "Hold privately or fund Zigs Cards")],
             strategies: [], presets: [10, 25, 100], quantized: false, accent: Color.zigsLavender
         ),
         EarnVaultOption(
             id: "zigs-zec-composable", title: "Composable Yield Vault", subtitle: "Automated Multi-Strategy · Isolated",
-            assetSymbol: "ZEC", status: "live", live: false, ratePct: 6.80, rateLabel: "Estimated APY",
+            assetSymbol: "ZEC", status: "degraded", live: false, ratePct: 6.80, rateLabel: "Estimated APY",
             privacyBadge: "Disposable Sub-Account", riskScore: 4, riskLabel: "Elevated Risk",
             riskNote: "Cross-chain bridge, smart-contract, and liquidity-pool impermanent loss risk.",
             yieldNote: "Captures multi-strategy lending and LP returns via an isolated disposable sub-account.",
-            privacyNote: "Each position runs in a disposable sub-account so your main Zigs wallet stays unlinked.",
+            privacyNote: "Separate accounts reduce direct links. Amounts and timing can still identify a transfer.",
             flowTitle: "Isolated composable flow",
             flowSteps: [("Shielded ZEC Input", "Approved locally by your devices"),
                         ("Disposable Sub-Account", "Single-use isolated strategy account"),
@@ -92,33 +92,33 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
             ], presets: [5, 25, 100], quantized: false, accent: Color(red: 0.22, green: 0.74, blue: 0.97)
         ),
         EarnVaultOption(
-            id: "zigs-sol-yield", title: "Shielded SOL Yield", subtitle: "Private Ring Staking · Zero Claim Pings",
-            assetSymbol: "SOL", status: "live", live: false, ratePct: 6.52, rateLabel: "Staking APY",
+            id: "zigs-sol-yield", title: "Shielded SOL Yield", subtitle: "Staking with automatic rewards",
+            assetSymbol: "SOL", status: "degraded", live: false, ratePct: 6.52, rateLabel: "Staking APY",
             privacyBadge: "Ring-Shielded Accrual", riskScore: 2, riskLabel: "Low–Moderate Risk",
-            riskNote: "Validator slashing, staking pool smart-contract, and exit-spread risk during volatility.",
-            yieldNote: "Appreciating liquid-staking balance compounds validator and MEV rewards with zero claim pings.",
-            privacyNote: "Quantized SOL exits your Private Ring via a disposable keypair and re-enters encrypted.",
+            riskNote: "Validator penalties or a faulty contract can cost you SOL. Selling early can return less than your stake.",
+            yieldNote: "Staking rewards are reinvested automatically. Network and exit costs reduce what you keep.",
+            privacyNote: "Common SOL amounts help deposits look alike. Timing can still reveal connections.",
             flowTitle: "Ring-to-Ring private staking flow",
-            flowSteps: [("Private Ring Exit", "Quantized SOL leaves via disposable keypair"),
-                        ("Atomic Staking", "Converts in one tx with zero claim pings"),
-                        ("Re-Shielded Accrual", "Yield-bearing token compounds inside your Ring")],
+            flowSteps: [("Private Ring Exit", "A separate address receives a standard amount of SOL"),
+                        ("Stake SOL", "The pool reinvests rewards automatically"),
+                        ("Staking balance", "The value of your share can rise or fall")],
             strategies: [
                 EarnVaultStrategy(id: "sol-basket", label: "Multi-Validator Basket", assetSymbol: "SOL", estApyPct: 6.52, summary: "Diversified validator basket compounding silently."),
-                EarnVaultStrategy(id: "sol-core", label: "Core Liquid Stake", assetSymbol: "SOL", estApyPct: 6.10, summary: "Deepest Solana staking liquidity with MEV rewards."),
-                EarnVaultStrategy(id: "sol-zerofee", label: "Zero-Fee Validator Pool", assetSymbol: "SOL", estApyPct: 5.88, summary: "0%-commission staking pool with zero claim pings."),
+                EarnVaultStrategy(id: "sol-core", label: "Core Liquid Stake", assetSymbol: "SOL", estApyPct: 6.10, summary: "Validator earnings include fees from ordering transactions."),
+                EarnVaultStrategy(id: "sol-zerofee", label: "0% validator commission", assetSymbol: "SOL", estApyPct: 5.88, summary: "Network and exit fees still apply."),
             ], presets: [1, 5, 10, 25], quantized: true, accent: Color(red: 0.96, green: 0.62, blue: 0.04)
         ),
         EarnVaultOption(
             id: "zigs-sol-usd", title: "Private Dollar Yield", subtitle: "Solana USDC Vaults",
-            assetSymbol: "USDC", status: "live", live: false, ratePct: 4.34, rateLabel: "Dollar yield · APY",
+            assetSymbol: "USDC", status: "degraded", live: false, ratePct: 4.34, rateLabel: "Dollar yield · APY",
             privacyBadge: "Ring-Shielded Shares", riskScore: 2, riskLabel: "Low–Moderate Risk",
-            riskNote: "Borrowing can limit withdrawals. Check available liquidity first.",
-            yieldNote: "Overcollateralized USDC vaults compound continuously into an appreciating receipt share.",
-            privacyNote: "Quantized USDC deposits via a disposable account and re-enters encrypted as vault shares.",
+            riskNote: "USDC vault shares can lose value. Withdrawals may wait for borrowers to repay and for settlement.",
+            yieldNote: "Borrowers pay interest into a USDC vault. The value of each share varies.",
+            privacyNote: "Standard deposit sizes can reduce links between transfers. Timing is still observable.",
             flowTitle: "Ring-shielded dollar vault flow",
-            flowSteps: [("Quantized Dollar Exit", "Standard USDC bucket exits via disposable account"),
-                        ("Vault Share Mint", "Mints appreciating dollar vault shares in one tx"),
-                        ("Ring-Shielded Shares", "Vault shares re-enter encrypted with live liquidity")],
+            flowSteps: [("Standard amount", "USDC leaves through a separate address"),
+                        ("Vault Share Mint", "You receive shares with a variable USDC value"),
+                        ("Ring-Shielded Shares", "Withdrawal timing depends on available cash")],
             strategies: [
                 EarnVaultStrategy(id: "usd-prime", label: "Core Prime Dollar", assetSymbol: "USDC", estApyPct: 4.34, summary: "Overcollateralized prime USDC lending vault."),
                 EarnVaultStrategy(id: "usd-balanced", label: "Balanced Dollar Vault", assetSymbol: "USDC", estApyPct: 4.85, summary: "Multi-reserve curated USDC lending pool."),
@@ -126,15 +126,15 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
             ], presets: [100, 500, 1000, 5000], quantized: true, accent: Color(red: 0.08, green: 0.72, blue: 0.65)
         ),
         EarnVaultOption(
-            id: "zigs-sol-confidential", title: "Confidential Vaults", subtitle: "Encrypted State · Zero Public Hop",
+            id: "zigs-sol-confidential", title: "Confidential Vaults", subtitle: "Preview · transfers unavailable",
             assetSymbol: "SOL", status: "preview", live: false, ratePct: 6.52, rateLabel: "Benchmark APY",
-            privacyBadge: "Zero Public Hop", riskScore: 3, riskLabel: "Audit-Gated Preview",
+            privacyBadge: "Privacy preview", riskScore: 3, riskLabel: "Audit-Gated Preview",
             riskNote: "Emerging ZK and MPC vault contracts carry novel cryptography risk; locked pending audits.",
             yieldNote: "Targets native staking and dollar yield directly inside encrypted on-chain state.",
-            privacyNote: "No plaintext conversion hop: deposit size, share balance, and yield stay encrypted end-to-end.",
-            flowTitle: "End-to-end encrypted vault flow",
+            privacyNote: "The design aims to hide balances. Timing and amounts could still reveal connections.",
+            flowTitle: "Proposed vault design",
             flowSteps: [("Local ZK Proof", "Devices prove balance without revealing amount"),
-                        ("Encrypted Vault State", "Yield accrues inside ciphertext with 0 public hops"),
+                        ("Encrypted Vault State", "The design aims to conceal changes in value"),
                         ("Silent Private Exit", "Principal and yield return inside your Private Ring")],
             strategies: [
                 EarnVaultStrategy(id: "conf-ring-escrow", label: "Private Ring Escrow Stake", assetSymbol: "SOL", estApyPct: 6.52, summary: "Programmable Ring escrow stakes SOL inside encrypted state."),
@@ -147,10 +147,14 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
 
 struct NativeEarnView: View {
     @State private var vaults = defaultNativeEarnVaults()
+    @State private var marketDate: Date?
     @State private var activeId = "zigs-zec-yield"
     @State private var strategyId: String? = nil
     @State private var horizonId = "1y"
-    @State private var amount: Double = 25
+    @State private var amounts: [String: Double] = [:]
+    private var amount: Double {
+        amounts[unit] ?? (unit == "USDC" ? 1000 : unit == "SOL" ? 10 : 25)
+    }
     @State private var routeNotice: String? = nil
     @AppStorage("zigs.earn.notify.confidential") private var auditAlertSaved = false
 
@@ -172,7 +176,7 @@ struct NativeEarnView: View {
     @State private var scrubIdx: Int? = nil
 
     private var compoundingCurve: [Double] {
-        guard active.id != "zigs-zec-credit", ratePct > 0, amount > 0 else { return [] }
+        guard active.id != "zigs-zec-credit", ratePct > -100, amount > 0 else { return [] }
         return (0..<24).map { idx in
             let day = Double(Int((horizon.days * Double(idx)) / 23.0))
             return amount * pow(1.0 + ratePct / 100.0, day / 365.0)
@@ -190,7 +194,7 @@ struct NativeEarnView: View {
                     .font(.system(.caption, design: .monospaced).weight(.semibold))
                     .foregroundStyle(Color.mist)
                 Text("Earn and borrow").font(.title2.weight(.semibold))
-                Text("Simulate shielded yield, private credit, or encrypted vaults and verify your privacy boundary.")
+                Text("Compare simulated returns and borrowing costs. Transfers are unavailable here.")
                     .font(.nativeSubheadline).foregroundStyle(Color.mist)
             }
 
@@ -202,7 +206,6 @@ struct NativeEarnView: View {
                             ZigsHaptics.select()
                             activeId = v.id
                             strategyId = v.strategies.first?.id
-                            amount = v.presets.count > 1 ? v.presets[1] : (v.presets.first ?? 10)
                             routeNotice = nil
                             scrubIdx = nil
                         } label: {
@@ -214,8 +217,11 @@ struct NativeEarnView: View {
                                 }
                                 Text(String(format: "%.2f%%", v.ratePct)).font(.headline.monospacedDigit())
                                 Text(v.rateBadge).font(.nativeCaption).foregroundStyle(Color.mist)
+                                if v.live, let marketDate {
+                                    Text(marketDate.formatted()).font(.nativeCaption).foregroundStyle(Color.mist)
+                                }
                             }
-                            .frame(minWidth: 164, alignment: .leading)
+                            .frame(width: 182, alignment: .leading)
                             .padding(12)
                             .background(isOn ? Color.inset : Color.room, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -247,18 +253,24 @@ struct NativeEarnView: View {
                             .foregroundStyle(Color.primary)
                     }
 
+                    if let marketDate, activeStrategy?.rateFromFeed ?? active.live {
+                        Text("Estimate updated \(marketDate.formatted())")
+                            .font(.nativeCaption).foregroundStyle(Color.mist)
+                    }
+                    if let strategy = activeStrategy, strategy.estApyPct != active.ratePct {
+                        Text("The vault tile shows the default rate. This projection uses \(strategy.label).")
+                            .font(.nativeCaption)
+                    }
                     if compoundingCurve.count >= 2 {
                         let idx = min(max(scrubIdx ?? (compoundingCurve.count - 1), 0), compoundingCurve.count - 1)
                         let dayAt = Int((horizon.days * Double(idx)) / Double(compoundingCurve.count - 1))
                         let valAt = compoundingCurve[idx]
-                        let gainAt = max(valAt - amount, 0)
+                        let gainAt = valAt - amount
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text("Projected balance · Day \(dayAt)").font(.caption).foregroundStyle(Color.mist)
                                 Spacer()
-                                Text(unit == "USDC"
-                                     ? String(format: "$%.2f (+$%.2f)", valAt, gainAt)
-                                     : String(format: "%.4f %@ (+%.4f)", valAt, unit, gainAt))
+                                Text("\(formatValue(valAt, plus: false)) (\(formatValue(gainAt, plus: true)))")
                                     .font(.caption.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(Color.primary)
                             }
@@ -288,20 +300,27 @@ struct NativeEarnView: View {
                                 let on = s.id == activeStrategy?.id
                                 Button {
                                     strategyId = s.id
-                                    amount = s.assetSymbol == "USDC" ? 1000 : (active.presets.count > 1 ? active.presets[1] : 10)
+                                    scrubIdx = nil
                                     routeNotice = nil
                                 } label: {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack {
                                             Text(s.label).font(.subheadline.weight(.semibold))
+                                                .fixedSize(horizontal: false, vertical: true)
                                             Spacer()
                                             Text(String(format: "%.2f%%", s.estApyPct))
                                                 .font(.subheadline.weight(.bold)).foregroundStyle(Color.primary)
+                                                .fixedSize()
                                         }
                                         if !s.rateFromFeed {
                                             Text("Illustrative rate").font(.nativeCaption).foregroundStyle(Color.mist)
                                         }
-                                        Text(s.summary).font(.caption).foregroundStyle(Color.mist)
+                                        if active.status == "preview" {
+                                            Text("\(s.assetSymbol) · Transfers unavailable pending audit")
+                                                .font(.nativeCaption).foregroundStyle(Color.mist)
+                                        } else {
+                                            Text(s.summary).font(.nativeCaption).foregroundStyle(Color.mist)
+                                        }
                                     }
                                     .padding(10)
                                     .background(on ? Color.inset : Color.room, in: RoundedRectangle(cornerRadius: 10))
@@ -317,8 +336,12 @@ struct NativeEarnView: View {
                     let presets = unit == "USDC" ? [100.0, 500.0, 1000.0, 5000.0] : active.presets
                     HStack(spacing: 8) {
                         ForEach(presets, id: \.self) { p in
-                            let label = unit == "USDC" ? String(format: "$%.0f", p) : "\(Int(p)) \(unit)"
-                            Button(label) { amount = p; routeNotice = nil }
+                            let label = "\(Int(p)) \(unit)"
+                            Button(label) {
+                                amounts[unit] = p
+                                scrubIdx = nil
+                                routeNotice = nil
+                            }
                                 .font(.caption.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                                 .background(amount == p ? active.accent.opacity(0.2) : Color.inset,
@@ -329,24 +352,31 @@ struct NativeEarnView: View {
                     }
 
                     if active.quantized {
-                        Text("Quantized privacy bucket · reduces amount-correlation across Ring exits.")
+                        Text("Standard amounts help deposits look alike. Timing can still reveal connections.")
                             .font(.caption).foregroundStyle(Color.primary)
                     }
 
                     if active.id == "zigs-zec-credit" {
                         LabeledContent("Simulated collateral", value: formatValue(amount, plus: false))
                         LabeledContent("Variable borrow APR", value: String(format: "%.2f%%", ratePct))
-                        LabeledContent("Max LTV / Liquidation", value: "66.7% / 71.4%")
+                        let cost = 100 * ratePct / 100 * horizon.days / 365
+                        LabeledContent("Example interest on 100 USDC · \(horizon.label)",
+                                       value: String(format: "%.2f USDC", cost))
+                        Text("Assumes a constant rate and simple interest, before fees. Actual limits and liquidation terms require a quote.")
+                            .font(.nativeCaption).foregroundStyle(Color.mist)
                     } else {
                         LabeledContent("Projected (\(horizon.label))", value: formatValue(projectedGain, plus: true))
                         LabeledContent("Est. ending balance", value: formatValue(amount + projectedGain, plus: false))
                     }
 
+                    Text(active.riskNote).font(.nativeSubheadline)
                     if let notice = routeNotice {
                         Text(notice).font(.caption).foregroundStyle(Color.signal)
                     }
 
                     if active.status == "preview" {
+                        Text("Transfers are unavailable pending security review. This reminder stays on this device. You can remove it here. No notifications are sent.")
+                            .font(.nativeCaption).foregroundStyle(Color.mist)
                         Button(auditAlertSaved ? "Remove local reminder" : "Save a reminder on this device") {
                             auditAlertSaved.toggle()
                         }
@@ -355,7 +385,7 @@ struct NativeEarnView: View {
                         Button("View transfer requirements") {
                             routeNotice = active.id == "zigs-sol-usd"
                                 ? "USDC deposits require an audited route. Deposits are currently unavailable."
-                                : "A verified quote is required before transferring funds. This view only simulates amounts."
+                                : "Check the vault, destination, fees and where you can withdraw before funding. This view only simulates amounts."
                         }
                         .primaryButton()
                     }
@@ -385,26 +415,47 @@ struct NativeEarnView: View {
     }
 
     private func formatValue(_ v: Double, plus: Bool) -> String {
-        let prefix = plus ? "+" : ""
-        if unit == "USDC" { return String(format: "%@$%.2f", prefix, v) }
-        return String(format: "%@%.4f %@", prefix, v, unit)
+        let prefix = v < 0 ? "−" : plus && v > 0 ? "+" : ""
+        if unit == "USDC" { return String(format: "%@$%.2f", prefix, abs(v)) }
+        return String(format: "%@%.4f %@", prefix, abs(v), unit)
     }
 
-    private func loadLiveMarkets() async {
+    private func marketRate(_ raw: Any?) -> Double? {
+        guard let number = raw as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite, number.doubleValue > -100 else { return nil }
+        return number.doubleValue
+    }
+
+    private func reported(_ raw: Any?) -> Bool {
+        guard let flag = raw as? NSNumber else { return false }
+        return CFGetTypeID(flag) == CFBooleanGetTypeID() && flag.boolValue
+    }
+
+    @MainActor private func loadLiveMarkets() async {
+        vaults = defaultNativeEarnVaults()
+        marketDate = nil
+        let timestamp = ISO8601DateFormatter()
+        timestamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let url = URL(string: "https://app.zigs.app/earn/markets") else { return }
         var req = URLRequest(url: url)
         req.setValue("mobile", forHTTPHeaderField: "X-Zigs-Client")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let stamp = root["updatedAt"] as? String,
+              let updated = timestamp.date(from: stamp),
+              updated.timeIntervalSinceNow > -120, updated.timeIntervalSinceNow <= 0,
+              !Task.isCancelled,
               let list = root["markets"] as? [[String: Any]] else { return }
         var byId: [String: [String: Any]] = [:]
         for item in list { if let id = item["id"] as? String { byId[id] = item } }
         await MainActor.run {
+            marketDate = updated
             vaults = defaultNativeEarnVaults().map { base in
                 guard let remote = byId[base.id] else { return base }
                 var copy = base
-                if let st = remote["status"] as? String { copy.status = st }
+                let sourced = base.status != "preview" && reported(remote["live"])
                 guard let metrics = remote["metrics"] as? [String: Any] else { return copy }
                 let key: String
                 switch base.id {
@@ -416,20 +467,26 @@ struct NativeEarnView: View {
                 for index in base.strategies.indices {
                     let id = base.strategies[index].id
                     guard let item = strategies.first(where: { $0["id"] as? String == id }),
-                          let apy = item["estApyPct"] as? Double, apy.isFinite else { continue }
+                          let apy = marketRate(item["estApyPct"]) else { continue }
                     copy.strategies[index].estApyPct = apy
-                    copy.strategies[index].rateFromFeed = item["rateFromFeed"] as? Bool == true
+                    copy.strategies[index].rateFromFeed = sourced && reported(item["rateFromFeed"])
                 }
-                if let rate = metrics[key] as? Double, rate.isFinite {
+                if let rate = marketRate(metrics[key]), key != "borrowAprPct" || rate >= 0 {
                     copy.ratePct = rate
                     if let first = copy.strategies.first {
                         copy.live = first.rateFromFeed && first.estApyPct == rate
                     } else {
-                        copy.live = remote["live"] as? Bool == true
+                        copy.live = sourced
                     }
                 }
                 return copy
             }
+        }
+        let remaining = max(0, 120 + updated.timeIntervalSinceNow)
+        try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+        if !Task.isCancelled {
+            marketDate = nil
+            vaults = defaultNativeEarnVaults()
         }
     }
 }

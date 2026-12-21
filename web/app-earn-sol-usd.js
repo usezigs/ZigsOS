@@ -1,6 +1,7 @@
 // Phase S2 UI: Private Dollar Yield (Solana USDC vaults, 100% white-labeled).
 // Live vault APY, instant withdrawable liquidity ring, quantized USD buckets,
 // scrubbable USD curve, and verified Private Ring route guard.
+import { clearEarnQuote, earnQuoteActions } from "./app-earn-quote.js";
 import { el } from "./app-dom.js";
 import { showBanner, state } from "./app-state.js";
 import { icon } from "./app-icons.js";
@@ -12,7 +13,6 @@ import {
   estimateYieldZec,
   formatProjection,
   formatApy,
-  formatCompactUsd,
   formatUsd,
   isQuantizedUsdBucket,
   projectionSeries,
@@ -30,7 +30,7 @@ const DEFAULT_USD_VAULTS = [
     availableUsd: null,
     availablePct: null,
     riskLevel: "low",
-    summary: "Overcollateralized prime USDC lending vault with continuously appreciating shares.",
+    summary: "Borrowers pay interest in USDC. Shares can lose value.",
   },
   {
     id: "usd-balanced",
@@ -58,10 +58,6 @@ const usdState = {
   strategyId: "usd-prime",
   horizonId: "1y",
   amountUsd: 1000,
-  confirmOpen: false,
-  requestingRoute: false,
-  boundRoute: null,
-  error: "",
 };
 
 function fmtUsdcBal(usd) {
@@ -78,36 +74,22 @@ function activeVault(market) {
   return list.find((s) => s.id === usdState.strategyId) || list[0];
 }
 
-async function requestUsdRoute(vault) {
-  if (usdState.requestingRoute) return;
-  usdState.requestingRoute = true;
-  usdState.boundRoute = null;
-  usdState.error = "";
-  render();
-  const out = await requestSolUsdRoute({
+function requestUsdRoute(vault) {
+  return requestSolUsdRoute({
     strategyId: vault.id,
     amountUsd: usdState.amountUsd,
     network: "mainnet",
   });
-  if (out.ok) usdState.boundRoute = out.route;
-  else usdState.error = out.error;
-  usdState.requestingRoute = false;
-  render();
 }
 
-function submitUsdDeposit(market, vault, balanceUsd) {
+function submitUsdDeposit(market, vault, balanceUsd, route) {
   const check = validateSolVaultRoute({
-    route: usdState.boundRoute,
+    route,
     strategyId: vault.id,
     amountSol: usdState.amountUsd,
     balanceSol: balanceUsd,
   });
-  if (!check.ok) {
-    usdState.error = check.error;
-    render();
-    return;
-  }
-  usdState.error = "";
+  if (!check.ok) return check.error;
   const saved = saveEarnPosition(state.gid, {
     id: "zigs-usd-" + check.quoteId,
     title: market.title + " · " + vault.label,
@@ -115,18 +97,13 @@ function submitUsdDeposit(market, vault, balanceUsd) {
     amountZec: check.amountSol,
     depositAddress: check.address,
     apyAtDeposit: vault.estApyPct,
-    status: "pending_approval",
+    status: "draft",
     createdAt: Date.now(),
   });
   if (!saved) {
-    usdState.error = "Couldn’t save the draft. Check browser storage and try again.";
-    render();
-    return;
+    return "Couldn’t save the draft. Check browser storage and try again.";
   }
   showBanner("ok", "Draft saved on this device. No funds moved.");
-  usdState.boundRoute = null;
-  usdState.confirmOpen = false;
-  render();
 }
 
 function usdVisualizer(market, vault) {
@@ -134,12 +111,12 @@ function usdVisualizer(market, vault) {
   const earned = estimateYieldZec(usdState.amountUsd, vault.estApyPct, horizon.days);
   const totalOut = earned == null ? "—" : formatProjection(usdState.amountUsd + earned, "USDC");
   const series = projectionSeries(usdState.amountUsd, vault.estApyPct, horizon.days, 24);
-  const availPct = vault.availablePct;
-  const ringTone = availPct >= 10 ? "var(--ok)" : "var(--warning)";
+  const source = { apy30d: "30-day APY", apy90d: "90-day APY", apyActual: "Reported APY" };
+  const period = vault.rateFromFeed ? source[vault.rateSource] : null;
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
-        el("span", { class: "earn-bal-label" }, "Estimated dollar APY"),
+        el("span", { class: "earn-bal-label" }, period || "Dollar APY · period unknown"),
         el("div", { class: "earn-apy-row" },
           el("strong", { class: "earn-apy-big fig" }, formatApy(vault.estApyPct)),
           el("span", { class: "earn-pill" }, vault.rateFromFeed ? "Estimate" : "Example"))),
@@ -150,6 +127,8 @@ function usdVisualizer(market, vault) {
           type: "button",
           onclick: () => { hapticTap(6); usdState.horizonId = h.id; render(); },
         }, h.label)))),
+    el("p", { class: "small muted" }, "Assumes a constant rate before fees. "
+      + "USDC shares can lose value and withdrawals may wait for borrowers to repay."),
     scrubbableChart({
       series,
       width: 460,
@@ -166,14 +145,23 @@ function usdVisualizer(market, vault) {
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
         el("strong", { class: "fig" }, totalOut)),
+      dollarLiquidity(vault),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Available liquidity"),
-        el("div", { class: "earn-ring-val" },
-          availPct == null ? null : capacityRing(availPct, ringTone),
-          el("strong", { class: "fig" }, formatCompactUsd(vault.availableUsd)))),
-      el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Vault TVL"),
-        el("strong", { class: "fig" }, formatCompactUsd(vault.tvlUsd)))));
+        el("span", { class: "earn-bal-label" }, "Invested"),
+        el("strong", { class: "fig" }, formatUsd(vault.tvlUsd)))));
+}
+
+function dollarLiquidity({ availableUsd, tvlUsd }) {
+  const known = Number.isFinite(availableUsd) && availableUsd >= 0;
+  const total = known && Number.isFinite(tvlUsd) && tvlUsd >= 0 ? availableUsd + tvlUsd : null;
+  const pct = total > 0 ? 100 * availableUsd / total : null;
+  return el("div", { class: "earn-stat" },
+    el("span", { class: "earn-bal-label" }, "Available for withdrawal"),
+    el("div", { class: "earn-ring-val" },
+      pct == null ? null : capacityRing(pct, "var(--accent)"),
+      el("strong", { class: "fig" }, known ? formatUsd(availableUsd) : "Unknown")),
+    el("span", { class: "small muted" }, total == null ? "Total unknown"
+      : "of " + formatUsd(total) + (pct == null ? "" : " · " + pct.toFixed(2) + "%")));
 }
 
 function usdControls(market, vault, balanceUsd) {
@@ -181,8 +169,7 @@ function usdControls(market, vault, balanceUsd) {
   const quantized = isQuantizedUsdBucket(usdState.amountUsd);
   const setAmt = (v) => {
     usdState.amountUsd = Math.max(0, Number(v) || 0);
-    usdState.boundRoute = null;
-    usdState.error = "";
+    clearEarnQuote();
     render();
   };
   return el("div", { class: "earn-cockpit-pane" },
@@ -198,8 +185,7 @@ function usdControls(market, vault, balanceUsd) {
         onclick: () => {
           hapticTap(10);
           usdState.strategyId = s.id;
-          usdState.boundRoute = null;
-          usdState.error = "";
+          clearEarnQuote();
           render();
         },
       },
@@ -230,53 +216,16 @@ function usdControls(market, vault, balanceUsd) {
       }, "$" + n.toLocaleString("en-US")))),
     el("p", { class: "small " + (quantized ? "earn-accent" : "muted") },
       quantized
-        ? "Quantized dollar bucket · reduces amount-correlation across Ring exits."
-        : "Custom size · pick $100, $500, $1,000, or $5,000 for stronger privacy."),
-    usdState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      usdState.boundRoute ? el("div", { class: "earn-summary-list" },
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Verified vault"),
-          el("strong", {}, vault.label)),
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Bound route quote"),
-          el("strong", { class: "fig" }, "#" + usdState.boundRoute.quoteId.slice(0, 10))))
-        : el("p", { class: "small muted" },
-          usdState.requestingRoute
-            ? "Verifying Private USDC Ring vault route and live exit liquidity…"
-            : "Every dollar vault deposit requires a server-verified route bound to your vault."),
-      usdState.error ? el("p", { class: "small earn-error", role: "alert" }, usdState.error) : null,
-      el("div", { class: "earn-drawer-actions" },
-        usdState.boundRoute ? el("button", {
-          class: "btn sm earn-cta-btn earn-cta-full",
-          type: "button",
-          disabled: !state.g,
-          onclick: () => submitUsdDeposit(market, vault, balanceUsd),
-        }, state.g ? "Save deposit draft on this device" : "Open a wallet to deposit")
-          : el("button", {
-            class: "btn sm earn-cta-btn earn-cta-full",
-            type: "button",
-            disabled: usdState.requestingRoute,
-            onclick: () => requestUsdRoute(vault),
-          }, usdState.requestingRoute ? "Verifying Route…" : "Verify Dollar Route"),
-        el("button", {
-          class: "btn sm",
-          type: "button",
-          onclick: () => {
-            usdState.confirmOpen = false;
-            usdState.boundRoute = null;
-            usdState.error = "";
-            render();
-          },
-        }, "Back")))
-      : el("button", {
-        class: "btn sm earn-cta-btn earn-cta-full",
-        type: "button",
-        onclick: () => {
-          hapticTap(10);
-          usdState.confirmOpen = true;
-          requestUsdRoute(vault);
-        },
-      }, "Request quote for " + formatUsd(usdState.amountUsd)));
+        ? "Standard amounts help deposits look alike. Timing can still reveal connections."
+        : "A custom amount can be easier to recognize."),
+    earnQuoteActions({
+      market, strategyId: vault.id, title: vault.label,
+      amount: usdState.amountUsd + " USDC",
+      requestLabel: "Request quote for " + usdState.amountUsd + " USDC",
+      reviewLabel: "Save deposit draft on this device",
+      fetchQuote: () => requestUsdRoute(vault),
+      submit: route => submitUsdDeposit(market, vault, balanceUsd, route),
+    }));
 }
 
 export function solUsdCockpitView(market, balanceUsd) {

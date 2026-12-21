@@ -14,7 +14,11 @@ import {
   isQuantizedSolBucket,
   isQuantizedUsdBucket,
   isValidZecDepositAddress,
+  linkEarnProposal,
   loadEarnPositions,
+  matchesEarnTerms,
+  marketFresh,
+  readEarnMarkets,
   projectionSeries,
   removeEarnPosition,
   requestVaultRoute,
@@ -42,6 +46,12 @@ assert.equal(good.amountZec, 1.5);
 assert.equal(estimateYieldZec(100, 2, 365), 2);
 assert.equal(estimateYieldZec(100, 6.8, 365), 6.8);
 assert.equal(estimateYieldZec(0, 2, 365), null);
+assert.equal(estimateYieldZec(10, null), null);
+assert.equal(estimateYieldZec(10, -10), -1);
+assert.equal(formatProjection(-1, "SOL", true), "−1.000000 SOL");
+assert.equal(formatProjection(-0.001, "USDC", true), ">−$0.01");
+const downside = buildProjectionPaths(projectionSeries(10, -10));
+assert.ok(downside.endY > downside.coords[0][1] && downside.endY <= 132);
 const fractional = projectionSeries(0.00001, 2, 365);
 assert.equal(fractional[0].total, 0.00001);
 assert.equal(fractional.at(-1).earned, estimateYieldZec(0.00001, 2));
@@ -51,11 +61,30 @@ assert.equal(formatProjection(0.25, "SOL", true), "+0.250000 SOL");
 assert.equal(formatProjection(null, "ZEC"), "—");
 assert.equal(formatApy(1.85), "1.85%");
 assert.equal(formatApy(0.002), "<0.01%");
+assert.equal(formatApy(-0.002), ">−0.01%");
 assert.equal(formatApy(null), "—");
 const solMarket = { id: "zigs-sol-yield", live: true, metrics: { defaultApyPct: 6.52 } };
 assert.deepEqual(earnHeadline(solMarket), { rate: "6.52%", badge: "Example" });
 solMarket.metrics.strategies = [{ estApyPct: 6.52, rateFromFeed: true }];
 assert.equal(earnHeadline(solMarket).badge, "Estimate");
+const now = Date.now();
+assert.equal(marketFresh({ updatedAt: new Date(now - 119999).toISOString() }, now), true);
+for (const updatedAt of [null, "bad", new Date(now + 1).toISOString(), new Date(now - 120000).toISOString()]) {
+  assert.equal(marketFresh({ updatedAt }, now), false);
+}
+assert.equal(readEarnMarkets({ markets: [] }), null);
+for (const rate of [-100, true, "2", [], null]) {
+  const malformed = readEarnMarkets({ markets: [
+    { id: "zigs-zec-yield", live: true, metrics: { supplyApyPct: rate } },
+    { id: "zigs-zec-credit", live: true, metrics: { borrowAprPct: rate } },
+  ] });
+  for (const market of malformed.markets.slice(0, 2)) {
+    assert.equal(earnHeadline(market).badge, "Unavailable");
+  }
+}
+const partial = readEarnMarkets({ markets: [{ ...solMarket, live: false }] });
+assert.equal(earnHeadline(partial.markets[3]).badge, "Example");
+assert.equal(earnHeadline(partial.markets[0]).badge, "Unavailable");
 assert.equal(earnHeadline({ id: "zigs-zec-credit", live: true }).badge, "Unavailable");
 assert.equal(formatZecTvl(4410.75), "4,410.8 ZEC");
 
@@ -88,6 +117,32 @@ const storage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, v),
 };
+
+const context = { id: "quote", gid: "wallet", createdAt: 123, amountZec: 0.25, address: SAMPLE_UA };
+const payee = { to: SAMPLE_UA, amount: 25000000 };
+const prep = { gid: context.gid, payees: [payee] };
+saveEarnPosition(context.gid, {
+  id: context.id, asset: "zec", createdAt: context.createdAt,
+  amountZec: context.amountZec, depositAddress: SAMPLE_UA, status: "draft",
+}, storage);
+for (const changed of [
+  { gid: "other" }, { payees: [] }, { payees: [payee, payee] },
+  { payees: [{ ...payee, amount: payee.amount + 1 }] },
+  { payees: [{ ...payee, to: SAMPLE_UA.slice(0, 10) + "a" + SAMPLE_UA.slice(11) }] },
+  { payees: [{ ...payee, memo: "changed" }] },
+]) {
+  assert.equal(linkEarnProposal(context, { ...prep, ...changed }, "wrong", "tx", storage), false);
+}
+assert.equal(loadEarnPositions(context.gid, storage)[0].proposalId, undefined);
+assert.equal(linkEarnProposal(context, prep, "accepted", "tx", storage), true);
+assert.equal(linkEarnProposal(context, prep, "other", "tx", storage), false);
+const [linked] = loadEarnPositions(context.gid, storage);
+assert.equal(linked.proposalId, "accepted");
+assert.equal(matchesEarnTerms(linked, { recipients: [payee] }, "tx"), true);
+assert.equal(matchesEarnTerms(linked, { recipients: [payee] }, "other"), false);
+assert.equal(matchesEarnTerms(linked, { recipients: [{ ...payee, amount: 5 }] }, "tx"), false);
+assert.equal(matchesEarnTerms(linked, null, "tx"), false);
+assert.equal(JSON.stringify(linked).includes(SAMPLE_UA), false);
 
 saveEarnPosition("gid1", {
   id: "zigs-1",
@@ -229,6 +284,15 @@ const solOk = validateSolVaultRoute({
   nowMs: 1000,
 });
 assert.equal(solOk.ok, true);
+const dollars = {
+  strategyId: "usd-prime", amountSol: 10, balanceSol: 20, nowMs: 1000,
+  route: { strategyId: "usd-prime", verified: true, quoteId: "usd-q1",
+    amountSol: 10, depositAddress: solOk.address, expiresAtMs: 5000 },
+};
+assert.equal(validateSolVaultRoute(dollars).ok, false);
+delete dollars.route.amountSol;
+dollars.route.amountUsd = 10;
+assert.equal(validateSolVaultRoute(dollars).ok, true);
 assert.equal(validateSolVaultRoute({
   route: null,
   strategyId: "sol-basket",

@@ -25,6 +25,23 @@ async function checkWalletHeader(page) {
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 }
 
+async function checkEarnTextSize(page) {
+  const readSize = () => page.evaluate(() => {
+    const rate = document.querySelector(".earn-tab-rate");
+    const name = document.querySelector(".wallet-picker-name, .wallet-name-block h1");
+    const font = node => parseFloat(getComputedStyle(node).fontSize);
+    return { rate: font(rate), name: font(name), fits: rate.scrollWidth <= rate.clientWidth + 1 };
+  });
+  const baseline = await readSize();
+  await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+  await settleOverview(page);
+  const large = await readSize();
+  assert.ok(large.rate >= baseline.rate * 1.9 && large.fits, JSON.stringify({ baseline, large }));
+  assert.ok(large.name >= baseline.name * 1.9, JSON.stringify({ baseline, large }));
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await settleOverview(page);
+}
+
 async function checkVaultLayout(page, vaults, width) {
   const panel = page.locator("#panel-earn");
   assert.equal(await vaults.count(), 6);
@@ -113,6 +130,100 @@ async function checkStakingQuote(page) {
   assert.equal(await panel.getByRole("alert").count(), 0);
 }
 
+async function checkYieldQuote(page) {
+  const panel = page.locator("#earn-vault");
+  await page.locator("#earn-tab-zigs-zec-yield").press("Enter");
+  const input = panel.getByLabel("ZEC deposit amount", { exact: true });
+  await input.fill("0.25");
+  const ask = panel.getByRole("button", { name: "Request quote for 0.25 ZEC" });
+  const review = panel.getByRole("button", { name: "Review deposit in Send" });
+  const delayed = Promise.withResolvers();
+  const depositAddress = "u1" + "a".repeat(80);
+  const quoteId = "example-" + "x".repeat(60);
+  const expiresAtMs = await page.evaluate(() => Date.now() + 20000);
+  const respond = route => route.fulfill({ json: {
+    ...route.request().postDataJSON(), depositAddress, quoteId, expiresAtMs, verified: true,
+  } });
+  await page.route("**/earn/yield/route", respond);
+  await page.route("**/earn/yield/route", delayed.resolve, { times: 1 });
+  await ask.press("Enter");
+  const pending = await delayed.promise;
+  await input.fill("0.5");
+  await panel.getByRole("button", { name: "Request quote for 0.5 ZEC" }).waitFor();
+  await input.fill("0.25");
+  await ask.waitFor();
+  await respond(pending);
+  await settleOverview(page);
+  assert.equal(await review.count(), 0);
+  await ask.press("Enter");
+  await review.waitFor();
+  const terms = panel.locator(".earn-inline-route");
+  assert.ok((await terms.innerText()).includes(quoteId));
+  assert.ok((await terms.innerText()).includes(depositAddress));
+  assert.equal(await terms.locator("time").getAttribute("datetime"), new Date(expiresAtMs).toISOString());
+  assert.ok(await terms.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await review.focus();
+  await page.clock.fastForward(21000);
+  await terms.getByRole("alert").filter({ hasText: /Quote expired/ }).waitFor();
+  await terms.locator('[data-key="earn-request"]:focus').waitFor();
+  assert.equal(await review.count(), 0);
+}
+
+async function checkFeed(page) {
+  const tab = page.locator("#earn-tab-zigs-sol-yield");
+  const refresh = page.locator('[data-key="earn-refresh"]');
+  const status = page.locator(".earn-hero-copy [role=status]");
+  const names = page.getByRole("tablist", { name: "Yield vaults" });
+  const listed = pattern => names.getByRole("tab", { name: pattern }).waitFor();
+  let calls = 0;
+  const held = Promise.withResolvers();
+  await page.route("**/earn/markets", async route => {
+    calls++;
+    if (calls === 1) return route.fulfill({ json: { markets: [] } });
+    if (calls === 2) return route.fulfill({ status: 503, json: {} });
+    if (calls === 4) return held.resolve(route);
+    const updatedAt = await page.evaluate(() => new Date().toISOString());
+    const strategies = [{ id: "sol-basket", label: "Basket", rateFromFeed: calls === 5, estApyPct: 5 }];
+    return route.fulfill({ json: { updatedAt, markets: [
+      { id: "zigs-sol-yield", live: true, metrics: { defaultApyPct: 5, strategies } },
+      { id: "zigs-zec-yield", live: true, metrics: { supplyApyPct: 0 } },
+      { id: "zigs-sol-usd", live: true, metrics: { defaultApyPct: -2, strategies: [
+        { id: "usd-prime", label: "Prime", estApyPct: -2, rateFromFeed: true,
+          rateSource: "apy90d", availableUsd: 0, tvlUsd: 100 },
+      ] } },
+    ] } });
+  });
+  for (const expected of [200, 503]) {
+    const response = page.waitForResponse(r => r.url().endsWith("/earn/markets"));
+    await refresh.press("Enter");
+    assert.equal((await response).status(), expected);
+    await status.filter({ hasText: /Market update unavailable/ }).waitFor();
+    await page.waitForFunction(() => !document.querySelector('[data-key="earn-refresh"]').disabled);
+  }
+  await refresh.press("Enter");
+  await listed(/Shielded SOL Yield.*5\.00%.*Example/);
+  await listed(/Shielded ZEC Yield.*0\.00%.*Estimate/);
+  await page.locator("#earn-tab-zigs-zec-yield").press("Enter");
+  const panel = page.locator("#earn-vault");
+  await panel.getByRole("slider", { name: /Explore the/ }).waitFor();
+  assert.equal(await panel.locator(".earn-ring").count(), 0);
+  await page.locator("#earn-tab-zigs-sol-usd").press("Enter");
+  await panel.getByText("90-day APY").waitFor();
+  assert.match(await panel.innerText(), /−\$20\.00/);
+  assert.match(await panel.innerText(), /of \$100\.00 · 0\.00%/);
+  assert.equal(await panel.locator(".earn-ring-fill").getAttribute("stroke-dashoffset"), "37.7");
+  await page.clock.fastForward(121000);
+  await listed(/Shielded SOL Yield.*6\.52%.*Example/);
+  const pending = await held.promise;
+  assert.ok(await refresh.isDisabled());
+  await pending.fulfill({ status: 403, json: {} });
+  await status.filter({ hasText: /Rates expired/ }).waitFor();
+  await refresh.press("Enter");
+  await listed(/Shielded SOL Yield.*5\.00%.*Estimate/);
+  assert.match(await tab.innerText(), /5\.00%/);
+  assert.equal(calls, 5);
+}
+
 async function check(width, height, theme) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme,
     reducedMotion: "reduce" });
@@ -120,7 +231,7 @@ async function check(width, height, theme) {
   await page.clock.install();
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.name));
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   let calls = 0;
   await page.route("**/portfolio/prices", route => {
     calls++;
@@ -162,6 +273,8 @@ async function check(width, height, theme) {
   const credit = page.locator(".earn-cockpit");
   const quote = credit.getByRole("button", { name: /Request quote for/ });
   assert.match(await credit.innerText(), /simulation assumes .*50 per ZEC/);
+  assert.match(await credit.innerText(), /Example slider maximum 66%/);
+  assert.match(await credit.innerText(), /Annual interest at this rate · Unknown/);
   assert.equal(await quote.count(), 0);
   const gauge = credit.locator(".earn-gauge-arc");
   assert.equal(await gauge.evaluate(el => getComputedStyle(el).stroke),
@@ -190,14 +303,25 @@ async function check(width, height, theme) {
   });
   await notes.getByText("Note as earning").click();
   await page.locator("#banner-text").filter({ hasText: /Couldn’t change the note/ }).waitFor();
+  await page.locator("#banner-close").press("Enter");
   assert.match(await notes.innerText(), /Saved draft · Unverified/);
-  await notes.getByText("Note as earning").click();
+  await notes.getByText("Note as earning").press("Enter");
   await notes.getByText(/Marked earning on this device/).waitFor();
   await notes.getByText("Note as withdrawn").click();
   await notes.getByText(/Marked withdrawn on this device/).waitFor();
+  await notes.getByText("Show open notes").click();
+  await notes.getByText("Open notes · 0").waitFor();
+  assert.equal(await notes.locator(".earn-pos-row").count(), 0);
+  await notes.getByText("Show history").click();
+  await notes.getByText("History · 1").waitFor();
   await notes.getByText("Remove note").click();
-  await notes.waitFor({ state: "detached" });
+  await notes.getByText("History · 0").waitFor();
+  await notes.getByText("Undo note removal").press("Enter");
+  await notes.locator(".earn-pos-row:focus").waitFor();
+  assert.equal(await notes.locator(".earn-pos-row").count(), 1);
+  assert.match(await notes.innerText(), /Marked withdrawn on this device/);
   await checkWalletHeader(page);
+  await checkEarnTextSize(page);
   await checkVaultLayout(page, vaults, width);
   const saveReminder = credit.getByRole("button", { name: "Save a reminder on this device" });
   await saveReminder.click();
@@ -229,7 +353,17 @@ async function check(width, height, theme) {
   // The same numeric price from a fresh quote must be actionable.
   await ledger.getByRole("button", { name: "Earn" }).press("Enter");
   await second.press("Enter");
+  await credit.getByText(/Current borrowing limits/).waitFor();
+  assert.equal(await quote.count(), 0);
+  const updatedAt = await page.evaluate(() => new Date().toISOString());
+  await page.route("**/earn/markets", route => route.fulfill({ json: { updatedAt, markets: [
+    { id: "zigs-zec-credit", live: true,
+      metrics: { borrowAprPct: 8.5, maxLtvPct: 66.7, liquidationLtvPct: 71.4 } },
+  ] } }));
+  await page.locator('[data-key="earn-refresh"]').press("Enter");
   await quote.waitFor();
+  assert.match(await credit.innerText(), /46\.8% fall in ZEC/);
+  assert.match(await credit.innerText(), /Annual interest at this rate · \$40\.38/);
   assert.equal(await credit.locator(".earn-price-note").count(), 0);
   await page.route("**/earn/credit/route", route => {
     const { amountZec, strategyId } = route.request().postDataJSON();
@@ -259,9 +393,26 @@ async function check(width, height, theme) {
   assert.equal(calls, 3);
   await ledger.getByRole("button", { name: "Earn" }).press("Enter");
   await checkStakingQuote(page);
+  await checkYieldQuote(page);
+  if (width === 1440) await checkFeed(page);
   await openPortfolio();
   await ledger.getByRole("button", { name: "Send" }).click();
   await page.locator("#panel-send").waitFor();
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js");
+    state.g = state.gid = null;
+    ui.tab = "earn";
+    (await import("/app-loop.js")).draw();
+  });
+  for (const id of ["zigs-sol-yield", "zigs-sol-usd"]) {
+    await page.locator("#earn-tab-" + id).press("Enter");
+    await page.locator("#earn-vault").getByRole("button", { name: "Choose a wallet" }).press("Enter");
+    await page.locator('#welcome-wallets [data-key^="wallet-row-"]:focus').waitFor();
+    await page.evaluate(async () => {
+      (await import("/app-state.js")).ui.tab = "earn";
+      (await import("/app-loop.js")).draw();
+    });
+  }
   await context.close();
 }
 

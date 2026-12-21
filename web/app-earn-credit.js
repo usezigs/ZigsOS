@@ -1,13 +1,14 @@
 // White-labeled Zigs Private Dollar Credit interactive cockpit (Phase 2):
 // SVG Health Factor gauge, interactive LTV slider, private settlement target,
 // and native FROST collateral lock handoff.
+import { clearEarnQuote, earnQuoteActions, zecReserve } from "./app-earn-quote.js";
 import { el } from "./app-dom.js";
 import { fmtZec } from "./app-kit.js";
-import { showBanner, state, ui } from "./app-state.js";
+import { state } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { openSend } from "./app-send.js";
+import { reviewEarnDeposit } from "./app-earn-notes.js";
 import { netName } from "./app-chain.js";
 import { hapticTap } from "./app-earn-fx.js";
 import {
@@ -17,7 +18,6 @@ import {
   formatZecTvl,
   healthGaugeOffset,
   requestVaultRoute,
-  saveEarnPosition,
   validateBoundVaultRoute,
 } from "./earn-model.js";
 
@@ -32,10 +32,6 @@ const creditState = {
   collateralZec: 25,
   ltvPct: 38,
   settleMode: "private-sol",
-  confirmOpen: false,
-  requestingRoute: false,
-  boundRoute: null,
-  error: "",
 };
 
 function creditStrategyId() {
@@ -96,22 +92,16 @@ function priceStillCurrent(calc) {
   if (state.g && calc.zecPriceUsd != null && portfolioSnapshot().prices.zec?.usd === calc.zecPriceUsd) {
     return true;
   }
-  creditState.boundRoute = null;
-  creditState.confirmOpen = false;
+  clearEarnQuote();
   render();
   return false;
 }
 
-async function requestCreditRoute(calc) {
-  if (creditState.requestingRoute || !priceStillCurrent(calc)) return;
-  creditState.requestingRoute = true;
-  creditState.boundRoute = null;
-  creditState.error = "";
-  render();
+function requestCreditRoute(calc) {
+  if (!priceStillCurrent(calc)) return { ok: false, error: "Refresh the ZEC price." };
   const strategyId = creditStrategyId();
   const amountZec = creditState.collateralZec;
-  const gid = state.gid;
-  const out = await requestVaultRoute({
+  return requestVaultRoute({
     endpoint: "/earn/credit/route",
     strategyId,
     amountZec,
@@ -122,61 +112,35 @@ async function requestCreditRoute(calc) {
       settleMode: creditState.settleMode,
     },
   });
-  if (creditState.confirmOpen && gid === state.gid && strategyId === creditStrategyId()
-      && amountZec === creditState.collateralZec) {
-    if (out.ok) creditState.boundRoute = { route: out.route, gid, zecPriceUsd: calc.zecPriceUsd };
-    else creditState.error = out.error;
-  }
-  creditState.requestingRoute = false;
-  render();
 }
 
-function submitCreditLock(market, balanceZec, calc) {
+function submitCreditLock(market, balanceZec, calc, route) {
   if (!priceStillCurrent(calc)) return;
   const network = state.g ? netName(state.g) : "mainnet";
   const check = validateBoundVaultRoute({
-    route: creditState.boundRoute?.route,
+    route,
     strategyId: creditStrategyId(),
     amountZec: creditState.collateralZec,
     balanceZec,
     network,
   });
-  if (!check.ok) {
-    creditState.error = check.error;
-    render();
-    return;
-  }
-  creditState.error = "";
-  const gid = state.gid;
+  if (!check.ok) return check.error;
   const pos = {
     id: "zigs-credit-" + check.quoteId,
     title: market.title + " (" + formatUsd(calc.borrowUsdc) + ")",
     asset: "zec",
     amountZec: check.amountZec,
     depositAddress: check.address,
-    status: "pending_approval",
+    status: "draft",
     createdAt: Date.now(),
   };
-  if (!saveEarnPosition(gid, pos)) {
-    showBanner("bad", "Couldn’t save the local Earn note. You can still review the transfer.");
-  }
-  openSend({
-    pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Private Credit · #" + check.quoteId.slice(0, 8),
-    priority: false,
-    sendFor: null,
-    after: null,
-    sendZecSide: "private",
-  });
-  creditState.boundRoute = null;
-  creditState.confirmOpen = false;
-  render();
+  reviewEarnDeposit(pos, "Zigs Private Credit · #" + check.quoteId.slice(0, 8));
 }
 
 function creditVisualizer(market, calc) {
   const m = market.metrics;
-  const maxLtv = m?.maxLtvPct ?? 66.7;
-  const liqLtv = m?.liquidationLtvPct ?? 71.4;
+  const { maxLtv, liqLtv, checked } = calc;
+  const drop = 100 * (1 - creditState.ltvPct / liqLtv);
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
@@ -185,11 +149,15 @@ function creditVisualizer(market, calc) {
           el("strong", { class: "earn-apy-big fig" }, formatApy(m?.borrowAprPct)),
           el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
             m?.borrowAprPct == null ? "Rate unavailable" : market.live ? "Variable" : "Example"))),
-      el("span", { class: "earn-pill" }, m?.liquidationLtvPct == null ? "Example limits" : "Isolated market")),
+      el("span", { class: "earn-pill" }, checked ? "Market limits" : "Example limits")),
     healthGauge(calc, maxLtv, liqLtv),
+    calc.borrowUsdc > 0 ? el("p", { class: "small muted" },
+      "In this simulation, a " + drop.toFixed(1) + "% fall in ZEC to about "
+        + formatUsd(calc.liquidationPriceUsd) + " could trigger a sale of your collateral. "
+        + "Accrued interest can bring that point closer.") : null,
     el("div", { class: "earn-viz-stats" },
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Private Dollars"),
+        el("span", { class: "earn-bal-label" }, "Simulated loan"),
         el("strong", { class: "fig earn-accent" }, formatUsd(calc.borrowUsdc))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Collateral Value"),
@@ -203,17 +171,15 @@ function creditVisualizer(market, calc) {
 }
 
 function creditControls(market, balanceZec, calc) {
-  const maxLtv = Math.floor(market.metrics?.maxLtvPct ?? 66);
+  const maxLtv = Math.floor(calc.maxLtv);
   const setCollat = (v) => {
     creditState.collateralZec = Math.max(0, Number(v) || 0);
-    creditState.boundRoute = null;
-    creditState.error = "";
+    clearEarnQuote();
     render();
   };
   const setLtv = (v) => {
     creditState.ltvPct = Math.min(maxLtv, Math.max(10, Number(v) || 10));
-    creditState.boundRoute = null;
-    creditState.error = "";
+    clearEarnQuote();
     render();
   };
   return el("div", { class: "earn-cockpit-pane" },
@@ -246,7 +212,8 @@ function creditControls(market, balanceZec, calc) {
         type: "button",
         disabled: balanceZec == null || balanceZec <= 0,
         onclick: () => setCollat(Math.floor((balanceZec || 0) * 9900) / 10000),
-      }, "≈99%")),
+      }, "Use 99%")),
+    zecReserve(balanceZec, creditState.collateralZec),
     el("div", { class: "earn-ltv-box" },
       el("div", { class: "earn-cockpit-head" },
         el("span", { class: "earn-bal-label" }, "TARGET LTV"),
@@ -262,7 +229,9 @@ function creditControls(market, balanceZec, calc) {
         value: String(Math.min(maxLtv, creditState.ltvPct)),
         "aria-label": "Target loan-to-value ratio",
         oninput: (e) => setLtv(e.target.value),
-      })),
+      }),
+      el("p", { class: "small muted" },
+        (calc.checked ? "Slider maximum " : "Example slider maximum ") + maxLtv + "%")),
     el("div", { class: "earn-settle-row" },
       SETTLE_MODES.map(([id, lbl]) => el("button", {
         class: "earn-preset" + (creditState.settleMode === id ? " is-active" : ""),
@@ -271,11 +240,13 @@ function creditControls(market, balanceZec, calc) {
         onclick: () => {
           hapticTap(8);
           creditState.settleMode = id;
-          creditState.boundRoute = null;
-          creditState.error = "";
+          clearEarnQuote();
           render();
         },
       }, lbl))),
+    el("p", { class: "small muted" }, "Annual interest at this rate · ",
+      calc.yearlyInterestUsd == null ? "Unknown" : formatUsd(calc.yearlyInterestUsd),
+      " · Origination fee unknown"),
     creditActions(market, balanceZec, calc));
 }
 
@@ -284,68 +255,45 @@ function creditActions(market, balanceZec, calc) {
     return el("p", { class: "earn-price-note", role: "status" },
       "Example only. A current ZEC price is required to request a credit quote.");
   }
-  return creditState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      creditState.boundRoute ? el("div", { class: "earn-summary-list" },
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Estimated credit line"),
-          el("strong", {}, formatUsd(calc.borrowUsdc) + " @ " + creditState.ltvPct + "% LTV")),
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Bound route quote"),
-          el("strong", { class: "fig" }, "#" + creditState.boundRoute.route.quoteId.slice(0, 10))))
-        : el("p", { class: "small muted" },
-          creditState.requestingRoute
-            ? "Verifying isolated collateral vault route and loan quote…"
-            : "Collateral locks require a server-verified loan route bound to your LTV and payout target."),
-      creditState.error ? el("p", { class: "small earn-error", role: "alert" }, creditState.error)
-        : null,
-      el("div", { class: "earn-drawer-actions" },
-        creditState.boundRoute ? el("button", {
-          class: "btn sm earn-cta-btn earn-cta-full",
-          type: "button",
-          disabled: !state.g,
-          onclick: () => submitCreditLock(market, balanceZec, calc),
-        }, state.g ? "Review collateral in Send" : "Open a wallet to borrow")
-          : el("button", {
-            class: "btn sm earn-cta-btn earn-cta-full",
-            type: "button",
-            disabled: creditState.requestingRoute,
-            onclick: () => requestCreditRoute(calc),
-          }, creditState.requestingRoute ? "Verifying Route…" : "Verify Credit Route"),
-        el("button", {
-          class: "btn sm",
-          type: "button",
-          onclick: () => {
-            creditState.confirmOpen = false;
-            creditState.boundRoute = null;
-            creditState.error = "";
-            render();
-          },
-        }, "Back")))
-      : el("button", {
-        class: "btn sm earn-cta-btn earn-cta-full",
-        type: "button",
-        onclick: () => {
-          hapticTap(10);
-          creditState.confirmOpen = true;
-          requestCreditRoute(calc);
-        },
-      }, "Request quote for " + formatUsd(calc.borrowUsdc));
+  if (!calc.checked) {
+    return el("p", { class: "earn-price-note", role: "status" },
+      "Example only. Current borrowing limits, liquidation terms or interest rate are missing. "
+        + "Refresh markets to check again.");
+  }
+  return earnQuoteActions({
+    market, strategyId: creditStrategyId(), title: market.title,
+    amount: creditState.collateralZec + " ZEC for approximately " + formatUsd(calc.borrowUsdc),
+    terms: [calc.zecPriceUsd, calc.maxLtv, calc.liqLtv, market.metrics.borrowAprPct],
+    requestLabel: "Request quote for " + formatUsd(calc.borrowUsdc),
+    reviewLabel: "Review collateral in Send",
+    fetchQuote: () => requestCreditRoute(calc),
+    submit: route => submitCreditLock(market, balanceZec, calc, route),
+  });
+}
+
+function currentCreditTerms(market) {
+  const m = market.metrics;
+  return market.live && Number.isFinite(m?.borrowAprPct) && m.borrowAprPct >= 0
+    && Number.isFinite(m.maxLtvPct) && m.maxLtvPct >= 10 && m.maxLtvPct <= 95
+    && Number.isFinite(m.liquidationLtvPct) && m.liquidationLtvPct > m.maxLtvPct
+    && m.liquidationLtvPct <= 100;
 }
 
 export function creditCockpitView(market, balanceZec, zecPriceUsd) {
   const m = market.metrics;
-  const bound = creditState.boundRoute;
-  if (bound && (bound.gid !== state.gid || bound.zecPriceUsd !== zecPriceUsd)) {
-    creditState.boundRoute = null;
-    creditState.confirmOpen = false;
-  }
+  const checked = currentCreditTerms(market);
+  const maxLtv = checked ? m.maxLtvPct : 66.7;
+  const liqLtv = checked ? m.liquidationLtvPct : 71.4;
+  creditState.ltvPct = Math.min(creditState.ltvPct, Math.floor(maxLtv));
+  if (!checked || zecPriceUsd == null) clearEarnQuote();
   const calc = computeCreditHealth({
     collateralZec: creditState.collateralZec,
     zecPriceUsd: zecPriceUsd ?? 50,
     ltvPct: creditState.ltvPct,
-    liquidationLtvPct: m?.liquidationLtvPct ?? 71.4,
-    borrowAprPct: m?.borrowAprPct ?? 0,
+    liquidationLtvPct: liqLtv,
+    borrowAprPct: checked ? m.borrowAprPct : null,
   });
+  Object.assign(calc, { checked, maxLtv, liqLtv });
   return el("div", { class: "earn-cockpit-grid" },
     creditVisualizer(market, calc),
     creditControls(market, balanceZec, { ...calc, zecPriceUsd }));

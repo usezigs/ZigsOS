@@ -3,16 +3,40 @@ import { earnMarkets, parseRheaZecAsset, resetEarnCache } from "../src/earn-rhea
 import { parseCreditMarket } from "../src/earn-credit.js";
 import { parseComposableSupply } from "../src/earn-composable.js";
 
-import { parseSolYieldData } from "../src/earn-sol.js";
+import { fetchSolYieldMarket, parseSolYieldData } from "../src/earn-sol.js";
 import { parseSolUsdVault } from "../src/earn-sol-usd.js";
 
 // Pool size can refresh even when the APY provider is unavailable.
 const partial = parseSolYieldData({ apys: { JitoSOL: 0.061 } }, { tvls: { INF: 1e9 } });
 assert.equal(partial.live, true);
+assert.equal(partial.totalTvlSol, null);
+let reads = 0;
+const liquidityOnly = await fetchSolYieldMarket(async () => {
+  if (++reads === 1) throw new Error("rate provider unavailable");
+  return Response.json({ tvls: { INF: 1e9 } });
+});
+assert.equal(liquidityOnly.strategies[0].tvlSol, 1);
+assert.equal(liquidityOnly.strategies[0].rateFromFeed, false);
 assert.deepEqual(partial.strategies.map(s => s.rateFromFeed), [false, true, false]);
 const vault = { fallbackApyPct: 4.34 };
 assert.equal(parseSolUsdVault(vault, { tokensInvestedUsd: 10 }).rateFromFeed, false);
 assert.equal(parseSolUsdVault(vault, { apy30d: 0.0434 }).rateFromFeed, true);
+const zero = parseSolUsdVault(vault, { apy30d: "0", tokensInvestedUsd: 100, tokensAvailableUsd: 0 });
+assert.equal(zero.availablePct, 0);
+assert.equal(zero.estApyPct, 0);
+assert.equal(zero.rateSource, "apy30d");
+const decline = parseSolUsdVault(vault, { apy30d: "", apy90d: -0.02, tokensAvailableUsd: null });
+assert.equal(decline.rateSource, "apy90d");
+assert.equal(decline.estApyPct, -2);
+assert.equal(decline.availableUsd, null);
+assert.equal(decline.availablePct, null);
+assert.equal(parseSolUsdVault(vault, { tokensInvestedUsd: 0, tokensAvailableUsd: 5 }).availablePct, 100);
+assert.equal(parseSolYieldData({ apys: { INF: 0 } }, {}).strategies[0].rateFromFeed, true);
+const unknown = parseRheaZecAsset({ supply_apr: null, borrow_apr: false });
+assert.equal(unknown.supplyApyPct, null);
+assert.equal(unknown.borrowAprPct, null);
+assert.equal(unknown.utilizationPct, null);
+assert.equal(unknown.maxLtvPct, null);
 
 const sampleAsset = {
   token_id: "zec.omft.near",
@@ -47,6 +71,12 @@ assert.equal(parsedCredit.maxLtvPct, 66.7);
 assert.equal(parsedCredit.liquidationLtvPct, 71.4);
 assert.equal(parsedCredit.availableUsdc, 130000);
 assert.equal(parsedCredit.collateralZec, 50);
+const missing = parseCreditMarket({}, { interest_rate: null });
+assert.equal(missing.borrowAprPct, null);
+assert.equal(missing.maxLtvPct, null);
+assert.equal(missing.liquidationLtvPct, null);
+assert.equal(missing.originationFeePct, null);
+assert.equal(parseCreditMarket({}, { interest_rate: "0" }).borrowAprPct, 0);
 
 const parsedComp = parseComposableSupply({ result: { value: { uiAmount: 494.5043 } } });
 assert.equal(parsedComp.backedSupplyZec, 494.5);

@@ -1,5 +1,6 @@
 // Read-only live Solana Private Dollar (USDC) vault feed for GET /earn/markets.
 // Queries public vault APY, TVL, and instant withdrawable liquidity with zero user headers.
+import { marketNumber } from "./earn-numbers.js";
 
 const VAULT_API = "https://api.kamino.finance/kvaults/vaults";
 const FETCH_TIMEOUT_MS = 6500;
@@ -11,7 +12,7 @@ const USD_VAULT_SPECS = [
     label: "Core Prime Dollar",
     fallbackApyPct: 4.34,
     riskLevel: "low",
-    summary: "Overcollateralized prime USDC lending vault with continuously appreciating shares.",
+    summary: "Borrowers pay interest in USDC. Shares can lose value.",
   },
   {
     address: "A1USdzqDHmw5oz97AkqAGLxEQZfFjASZFuy4T6Qdvnpo",
@@ -51,20 +52,25 @@ export function parseSolUsdVault(spec, m) {
       live: false,
     };
   }
-  const rawApy = Number(m.apy30d ?? m.apy90d ?? m.apyActual);
-  const rateFromFeed = Number.isFinite(rawApy) && rawApy > 0 && rawApy < 1;
+  const source = ["apy30d", "apy90d", "apyActual"].find(key => {
+    const value = marketNumber(m[key]);
+    return value != null && value > -1 && value < 1;
+  });
+  const rawApy = marketNumber(m[source]);
+  const rateFromFeed = source != null;
   const apyPct = rateFromFeed ? round2(rawApy * 100) : spec.fallbackApyPct;
-  const tvl = Number(m.tokensInvestedUsd);
-  const avail = Number(m.tokensAvailableUsd);
-  const tvlUsd = Number.isFinite(tvl) && tvl > 0 ? Math.round(tvl) : null;
-  const availableUsd = Number.isFinite(avail) && avail >= 0 ? Math.round(avail) : null;
-  const availablePct = tvlUsd && availableUsd != null
-    ? Math.min(100, round2((availableUsd / (tvlUsd + availableUsd)) * 100)) : null;
-  const sp = Number(m.sharePrice);
+  const tvl = marketNumber(m.tokensInvestedUsd);
+  const avail = marketNumber(m.tokensAvailableUsd);
+  const tvlUsd = tvl != null && tvl >= 0 ? tvl : null;
+  const availableUsd = avail != null && avail >= 0 ? avail : null;
+  const availablePct = tvlUsd != null && availableUsd != null && tvlUsd + availableUsd > 0
+    ? round2((availableUsd / (tvlUsd + availableUsd)) * 100) : null;
+  const sp = marketNumber(m.sharePrice);
   return {
     id: spec.id,
     label: spec.label,
     rateFromFeed,
+    rateSource: source ?? null,
     estApyPct: apyPct,
     tvlUsd,
     availableUsd,
@@ -72,7 +78,7 @@ export function parseSolUsdVault(spec, m) {
     sharePrice: Number.isFinite(sp) && sp > 0 ? round2(sp * 100) / 100 : null,
     riskLevel: spec.riskLevel,
     summary: spec.summary,
-    live: tvlUsd != null,
+    live: rateFromFeed || tvlUsd != null || availableUsd != null,
   };
 }
 
@@ -96,8 +102,8 @@ export async function fetchSolUsdMarket(fetchImpl = fetch) {
     return {
       live: anyLive,
       defaultApyPct: rows[0].estApyPct,
-      totalTvlUsd: anyLive && totalTvlUsd > 0 ? totalTvlUsd : null,
-      totalAvailableUsd: anyLive ? totalAvailableUsd : null,
+      totalTvlUsd: rows.every(r => r.tvlUsd != null) ? totalTvlUsd : null,
+      totalAvailableUsd: rows.every(r => r.availableUsd != null) ? totalAvailableUsd : null,
       strategies: rows,
     };
   } finally {
@@ -111,13 +117,12 @@ export function buildSolUsdMarket(metrics) {
   return {
     id: "zigs-sol-usd",
     phase: 5,
-    status: "live",
+    status: live ? "live" : "degraded",
     live,
     asset: "usdc",
     title: "Private Dollar Yield",
-    tagline: "Solana USDC vault yield with live exit liquidity and shielded receipt shares",
-    privacyNote: "Quantized USDC deposits via a disposable account and re-enters your Private "
-      + "Ring as appreciating vault shares; Private USDC Ring exits unlock after staging audit.",
+    tagline: "USDC vault shares can lose value. Withdrawals depend on available cash.",
+    privacyNote: "Standard USDC amounts reduce direct links. Timing may still reveal connections.",
     metrics: {
       defaultApyPct: metrics?.defaultApyPct ?? strategies[0].estApyPct,
       totalTvlUsd: metrics?.totalTvlUsd ?? null,

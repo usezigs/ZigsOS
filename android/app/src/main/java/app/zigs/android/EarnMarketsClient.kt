@@ -1,5 +1,6 @@
 package app.zigs.android
 
+import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
@@ -41,6 +42,7 @@ internal data class EarnVaultMarket(
     val strategies: List<EarnStrategyItem>,
     val presets: List<Double>,
     val quantizedBuckets: Boolean,
+    val expiresAtMs: Long? = null,
 )
 
 internal data class EarnHorizon(val id: String, val label: String, val days: Int)
@@ -53,7 +55,7 @@ internal val earnHorizons = listOf(
 )
 
 internal fun estimateEarnReturn(principal: Double, apyPct: Double?, days: Int): Double? {
-    if (principal <= 0.0 || apyPct == null || !apyPct.isFinite() || apyPct <= 0.0) return null
+    if (principal <= 0.0 || apyPct == null || !apyPct.isFinite() || apyPct <= -100.0) return null
     val rate = apyPct / 100.0
     return principal * ((1.0 + rate).pow(days / 365.0) - 1.0)
 }
@@ -61,6 +63,7 @@ internal fun estimateEarnReturn(principal: Double, apyPct: Double?, days: Int): 
 internal fun formatEarnRate(pct: Double?): String {
     if (pct == null || !pct.isFinite()) return "—"
     if (pct > 0.0 && pct < 0.01) return "<0.01%"
+    if (pct < 0.0 && pct > -0.01) return ">−0.01%"
     return String.format(Locale.US, "%.2f%%", pct)
 }
 
@@ -88,11 +91,11 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         title = "Shielded ZEC Yield",
         subtitle = "Native Zcash Vault",
         asset = OverviewAsset.Zec,
-        status = "live",
+        status = "degraded",
         live = false,
         headlineRatePct = 1.85,
         rateLabel = "Variable yield · APY",
-        privacyBadge = "Zero Main-Wallet Linkage",
+        privacyBadge = "Wallet separation",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
         riskNote = "Smart-contract and utilization risk. High borrowing demand can delay withdrawals.",
@@ -102,7 +105,7 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         flowTitle = "Confidential yield flow",
         flowSteps = listOf(
             "Shielded Wallet" to "Approved locally by your devices",
-            "Private Routing" to "Breaks link to your main wallet",
+            "Private Routing" to "Uses a separate deposit address",
             "Isolated Vault" to "Withdrawals depend on pool liquidity",
         ),
         strategies = emptyList(),
@@ -114,7 +117,7 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         title = "Private Dollar Credit",
         subtitle = "ZEC Collateral · Isolated Line",
         asset = OverviewAsset.Zec,
-        status = "live",
+        status = "degraded",
         live = false,
         headlineRatePct = 8.50,
         rateLabel = "Borrowing APR",
@@ -124,11 +127,11 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         riskNote = "If ZEC drops near your liquidation price, collateral may be liquidated to cover debt.",
         yieldTitle = "Unlock Private Dollars Without Selling ZEC",
         yieldNote = "Keep ZEC upside while routing private USD directly to your Private Solana balance or Zigs Cards.",
-        privacyNote = "Isolated per-position vault keeps your main Zigs balance and spending history private.",
+        privacyNote = "Separate positions reduce direct links. Timing and amounts may still be observable.",
         flowTitle = "Confidential credit flow",
         flowSteps = listOf(
             "Shielded ZEC Collateral" to "Approved locally by your devices",
-            "Isolated Credit Vault" to "Zero pooled contagion across users",
+            "Isolated Credit Vault" to "Collateral is tracked separately",
             "Private USD Settlement" to "Hold privately or fund Zigs Cards",
         ),
         strategies = emptyList(),
@@ -140,7 +143,7 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         title = "Composable Yield Vault",
         subtitle = "Automated Multi-Strategy · Isolated",
         asset = OverviewAsset.Zec,
-        status = "live",
+        status = "degraded",
         live = false,
         headlineRatePct = 6.80,
         rateLabel = "Estimated APY",
@@ -150,7 +153,7 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         riskNote = "Cross-chain bridge, smart-contract, and liquidity-pool impermanent loss risk.",
         yieldTitle = "Multi-Strategy Yield",
         yieldNote = "Captures deeper cross-chain lending and liquidity-pool returns via isolated sub-accounts.",
-        privacyNote = "Each position runs in a disposable sub-account so your main Zigs wallet stays unlinked.",
+        privacyNote = "Separate accounts reduce direct links. Amounts and timing can still identify a transfer.",
         flowTitle = "Isolated composable flow",
         flowSteps = listOf(
             "Shielded ZEC Input" to "Approved locally by your devices",
@@ -168,29 +171,29 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
     EarnVaultMarket(
         id = "zigs-sol-yield",
         title = "Shielded SOL Yield",
-        subtitle = "Private Ring Staking · Zero Claim Pings",
+        subtitle = "Staking with automatic rewards",
         asset = OverviewAsset.Sol,
-        status = "live",
+        status = "degraded",
         live = false,
         headlineRatePct = 6.52,
         rateLabel = "Staking APY",
         privacyBadge = "Ring-Shielded Accrual",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
-        riskNote = "Validator slashing, staking pool smart-contract, and secondary-market exit-spread risk.",
+        riskNote = "Validator penalties or a faulty contract can cost you SOL. Selling early can return less than your stake.",
         yieldTitle = "Native SOL Staking",
-        yieldNote = "Appreciating liquid-staking balance compounds validator and MEV rewards with zero claim pings.",
-        privacyNote = "Quantized SOL exits your Private Ring via a disposable keypair and re-enters encrypted.",
+        yieldNote = "Staking rewards are reinvested automatically. Network and exit costs reduce what you keep.",
+        privacyNote = "Common SOL amounts help deposits look alike. Timing can still reveal connections.",
         flowTitle = "Ring-to-Ring private staking flow",
         flowSteps = listOf(
-            "Private Ring Exit" to "Quantized SOL leaves via disposable keypair",
-            "Atomic Staking" to "Converts in one tx with zero claim pings",
-            "Re-Shielded Accrual" to "Yield-bearing token compounds inside your Ring",
+            "Private Ring Exit" to "A separate address receives a standard amount of SOL",
+            "Stake SOL" to "The pool reinvests rewards automatically",
+            "Staking balance" to "The value of your share can rise or fall",
         ),
         strategies = listOf(
             EarnStrategyItem("sol-basket", "Multi-Validator Basket", "SOL", 6.52, "Diversified validator basket compounding silently."),
-            EarnStrategyItem("sol-core", "Core Liquid Stake", "SOL", 6.10, "Deepest Solana staking liquidity with MEV rewards."),
-            EarnStrategyItem("sol-zerofee", "Zero-Fee Validator Pool", "SOL", 5.88, "0%-commission staking pool with zero claim pings."),
+            EarnStrategyItem("sol-core", "Core Liquid Stake", "SOL", 6.10, "Validator earnings include fees from ordering transactions."),
+            EarnStrategyItem("sol-zerofee", "0% validator commission", "SOL", 5.88, "Network and exit fees still apply."),
         ),
         presets = listOf(1.0, 5.0, 10.0, 25.0),
         quantizedBuckets = true,
@@ -200,22 +203,22 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
         title = "Private Dollar Yield",
         subtitle = "Solana USDC Vaults",
         asset = OverviewAsset.Usdc,
-        status = "live",
+        status = "degraded",
         live = false,
         headlineRatePct = 4.34,
         rateLabel = "Dollar yield · APY",
         privacyBadge = "Ring-Shielded Shares",
         riskScore = 2,
         riskLabel = "Low–Moderate Risk",
-        riskNote = "Borrowing can limit withdrawals. Check available liquidity first.",
+        riskNote = "USDC vault shares can lose value. Withdrawals may wait for borrowers to repay and for settlement.",
         yieldTitle = "Private Dollar Yield",
-        yieldNote = "Overcollateralized USDC vaults compound continuously into an appreciating receipt share.",
-        privacyNote = "Quantized USDC deposits via a disposable account and re-enters encrypted as vault shares.",
+        yieldNote = "Borrowers pay interest into a USDC vault. The value of each share varies.",
+        privacyNote = "Standard deposit sizes can reduce links between transfers. Timing is still observable.",
         flowTitle = "Ring-shielded dollar vault flow",
         flowSteps = listOf(
-            "Quantized Dollar Exit" to "Standard USDC bucket exits via disposable account",
-            "Vault Share Mint" to "Mints appreciating dollar vault shares in one tx",
-            "Ring-Shielded Shares" to "Vault shares re-enter encrypted with live liquidity",
+            "Standard amount" to "USDC leaves through a separate address",
+            "Vault Share Mint" to "You receive shares with a variable USDC value",
+            "Ring-Shielded Shares" to "Withdrawal timing depends on available cash",
         ),
         strategies = listOf(
             EarnStrategyItem("usd-prime", "Core Prime Dollar", "USDC", 4.34, "Overcollateralized prime USDC lending vault."),
@@ -228,23 +231,23 @@ internal fun defaultEarnMarkets(): List<EarnVaultMarket> = listOf(
     EarnVaultMarket(
         id = "zigs-sol-confidential",
         title = "Confidential Vaults",
-        subtitle = "Encrypted State · Zero Public Hop",
+        subtitle = "Preview · transfers unavailable",
         asset = OverviewAsset.Sol,
         status = "preview",
         live = false,
         headlineRatePct = 6.52,
         rateLabel = "Benchmark APY",
-        privacyBadge = "Zero Public Hop",
+        privacyBadge = "Privacy preview",
         riskScore = 3,
         riskLabel = "Audit-Gated Preview",
         riskNote = "Emerging ZK and MPC vault contracts carry novel cryptography risk; locked pending formal audits.",
         yieldTitle = "Encrypted Benchmark",
         yieldNote = "Targets native staking and dollar yield directly inside encrypted on-chain state.",
-        privacyNote = "No plaintext conversion hop: deposit size, share balance, and yield stay encrypted end-to-end.",
-        flowTitle = "End-to-end encrypted vault flow",
+        privacyNote = "The design aims to hide balances. Timing and amounts could still reveal connections.",
+        flowTitle = "Proposed vault design",
         flowSteps = listOf(
             "Local ZK Proof" to "Devices prove balance without revealing amount",
-            "Encrypted Vault State" to "Yield accrues inside ciphertext with 0 public hops",
+            "Encrypted Vault State" to "The design aims to conceal changes in value",
             "Silent Private Exit" to "Principal and yield return inside your Private Ring",
         ),
         strategies = listOf(
@@ -281,8 +284,15 @@ internal class EarnMarketsClient(
         }
     }
 
-    internal fun parseMarkets(jsonText: String, defaults: List<EarnVaultMarket>): List<EarnVaultMarket> {
+    internal fun parseMarkets(
+        jsonText: String,
+        defaults: List<EarnVaultMarket>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<EarnVaultMarket> {
         val root = JSONObject(jsonText)
+        val updated = runCatching { Instant.parse(root.optString("updatedAt")).toEpochMilli() }
+            .getOrNull() ?: return defaults
+        if (updated > nowMs || updated <= nowMs - 120_000) return defaults
         val arr = root.optJSONArray("markets") ?: return defaults
         val byId = HashMap<String, JSONObject>()
         for (i in 0 until arr.length()) {
@@ -295,14 +305,15 @@ internal class EarnMarketsClient(
             val metrics = remote.optJSONObject("metrics")
             val rate = when (base.id) {
                 "zigs-zec-yield" -> optFinite(metrics, "supplyApyPct")
-                "zigs-zec-credit" -> optFinite(metrics, "borrowAprPct")
+                "zigs-zec-credit" -> optFinite(metrics, "borrowAprPct")?.takeIf { it >= 0 }
                 else -> optFinite(metrics, "defaultApyPct")
-            }
-            val strategies = parseStrategies(metrics?.optJSONArray("strategies"), base)
-            val sourced = if (base.strategies.isEmpty()) remote.optBoolean("live", false)
+            }?.takeIf { it > -100 }
+            val fromFeed = remote.opt("live") == true && base.status != "preview"
+            val strategies = parseStrategies(metrics?.optJSONArray("strategies"), base, fromFeed)
+            val sourced = if (base.strategies.isEmpty()) fromFeed
                 else strategies.firstOrNull()?.let { it.rateFromFeed && it.estApyPct == rate } == true
             base.copy(
-                status = remote.optString("status", base.status),
+                expiresAtMs = updated + 120_000,
                 live = rate != null && sourced,
                 headlineRatePct = rate ?: base.headlineRatePct,
                 strategies = strategies,
@@ -310,30 +321,31 @@ internal class EarnMarketsClient(
         }
     }
 
-    private fun parseStrategies(arr: JSONArray?, base: EarnVaultMarket): List<EarnStrategyItem> {
+    private fun parseStrategies(
+        arr: JSONArray?,
+        base: EarnVaultMarket,
+        fromFeed: Boolean,
+    ): List<EarnStrategyItem> {
         if (arr == null || arr.length() == 0) return base.strategies
         val out = ArrayList<EarnStrategyItem>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val tvlSol = optFinite(o, "tvlSol")
-            val tvlUsd = optFinite(o, "tvlUsd")
-            val availUsd = optFinite(o, "availableUsd")
+            val tvlSol = optFinite(o, "tvlSol")?.takeIf { it >= 0 }
+            val tvlUsd = optFinite(o, "tvlUsd")?.takeIf { it >= 0 }
+            val availUsd = optFinite(o, "availableUsd")?.takeIf { it >= 0 }
             val tvlLabel = when {
                 tvlSol != null -> formatCompactSol(tvlSol)
                 tvlUsd != null -> formatCompactDollar(tvlUsd)
                 else -> null
             }
-            val apy = optFinite(o, "estApyPct")
-            out += EarnStrategyItem(
-                id = o.optString("id", "strat-$i"),
-                label = o.optString("label", base.title),
-                assetSymbol = o.optString("asset", base.asset.symbol),
-                estApyPct = apy ?: (base.headlineRatePct ?: 0.0),
-                rateFromFeed = apy != null && o.optBoolean("rateFromFeed", false),
-                summary = o.optString("summary", ""),
+            val apy = optFinite(o, "estApyPct") ?: continue
+            val strategy = base.strategies.find { it.id == o.optString("id") } ?: continue
+            if (apy <= -100 || out.any { it.id == strategy.id }) continue
+            out += strategy.copy(
+                estApyPct = apy,
+                rateFromFeed = fromFeed && o.opt("rateFromFeed") == true,
                 tvlLabel = tvlLabel,
                 exitLiquidityLabel = availUsd?.let(::formatCompactDollar),
-                badge = o.optString("readinessLabel", "").ifBlank { null },
             )
         }
         return if (out.isEmpty()) base.strategies else out
@@ -341,7 +353,7 @@ internal class EarnMarketsClient(
 
     private fun optFinite(obj: JSONObject?, key: String): Double? {
         if (obj == null || !obj.has(key) || obj.isNull(key)) return null
-        val v = obj.optDouble(key, Double.NaN)
+        val v = (obj.opt(key) as? Number)?.toDouble() ?: return null
         return if (v.isFinite()) v else null
     }
 }

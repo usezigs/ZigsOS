@@ -39,7 +39,6 @@ async function mount(context, seat, mode, store) {
     const { setGkeys, setSecrets, setIdb } = await import("/app-keystore.js");
     const { setZ } = await import("/app-engine.js");
     const { curChain } = await import("/app-chain.js");
-    const { openSendPage } = await import("/app-send.js");
     const { draw } = await import("/app-loop.js");
     const gid = state.gid, chain = curChain();
     Object.assign(state.g, { version: 1, n: 2, t: 2, name: mode === "business" ? "Example operating wallet" : "Example joint wallet" });
@@ -102,10 +101,13 @@ async function mount(context, seat, mode, store) {
       draw();
     };
     if (seat === 1 && mode === "individual") {
-      openSendPage();
-      ui.pay = [{ k: 0, to: recipient, amt: "0.25", memo: "" }];
-      ui.sendReview = { prep: { gid, payees: [{ to: recipient, amount }], t: proposal, at: Date.now() },
-        own: true, note: "Example invoice" };
+      const { reviewEarnDeposit } = await import("/app-earn-notes.js");
+      const { endSend } = await import("/app-send.js");
+      const position = { id: "example-quote", status: "draft", asset: "zec",
+        amountZec: 0.25, depositAddress: recipient, createdAt: Date.now() };
+      reviewEarnDeposit(position, "Example invoice");
+      endSend();
+      reviewEarnDeposit(position, "Example invoice");
     } else if (seat === 1) {
       document.documentElement.dataset.walletPlans = "1";
       const { planState } = await import("/app-plan-state.js");
@@ -178,8 +180,17 @@ async function handoff(mode) {
     if (mode === "business") {
       await sender.getByRole("button", { name: "Open details", exact: true }).click();
       await sender.getByRole("button", { name: "Review in signing wallet", exact: true }).click();
-      await sender.getByRole("button", { name: "Review payment", exact: true }).click();
+    } else {
+      const notes = await sender.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        return (await import("/earn-model.js")).loadEarnPositions(state.gid);
+      });
+      assert.equal(notes.length, 1);
+      assert.equal(notes[0].status, "draft");
+      assert.equal(notes[0].proposalId, undefined);
+      assert.equal(store.session, null, "Closing Send leaves only a local draft");
     }
+    await sender.getByRole("button", { name: "Review payment", exact: true }).click();
     await capture(sender, mode, "input-review");
     await sender.getByRole("button", { name: "Request approvals", exact: true }).click();
     await sender.waitForFunction(async sid => {
@@ -284,6 +295,25 @@ async function handoff(mode) {
     assert.match(await activityRow.innerText(), /0\.2501.*In a block/s);
     await capture(sender, mode, "confirmed-activity-ledger");
     if (mode === "individual") {
+      const readNotes = page => page.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        return (await import("/earn-model.js")).loadEarnPositions(state.gid);
+      });
+      assert.deepEqual(await readNotes(signer), [], "Local notes stay on the originating device");
+      const [note] = await readNotes(sender);
+      assert.equal(note.proposalId, proposalId);
+      assert.equal(note.status, "draft", "A proposal never changes the manual status");
+      await navigate(sender, "earn");
+      const notes = sender.getByRole("region", { name: "Local Earn notes" });
+      await notes.getByText(/ZEC transfer in a block/).waitFor();
+      await publish(sender, "confirmed", { ...submitted, id: "d1".repeat(10) });
+      await notes.getByText(/Transfer unverified/).waitFor();
+      await publish(sender, "confirmed", submitted);
+      await notes.getByText("Note as earning").click();
+      await notes.getByText("Note as withdrawn").click();
+      await notes.getByText(/Marked withdrawn on this device/).waitFor();
+      assert.equal(await notes.getByText(/ZEC transfer in a block/).count(), 1);
+      assert.equal((await readNotes(sender)).length, 1);
       const expired = { ...store.session, id: "e1".repeat(10), note: "Example expired request" };
       const dismissBanner = signer.locator("#banner-close");
       if (await dismissBanner.isVisible()) await dismissBanner.click();

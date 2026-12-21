@@ -135,7 +135,7 @@ struct NativeWelcome: View {
     private let slides: [(eyebrow: String, title: String, body: String)] = [
         ("PRIVATE BY DEFAULT · ZCASH + SOLANA", "Private by design.\nSecured together.", "Hold shielded Zcash and private Solana together — designed like a private neobank with zero public balance trail."),
         ("THRESHOLD PROTECTION", "No single phone\ncan be drained.", "Approve payments across your own devices or team. No seed phrase lying around and no single device holds the full key."),
-        ("PRIVATE EARN · 6 VERIFIED VAULTS", "Put private cash\nto work.", "Earn privately on shielded ZEC, SOL, and USDC with quantized privacy buckets and transparent exit liquidity.")
+        ("EARN · SIMULATIONS", "Compare potential\nreturns.", "Explore estimates for ZEC, SOL and USDC. Check the risks and withdrawal conditions before committing funds.")
     ]
 
     var body: some View {

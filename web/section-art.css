@@ -256,7 +256,7 @@
   #panel-earn .earn-tab-top { gap:5px; }
   #panel-earn .earn-tab-title { text-align:left; }
   #panel-earn .earn-tab-bot { gap:4px; }
-  #panel-earn .earn-tab-rate { white-space:nowrap; font-size:1rem; }
+  #panel-earn .earn-tab-rate { font-size:1rem; }
 }
 @media (min-width:360px) and (max-width:550px) {
   #panel-earn .earn-tab-title { min-height:2.6em; }

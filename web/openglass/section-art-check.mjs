@@ -146,6 +146,7 @@ async function check(width, height, colorScheme, reduced) {
     await overviewFixture(context, page, { messaging: true, staticChain: true });
     // A missing APY deliberately hides the projection. Supply a synthetic rate for scrubbing.
     const data = fallbackEarnMarkets();
+    data.updatedAt = new Date().toISOString();
     data.markets[0].metrics = { supplyApyPct: 1.85 };
     await page.route("**/earn/markets", route => route.fulfill({ json: data }));
     await page.route("**/api/giftcards/products?*", route => route.fulfill({ json: { products: [] } }));
@@ -166,6 +167,31 @@ async function check(width, height, colorScheme, reduced) {
       }
       if (tab === "earn") {
         const chart = panel.locator('.earn-chart-wrap[role="slider"]');
+        const tracking = await chart.evaluate(async el => {
+          const svg = el.querySelector("svg");
+          const rect = svg.getBoundingClientRect();
+          const read = svg.getBoundingClientRect.bind(svg);
+          let reads = 0;
+          let writes = 0;
+          const observer = new MutationObserver(entries => { writes += entries.length; });
+          observer.observe(el, { attributes: true, attributeFilter: ["aria-valuenow"] });
+          svg.getBoundingClientRect = () => { reads++; return read(); };
+          try {
+            for (let frame = 0; frame < 2; frame++) {
+              for (let i = 0; i < 40; i++) {
+                el.dispatchEvent(new PointerEvent("pointermove", {
+                  isPrimary: true, clientX: rect.left + rect.width / 2,
+                }));
+              }
+              await new Promise(resolve => requestAnimationFrame(resolve));
+            }
+            return { reads, writes };
+          } finally {
+            observer.disconnect();
+            delete svg.getBoundingClientRect;
+          }
+        });
+        assert.deepEqual(tracking, { reads: 2, writes: 1 });
         await chart.press("Home");
         assert.equal(await chart.getAttribute("aria-valuenow"), "0");
         await chart.press("ArrowRight");

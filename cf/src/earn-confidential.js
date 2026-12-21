@@ -13,7 +13,7 @@ export function buildConfidentialVaultMarket(solMetrics = null, solUsdMetrics = 
       estApyPct: solRate,
       readiness: "audit_pending",
       readinessLabel: "Audit Gate",
-      privacyScore: "Zero Public Hop",
+      privacyScore: "Design goal",
       summary: "Programmable Ring escrow stakes SOL atomically inside encrypted state.",
     },
     {
@@ -34,19 +34,18 @@ export function buildConfidentialVaultMarket(solMetrics = null, solUsdMetrics = 
       readiness: "devnet_preview",
       readinessLabel: "Protocol Audit",
       privacyScore: "ZK-Encrypted Shares",
-      summary: "Native confidential-transfer vault shares with zero plaintext balance exposure.",
+      summary: "The design aims to conceal share balances.",
     },
   ];
   return {
     id: "zigs-sol-confidential",
     phase: 6,
     status: "preview",
-    live: Boolean(solMetrics?.live || solUsdMetrics?.live),
+    live: false,
     asset: "sol",
     title: "Confidential Vaults",
-    tagline: "On-chain encrypted yield with zero public conversion hop (audit-gated)",
-    privacyNote: "Keeps deposit size, share balance, and yield accrual encrypted on-chain "
-      + "end-to-end. Execution stays locked until mainnet cryptographic audits complete.",
+    tagline: "Transfers are unavailable pending security review.",
+    privacyNote: "The proposed design would hide balances. Timing and amounts may reveal links.",
     metrics: {
       defaultApyPct: solRate,
       strategies,

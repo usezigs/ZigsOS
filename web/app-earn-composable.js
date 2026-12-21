@@ -1,12 +1,13 @@
 // White-labeled Zigs Composable Yield Vault interactive cockpit (Phase 3):
 // multi-strategy allocator, live SVG projection curve, disposable sub-account
 // isolation indicator, and native FROST approval handoff.
+import { clearEarnQuote, earnQuoteActions, zecReserve } from "./app-earn-quote.js";
 import { el } from "./app-dom.js";
 import { fmtZec } from "./app-kit.js";
-import { showBanner, state, ui } from "./app-state.js";
+import { state } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
-import { openSend } from "./app-send.js";
+import { reviewEarnDeposit } from "./app-earn-notes.js";
 import { netName } from "./app-chain.js";
 import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
@@ -17,7 +18,6 @@ import {
   formatZecTvl,
   projectionSeries,
   requestComposableRoute,
-  saveEarnPosition,
   validateBoundVaultRoute,
 } from "./earn-model.js";
 
@@ -50,10 +50,6 @@ const compState = {
   strategyId: "balanced-lp",
   horizonId: "1y",
   amountZec: 25,
-  confirmOpen: false,
-  requestingRoute: false,
-  boundRoute: null,
-  error: "",
 };
 
 function fmtBalance(amount) {
@@ -81,39 +77,24 @@ function projectionSvg(amountZec, apyPct, horizon) {
   });
 }
 
-async function requestStrategyRoute(strategy) {
-  if (compState.requestingRoute) return;
-  compState.requestingRoute = true;
-  compState.boundRoute = null;
-  compState.error = "";
-  render();
-  const out = await requestComposableRoute({
+function requestStrategyRoute(strategy) {
+  return requestComposableRoute({
     strategyId: strategy.id,
     amountZec: compState.amountZec,
     network: state.g ? netName(state.g) : "mainnet",
   });
-  if (out.ok) compState.boundRoute = out.route;
-  else compState.error = out.error;
-  compState.requestingRoute = false;
-  render();
 }
 
-function submitComposableDeposit(market, strategy, balanceZec) {
+function submitComposableDeposit(market, strategy, balanceZec, route) {
   const network = state.g ? netName(state.g) : "mainnet";
   const check = validateBoundVaultRoute({
-    route: compState.boundRoute,
+    route,
     strategyId: strategy.id,
     amountZec: compState.amountZec,
     balanceZec,
     network,
   });
-  if (!check.ok) {
-    compState.error = check.error;
-    render();
-    return;
-  }
-  compState.error = "";
-  const gid = state.gid;
+  if (!check.ok) return check.error;
   const pos = {
     id: "zigs-comp-" + check.quoteId,
     title: market.title + " · " + strategy.label,
@@ -121,23 +102,10 @@ function submitComposableDeposit(market, strategy, balanceZec) {
     amountZec: check.amountZec,
     depositAddress: check.address,
     apyAtDeposit: strategy.estApyPct,
-    status: "pending_approval",
+    status: "draft",
     createdAt: Date.now(),
   };
-  if (!saveEarnPosition(gid, pos)) {
-    showBanner("bad", "Couldn’t save the local Earn note. You can still review the transfer.");
-  }
-  openSend({
-    pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Composable Vault · " + strategy.label + " · #" + check.quoteId.slice(0, 8),
-    priority: false,
-    sendFor: null,
-    after: null,
-    sendZecSide: "private",
-  });
-  compState.boundRoute = null;
-  compState.confirmOpen = false;
-  render();
+  reviewEarnDeposit(pos, "Zigs Composable Vault · " + strategy.label + " · #" + check.quoteId.slice(0, 8));
 }
 
 function compVisualizer(market, strategy) {
@@ -179,8 +147,7 @@ function compControls(market, strategy, balanceZec) {
   const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_STRATEGIES;
   const setAmt = (v) => {
     compState.amountZec = Math.max(0, Number(v) || 0);
-    compState.boundRoute = null;
-    compState.error = "";
+    clearEarnQuote();
     render();
   };
   return el("div", { class: "earn-cockpit-pane" },
@@ -196,8 +163,7 @@ function compControls(market, strategy, balanceZec) {
         onclick: () => {
           hapticTap(10);
           compState.strategyId = s.id;
-          compState.boundRoute = null;
-          compState.error = "";
+          clearEarnQuote();
           render();
         },
       },
@@ -231,53 +197,16 @@ function compControls(market, strategy, balanceZec) {
         type: "button",
         disabled: balanceZec == null || balanceZec <= 0,
         onclick: () => setAmt(Math.floor((balanceZec || 0) * 9900) / 10000),
-      }, "≈99%")),
-    compState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      compState.boundRoute ? el("div", { class: "earn-summary-list" },
-        el("div", { class: "earn-summary-row" },
-          el("span", { class: "muted" }, "Verified strategy"),
-          el("strong", {}, strategy.label)),
-        el("div", { class: "earn-summary-row" },
-          el("span", { class: "muted" }, "Bound route quote"),
-          el("strong", { class: "fig" }, "#" + compState.boundRoute.quoteId.slice(0, 10))))
-        : el("p", { class: "small muted" },
-          compState.requestingRoute
-            ? "Verifying isolated strategy route and quote deadline…"
-            : "Every deployment requires a server-verified route bound to your exact strategy and amount."),
-      compState.error ? el("p", { class: "small earn-error", role: "alert" }, compState.error)
-        : null,
-      el("div", { class: "earn-drawer-actions" },
-        compState.boundRoute ? el("button", {
-          class: "btn sm earn-cta-btn earn-cta-full",
-          type: "button",
-          disabled: !state.g,
-          onclick: () => submitComposableDeposit(market, strategy, balanceZec),
-        }, state.g ? "Review allocation in Send" : "Open a wallet to deploy")
-          : el("button", {
-            class: "btn sm earn-cta-btn earn-cta-full",
-            type: "button",
-            disabled: compState.requestingRoute,
-            onclick: () => requestStrategyRoute(strategy),
-          }, compState.requestingRoute ? "Verifying Route…" : "Verify Strategy Route"),
-        el("button", {
-          class: "btn sm",
-          type: "button",
-          onclick: () => {
-            compState.confirmOpen = false;
-            compState.boundRoute = null;
-            compState.error = "";
-            render();
-          },
-        }, "Back")))
-      : el("button", {
-        class: "btn sm earn-cta-btn earn-cta-full",
-        type: "button",
-        onclick: () => {
-          hapticTap(10);
-          compState.confirmOpen = true;
-          requestStrategyRoute(strategy);
-        },
-      }, "Request quote for " + compState.amountZec + " ZEC"));
+      }, "Use 99%")),
+    zecReserve(balanceZec, compState.amountZec),
+    earnQuoteActions({
+      market, strategyId: strategy.id, title: strategy.label,
+      amount: compState.amountZec + " ZEC",
+      requestLabel: "Request quote for " + compState.amountZec + " ZEC",
+      reviewLabel: "Review allocation in Send",
+      fetchQuote: () => requestStrategyRoute(strategy),
+      submit: route => submitComposableDeposit(market, strategy, balanceZec, route),
+    }));
 }
 
 export function composableCockpitView(market, balanceZec) {

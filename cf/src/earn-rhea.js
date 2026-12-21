@@ -2,6 +2,7 @@
 // Queries live on-chain ZEC lending & isolated credit liquidity with zero user
 // headers or credentials sent upstream. Cached in memory for 60 seconds.
 import { fetchLiveCreditMetrics } from "./earn-credit.js";
+import { marketNumber } from "./earn-numbers.js";
 import { fetchLiveComposableMetrics } from "./earn-composable.js";
 import { buildSolYieldMarket, fetchSolYieldMarket } from "./earn-sol.js";
 import { buildSolUsdMarket, fetchSolUsdMarket } from "./earn-sol-usd.js";
@@ -38,21 +39,21 @@ function toZecNumber(rawBalance, extraDecimals) {
 
 export function parseRheaZecAsset(asset) {
   if (!asset || typeof asset !== "object") return null;
-  const supplyApr = Number(asset.supply_apr);
-  const borrowApr = Number(asset.borrow_apr);
+  const supplyApr = marketNumber(asset.supply_apr);
+  const borrowApr = marketNumber(asset.borrow_apr);
   const extra = asset.config?.extra_decimals ?? 10;
   const suppliedZec = toZecNumber(asset.supplied?.balance, extra);
   const borrowedZec = toZecNumber(asset.borrowed?.balance, extra);
   const util = suppliedZec && suppliedZec > 0 && borrowedZec != null
-    ? Math.round((borrowedZec / suppliedZec) * 10_000) / 100 : 0;
-  const ltv = Number(asset.config?.volatility_ratio);
+    ? Math.round((borrowedZec / suppliedZec) * 10_000) / 100 : null;
+  const ltv = marketNumber(asset.config?.volatility_ratio);
   return {
     supplyApyPct: Number.isFinite(supplyApr) ? Math.round(supplyApr * 10_000) / 100 : null,
     borrowAprPct: Number.isFinite(borrowApr) ? Math.round(borrowApr * 10_000) / 100 : null,
     suppliedZec,
     borrowedZec,
     utilizationPct: util,
-    maxLtvPct: Number.isFinite(ltv) ? Math.round(ltv / 100) : 70,
+    maxLtvPct: Number.isFinite(ltv) ? Math.round(ltv / 100) : null,
     canDeposit: Boolean(asset.config?.can_deposit),
     canWithdraw: Boolean(asset.config?.can_withdraw),
   };
@@ -122,10 +123,8 @@ export function buildEarnPayload(
         asset: "zec",
         assetLabel: "Private ZEC",
         kind: "supply",
-        summary: "Earn variable yield on idle private Zcash inside an isolated vault "
-          + "with zero bridging and full device approval.",
-        privacyNote: "Funds leave your shielded balance through your normal device approval "
-          + "rule into an isolated vault—never linked to your Zigs spending history.",
+        summary: "Compare variable lending rates and available ZEC before fees.",
+        privacyNote: "Separate addresses reduce direct links. Timing and amounts may be visible.",
         live: liveYield,
         metrics: zecMetrics,
       },
@@ -140,7 +139,7 @@ export function buildEarnPayload(
         kind: "borrow",
         summary: "Unlock private dollars against your Zcash without selling, ready to "
           + "hold privately or spend on Zigs Cards.",
-        privacyNote: "Collateral stays isolated per position with zero pooled contagion.",
+        privacyNote: "Collateral is tracked separately. The size and timing can reveal links.",
         live: liveCredit,
         metrics: creditMetrics,
       },
@@ -155,8 +154,7 @@ export function buildEarnPayload(
         kind: "vault",
         summary: "Capture higher cross-chain liquidity returns through an automatically "
           + "isolated disposable sub-account.",
-        privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
-          + "wallet stays completely unlinked.",
+        privacyNote: "A separate account reduces direct links. Transfers may still be correlated.",
         live: liveComposable,
         metrics: composableMetrics,
       },

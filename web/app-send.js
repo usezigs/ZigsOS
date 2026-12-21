@@ -6,6 +6,7 @@ import {
   MEMO_BYTES, memoBytes, memoError, parsePayeeList, toZat, zatText,
 } from "./payees.js";
 import { payeeRows, requestProblem } from "./requests.js";
+import { linkEarnProposal } from "./earn-model.js";
 import { banner, hideBanner, showBanner, state, ui } from "./app-state.js";
 import { counted, fmtZec, short } from "./app-kit.js";
 import { Z } from "./app-engine.js";
@@ -1267,7 +1268,8 @@ export function endSend() {
   dropReview();
   Object.assign(ui, {
     send: false, sendPage: false, after: null, draftFailed: false, manualBatch: false,
-    businessPayment: null, requestPayment: null, zecMakePublic: null, zecMakePublicGid: null,
+    businessPayment: null, requestPayment: null, earnContext: null,
+    zecMakePublic: null, zecMakePublicGid: null,
     sendZecSide: "private",
   });
 }
@@ -1277,6 +1279,7 @@ export function openSend(fields) {
   dropReview();
   Object.assign(ui, {
     sendPage: false, after: null, manualBatch: false, businessPayment: null, requestPayment: null,
+    earnContext: null,
     zecMakePublic: null, zecMakePublicGid: null, sendZecSide: "private", ...fields, send: true,
   });
 }
@@ -1441,6 +1444,7 @@ export async function openReview(payees, note, run = sendRun) {
   const prep = await prepareSpend(payees, ui.priority, ui.after);
   if (run === sendRun) {
     ui.sendReview = { prep, note, own, retry,
+    earnContext: ui.earnContext,
     planRevision: JSON.stringify(effectiveWalletPlan(state.g)),
     requestContext: ui.requestPayment ? { ...ui.requestPayment } : null,
     businessContext: ui.businessPayment ? { ...ui.businessPayment } : null };
@@ -1996,6 +2000,9 @@ export async function proposeReviewed(r) {
     if (state.gid === gid && ui.sendReview === r) r.outcomeUncertain = true;
     return;
   }
+  if (r.earnContext && id && !linkEarnProposal(r.earnContext, r.prep, id, decoded.txid)) {
+    showBanner("info", "Payment proposed. Check Activity for this transfer. The Earn note is unlinked.");
+  }
   if (r.own !== false && !r.retry) dropDraft(gid);
   if (lockedVault || state.gid !== gid || netName(state.g) !== network || currentReview && ui.sendReview !== r) return;
   if (id && id === state.sid && !businessProposalId && !requestId && r.own !== false && swapDeadline(r.note) === null) {
@@ -2003,7 +2010,8 @@ export async function proposeReviewed(r) {
     acknowledgedPayment = { gid, id, network, amount: r.prep.t.amount, recipient, required, devices };
   }
   const follow = currentReview && ui.tab === originTab && !ui.menu && !!id;
-  Object.assign(ui, { send: false, sendPage: false, sendReview: null, after: null, pay: null, note: "", priority: false });
+  Object.assign(ui, { send: false, sendPage: false, sendReview: null, after: null,
+    pay: null, note: "", priority: false, earnContext: null });
   if (!follow) return;
   if (banner?.kind === "ok" && banner.text.startsWith("Payment proposed.")) hideBanner(banner);
   // The acknowledgement identifies the payment. These terms come from this browser’s review

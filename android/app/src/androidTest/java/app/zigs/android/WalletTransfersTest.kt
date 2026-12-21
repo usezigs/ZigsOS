@@ -3552,6 +3552,63 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun earnRatesRequireRecentSourceEvidence() {
+        val client = EarnMarketsClient()
+        val defaults = defaultEarnMarkets()
+        val data = """{"updatedAt":"1970-01-01T00:00:01.000Z","markets":[
+            {"id":"zigs-sol-yield","live":true,"metrics":{"defaultApyPct":5.0,
+             "strategies":[{"id":"sol-basket","estApyPct":5.0,"rateFromFeed":true}]}},
+            {"id":"zigs-zec-credit","live":false,"metrics":{"borrowAprPct":7.0}}]}"""
+        val fresh = client.parseMarkets(data, defaults, 1100)
+        val staking = fresh.first { it.id == "zigs-sol-yield" }
+        assertTrue(staking.live)
+        assertEquals(121000L, staking.expiresAtMs)
+        assertFalse(fresh.first { it.id == "zigs-zec-credit" }.live)
+        assertEquals(defaults, client.parseMarkets(data, defaults, 121000))
+        assertEquals(defaults, client.parseMarkets(data, defaults, 999))
+        val partial = data.replace("Feed\":true", "Feed\":false")
+        assertFalse(client.parseMarkets(partial, defaults, 1100).any { it.live })
+        for (invalid in listOf("-100", "true", "\"5\"", "null")) {
+            val invalidData = data.replace("5.0", invalid)
+            assertFalse(client.parseMarkets(invalidData, defaults, 1100).any { it.live })
+        }
+        val zero = client.parseMarkets(data.replace("5.0", "0"), defaults, 1100)
+        assertTrue(zero.any { it.live && it.headlineRatePct == 0.0 })
+        assertEquals(-1.0, estimateEarnReturn(10.0, -10.0, 365)!!, 0.00001)
+    }
+
+    @Test
+    fun earnSimulationsExplainTransferRequirements() = withActivity { activity ->
+        show(activity) { EarnScreen(page, {}, ::defaultEarnMarkets) }
+        waitFor("Earn and borrow")
+        waitFor("Illustrative rate")
+        reveal("View transfer requirements", 6)
+        press("View transfer requirements")
+        reveal("Check the vault, destination, fees and where you can withdraw before funding. This view only simulates amounts.")
+    }
+
+    @Test
+    fun earnPreviewStoresOnlyALocalReminder() = withActivity { activity ->
+        val preferences = EarnPreferences(activity.applicationContext)
+        val saved = preferences.isAuditAlertSaved()
+        val preview = defaultEarnMarkets().filter { it.status == "preview" }
+        try {
+            preferences.setAuditAlertSaved(false)
+            show(activity) { EarnScreen(page, {}, { preview }) }
+            waitFor("Confidential Vaults")
+            reveal("Save a reminder on this device", 8)
+            press("Save a reminder on this device")
+            waitFor("Remove local reminder")
+            assertTrue(preferences.isAuditAlertSaved())
+            press("Remove local reminder")
+            waitFor("Save a reminder on this device")
+            assertFalse(preferences.isAuditAlertSaved())
+        } finally {
+            preferences.setAuditAlertSaved(saved)
+        }
+    }
+
+    @Test
     fun portfolioOpensFromMoreAndEarnSavesInterestLocally() = withActivity { activity ->
         val now = nowMillis()
         val prices = mapOf(OverviewAsset.Zec to PortfolioPrice(BigDecimal("40"), now - 100),

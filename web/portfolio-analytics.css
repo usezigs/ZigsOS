@@ -313,6 +313,7 @@
 }
 .earn-tab-badge {
   max-width:100%;
+  overflow-wrap:anywhere;
   padding:2px 8px;
   border-radius:999px;
   border:1px solid var(--line);
@@ -631,6 +632,7 @@
 .earn-tab-top { align-items:flex-start; }
 .earn-tab-title { overflow-wrap:anywhere; }
 .earn-tab-bot { flex-wrap:wrap; }
+.earn-tab-rate { min-inline-size:min(7ch,100%); overflow-wrap:anywhere; }
 .earn-tab-top .symbol { width:var(--icon-20); height:var(--icon-20); }
 @container (max-width:16rem) {
   .earn-gauge-box > * { grid-area:auto; }

@@ -1,5 +1,6 @@
 // Pure model for Zigs Earn: white-labeled vault formatting, compounding
-// projection geometry, ZEC deposit validation, and local position receipts.
+// projection geometry, ZEC deposit validation, and local tracking notes.
+import { toZat } from "./payees.js";
 
 const ZEC_MAINNET_UA = /^u1[02-9ac-hj-np-z]{60,400}$/;
 const ZEC_MAINNET_T = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
@@ -15,6 +16,7 @@ export const EARN_HORIZONS = [
 ];
 
 export const EARN_STATUS_LABELS = {
+  draft: "Saved draft · Unverified",
   pending_approval: "Saved draft · Unverified",
   deposited: "Marked earning on this device",
   withdrawing: "Marked withdrawing on this device",
@@ -95,7 +97,9 @@ export function validateSolVaultRoute({
   if (route.strategyId !== strategyId) {
     return { ok: false, error: "Selected staking pool changed; verify a fresh route." };
   }
-  if (Number(route.amountZec ?? route.amountSol ?? route.amountUsd) !== Number(amountSol)) {
+  const isDollar = strategyId.startsWith("usd-");
+  const amount = isDollar ? route.amountUsd : route.amountSol;
+  if (!sameRouteAmount(amount, amountSol)) {
     return { ok: false, error: "Deposit amount changed; verify a fresh route." };
   }
   const expiresAtMs = Number(route.expiresAtMs);
@@ -107,10 +111,10 @@ export function validateSolVaultRoute({
   }
   const num = Number(amountSol);
   if (!Number.isFinite(num) || num <= 0) {
-    return { ok: false, error: "Enter a positive SOL amount." };
+    return { ok: false, error: "Enter a positive amount." };
   }
   if (balanceSol != null && num > balanceSol) {
-    return { ok: false, error: "Amount exceeds your available Private Solana balance." };
+    return { ok: false, error: "Amount exceeds the available balance for this asset." };
   }
   return {
     ok: true,
@@ -120,6 +124,11 @@ export function validateSolVaultRoute({
     amountSol: num,
     expiresAtMs,
   };
+}
+
+function sameRouteAmount(raw, expected) {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw === Number(expected);
+  return typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw) && Number(raw) === Number(expected);
 }
 
 export function validateBoundVaultRoute({
@@ -142,10 +151,14 @@ export function validateBoundVaultRoute({
   if (route.strategyId !== strategyId) {
     return { ok: false, error: "Selected strategy changed; request a fresh vault route." };
   }
-  if (Number(route.amountZec) !== Number(amountZec)) {
+  if (route.network != null && route.network !== network) {
+    return { ok: false, error: "The network changed. Request a new quote." };
+  }
+  if (!sameRouteAmount(route.amountZec, amountZec)) {
     return { ok: false, error: "Deposit amount changed; request a fresh vault route." };
   }
-  if (!Number.isFinite(Number(route.expiresAtMs)) || Number(route.expiresAtMs) <= nowMs) {
+  if (!Number.isFinite(new Date(Number(route.expiresAtMs)).getTime())
+    || Number(route.expiresAtMs) <= nowMs) {
     return { ok: false, error: "Vault route quote expired; request a fresh route." };
   }
   const base = validateEarnDeposit({
@@ -167,8 +180,8 @@ export function validateBoundVaultRoute({
 
 export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
   const amt = Number(amountZec);
-  const apy = Number(supplyApyPct);
-  if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(apy) || apy < 0) return null;
+  const apy = supplyApyPct;
+  if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(apy) || apy <= -100) return null;
   if (days === 365) return amt * apy / 100;
   return amt * Math.expm1(Math.log1p(apy / 100) * days / 365);
 }
@@ -177,9 +190,11 @@ export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
 export function formatProjection(value, asset, gain = false) {
   if (!Number.isFinite(value)) return "—";
   const minimum = asset === "USDC" ? 0.01 : 0.000001;
-  const tiny = value > 0 && value < minimum;
-  const shown = tiny ? minimum : value;
+  const magnitude = Math.abs(value);
+  const tiny = magnitude > 0 && magnitude < minimum;
+  const shown = tiny ? minimum : magnitude;
   const amount = asset === "USDC" ? formatUsd(shown) : shown.toFixed(6) + " " + asset;
+  if (value < 0) return tiny ? ">−" + amount : "−" + amount;
   if (tiny) return "<" + amount;
   return gain && value > 0 ? "+" + amount : amount;
 }
@@ -203,8 +218,10 @@ export function buildProjectionPaths(series, width = 460, height = 132) {
   const padBot = 14;
   const innerW = width - padX * 2;
   const innerH = height - padTop - padBot;
-  const min = series[0]?.value ?? 0;
-  const max = series[series.length - 1]?.value ?? min;
+  const firstValue = series[0]?.value ?? 0;
+  const lastValue = series.at(-1)?.value ?? firstValue;
+  const min = Math.min(firstValue, lastValue);
+  const max = Math.max(firstValue, lastValue);
   const span = Math.max(max - min, min * 0.002, 1e-6);
   const coords = series.map((pt) => {
     const x = Math.round((padX + pt.frac * innerW) * 10) / 10;
@@ -225,7 +242,7 @@ export function earnHeadline(market) {
   const { id, metrics, live, status } = market;
   const strategy = metrics?.strategies?.[0];
   let pct = metrics?.defaultApyPct;
-  let sourced = strategy?.rateFromFeed === true && strategy.estApyPct === pct;
+  let sourced = live === true && strategy?.rateFromFeed === true && strategy.estApyPct === pct;
   if (id === "zigs-zec-yield" || id === "zigs-zec-credit") {
     pct = id === "zigs-zec-yield" ? metrics?.supplyApyPct : metrics?.borrowAprPct;
     sourced = live === true;
@@ -235,7 +252,7 @@ export function earnHeadline(market) {
     "zigs-sol-confidential": 6.52, "zigs-zec-composable": 6.8,
   };
   const rate = formatApy(pct ?? examples[id]);
-  if (status === "preview") return { rate, badge: "Audit gate" };
+  if (status === "preview") return { rate, badge: "Preview" };
   if (rate === "—") return { rate, badge: "Unavailable" };
   return { rate, badge: sourced ? "Estimate" : "Example" };
 }
@@ -243,6 +260,7 @@ export function earnHeadline(market) {
 export function formatApy(pct) {
   if (typeof pct !== "number" || !Number.isFinite(pct)) return "—";
   if (pct > 0 && pct < 0.01) return "<0.01%";
+  if (pct < 0 && pct > -0.01) return ">−0.01%";
   return pct.toFixed(2) + "%";
 }
 
@@ -261,18 +279,19 @@ export function computeCreditHealth({
   zecPriceUsd = 50,
   ltvPct = 40,
   liquidationLtvPct = 71.4,
-  borrowAprPct = 0,
+  borrowAprPct,
 }) {
   const zec = Math.max(0, Number(collateralZec) || 0);
   const price = Number.isFinite(zecPriceUsd) && zecPriceUsd > 0 ? zecPriceUsd : 50;
   const ltv = Math.min(Math.max(1, Number(ltvPct) || 1), 95);
-  const liqLtv = Math.max(ltv + 1, Number(liquidationLtvPct) || 71.4);
+  const liqLtv = Number(liquidationLtvPct);
   const collateralUsd = Math.round(zec * price * 100) / 100;
   const borrowUsdc = Math.round(collateralUsd * (ltv / 100) * 100) / 100;
   const healthFactor = Math.round((liqLtv / ltv) * 100) / 100;
   const liquidationPriceUsd = zec > 0
     ? Math.round((borrowUsdc / (zec * (liqLtv / 100))) * 100) / 100 : 0;
-  const yearlyInterestUsd = Math.round(borrowUsdc * ((Number(borrowAprPct) || 0) / 100) * 100) / 100;
+  const yearlyInterestUsd = Number.isFinite(borrowAprPct)
+    ? Math.round(borrowUsdc * borrowAprPct) / 100 : null;
   const status = healthFactor >= 1.6 ? "safe" : healthFactor >= 1.25 ? "caution" : "risk";
   return { collateralUsd, borrowUsdc, healthFactor, liquidationPriceUsd, yearlyInterestUsd, status };
 }
@@ -288,11 +307,11 @@ export const EARN_OPTION_PROFILES = {
     yieldNote: "Borrowing demand determines the rate. Withdrawals depend on pool liquidity.",
     riskScore: 2,
     riskLabel: "Low–Moderate Risk",
-    riskNote: "Smart-contract & pool utilization risk. High utilization can briefly delay "
-      + "instant exits until borrowers repay.",
-    privacyTier: "Strong Isolation",
-    privacyNote: "Your shielded wallet and spending history stay private; only the isolated "
-      + "vault deposit size and rate are observable on-chain.",
+    riskNote: "A contract failure can cost you ZEC. Withdrawals depend on borrowers repaying "
+      + "the pool and the network settling your transfer.",
+    privacyTier: "Wallet separation",
+    privacyNote: "A separate vault address reduces direct links. Timing and amounts can "
+      + "still reveal connections between transfers.",
   },
   "zigs-zec-credit": {
     yieldTitle: "Borrowing against ZEC",
@@ -303,8 +322,8 @@ export const EARN_OPTION_PROFILES = {
     riskNote: "Liquidation risk if ZEC price drops below your liquidation threshold, plus "
       + "variable borrow rate & oracle risk.",
     privacyTier: "Isolated Collateral",
-    privacyNote: "Each credit line is isolated per position with zero pooled contagion; "
-      + "borrowed dollars settle into your private balance or card.",
+    privacyNote: "The design separates collateral by position. Amounts and timing can still "
+      + "reveal connections between transfers.",
   },
   "zigs-zec-composable": {
     yieldTitle: "Multi-strategy yield",
@@ -315,31 +334,28 @@ export const EARN_OPTION_PROFILES = {
     riskNote: "Includes multi-hop smart-contract, 1:1 custody peg, and impermanent-loss "
       + "exposure on paired liquidity pools.",
     privacyTier: "Disposable Sub-Account",
-    privacyNote: "Zigs spins up a fresh single-purpose sub-account per deposit and retires "
-      + "it on unwind so your main wallet is never linked.",
+    privacyNote: "A separate account per deposit reduces direct links. Timing and amounts "
+      + "can still identify a transfer.",
   },
   "zigs-sol-yield": {
     yieldTitle: "Native SOL Staking",
-    yieldNote: "Appreciating liquid-staking balance compounds validator and MEV rewards "
-      + "automatically with zero reward-claim transactions.",
+    yieldNote: "Rewards are reinvested automatically. Network and exit fees reduce your return.",
     riskScore: 2,
     riskLabel: "Low–Moderate Risk",
-    riskNote: "Validator slashing, staking pool smart-contract, and brief secondary-market "
-      + "exit-spread risk during extreme volatility.",
+    riskNote: "Validator penalties or a faulty contract can cost you SOL. Selling early can "
+      + "return less than your stake.",
     privacyTier: "Ring-Shielded Accrual",
-    privacyNote: "Quantized SOL exits your Private Ring via a disposable keypair, converts "
-      + "atomically, and re-enters your Private Ring encrypted.",
+    privacyNote: "Standard SOL amounts help deposits look alike. Timing can still reveal links.",
   },
   "zigs-sol-usd": {
     yieldTitle: "Private Dollar Yield",
-    yieldNote: "Overcollateralized USDC vaults compound continuously into an appreciating "
-      + "receipt share with zero ongoing reward claims.",
+    yieldNote: "Borrowers pay interest into the vault. The value of each USDC share varies.",
     riskScore: 2,
     riskLabel: "Low–Moderate Risk",
-    riskNote: "Borrowing can limit withdrawals. Check available liquidity first.",
+    riskNote: "Shares can lose value. Withdrawals may wait for repayment and network settlement.",
     privacyTier: "Ring-Shielded Shares",
-    privacyNote: "Quantized USDC deposits via a disposable account and re-enters your Private "
-      + "Ring as encrypted vault shares once Private USDC Ring exits activate.",
+    privacyNote: "A separate address and standard USDC amounts reduce direct links. "
+      + "Timing can still reveal a connection.",
   },
   "zigs-sol-confidential": {
     yieldTitle: "Encrypted Benchmark",
@@ -349,9 +365,9 @@ export const EARN_OPTION_PROFILES = {
     riskLabel: "Audit-Gated Preview",
     riskNote: "Emerging zero-knowledge and MPC vault contracts carry novel cryptography risk; "
       + "Zigs blocks mainnet deposits until formal audits close.",
-    privacyTier: "Zero Public Hop",
-    privacyNote: "No plaintext conversion step: balance, share count, and accrued yield stay "
-      + "encrypted on-chain from entry to exit.",
+    privacyTier: "Design goal",
+    privacyNote: "The proposed vault would hide balances. Amounts and timing could still "
+      + "reveal connections between transfers.",
   },
 };
 
@@ -368,10 +384,8 @@ export function fallbackEarnMarkets() {
         asset: "zec",
         assetLabel: "Private ZEC",
         kind: "supply",
-        summary: "Earn variable yield on idle private Zcash inside an isolated vault "
-          + "with zero bridging and full device approval.",
-        privacyNote: "Funds leave your shielded balance through your normal device approval "
-          + "rule into an isolated vault—never linked to your Zigs spending history.",
+        summary: "Compare variable lending rates and available ZEC before fees.",
+        privacyNote: "Separate addresses reduce direct links. Timing and amounts may be visible.",
         live: false,
         metrics: null,
       },
@@ -386,7 +400,7 @@ export function fallbackEarnMarkets() {
         kind: "borrow",
         summary: "Unlock private dollars against your Zcash without selling, ready to "
           + "hold privately or spend on Zigs Cards.",
-        privacyNote: "Collateral stays isolated per position with zero pooled contagion.",
+        privacyNote: "Collateral is tracked separately. The size and timing can reveal links.",
         live: false,
         metrics: null,
       },
@@ -401,40 +415,35 @@ export function fallbackEarnMarkets() {
         kind: "vault",
         summary: "Capture higher cross-chain liquidity returns through an automatically "
           + "isolated disposable sub-account.",
-        privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
-          + "wallet stays completely unlinked.",
+        privacyNote: "A separate account reduces direct links. Transfers may still be correlated.",
         live: false,
         metrics: null,
       },
       {
         id: "zigs-sol-yield",
         phase: 4,
-        status: "live",
+        status: "degraded",
         title: "Shielded SOL Yield",
-        subtitle: "Private Ring Staking · Zero Claim Pings",
+        subtitle: "Staking with automatic rewards",
         asset: "sol",
         assetLabel: "Private SOL",
         kind: "stake",
-        summary: "Earn native Solana staking yield that compounds silently inside your "
-          + "Private Ring balance via quantized disposable conversion.",
-        privacyNote: "Quantized SOL exits your Private Ring via a disposable account and "
-          + "re-enters encrypted as an appreciating staking balance.",
+        summary: "Rewards are reinvested. Network and exit fees reduce the return.",
+        privacyNote: "Standard amounts help deposits look alike. Timing may reveal links.",
         live: false,
         metrics: null,
       },
       {
         id: "zigs-sol-usd",
         phase: 5,
-        status: "live",
+        status: "degraded",
         title: "Private Dollar Yield",
-        subtitle: "Solana USDC Vaults · Live Exit Liquidity",
+        subtitle: "Solana USDC vaults",
         asset: "usdc",
         assetLabel: "Private USDC",
         kind: "vault",
-        summary: "Earn variable dollar yield inside overcollateralized USDC vaults with "
-          + "live exit-liquidity monitoring and shielded receipt shares.",
-        privacyNote: "Quantized USDC deposits via a disposable account and re-enters your "
-          + "Private Ring as appreciating vault shares.",
+        summary: "USDC vault shares can lose value. Withdrawals depend on available cash.",
+        privacyNote: "Separate addresses reduce direct links. Timing and amounts may be visible.",
         live: false,
         metrics: null,
       },
@@ -443,13 +452,12 @@ export function fallbackEarnMarkets() {
         phase: 6,
         status: "preview",
         title: "Confidential Vaults",
-        subtitle: "Encrypted State · Zero Public Hop",
+        subtitle: "Privacy preview",
         asset: "sol",
         assetLabel: "Encrypted Vault",
         kind: "confidential",
-        summary: "On-chain encrypted yield with zero public conversion hop, locked until "
-          + "mainnet cryptographic audits complete.",
-        privacyNote: "Deposit size, share count, and yield accrual stay encrypted end-to-end.",
+        summary: "Transfers are unavailable pending security review.",
+        privacyNote: "The design aims to hide balances. Timing and amounts may reveal links.",
         live: false,
         metrics: null,
       },
@@ -457,15 +465,56 @@ export function fallbackEarnMarkets() {
   };
 }
 
+// The Worker and HTTP cache can each hold a snapshot for one minute.
+export const MARKET_REFRESH_MS = 60_000;
+
+export function marketFresh(data, now = Date.now()) {
+  if (typeof data?.updatedAt !== "string") return false;
+  const age = now - Date.parse(data.updatedAt);
+  return age >= 0 && age < 2 * MARKET_REFRESH_MS;
+}
+
+function usableRate(rate) {
+  return Number.isFinite(rate) && rate > -100;
+}
+
+function marketWithSource(base, row) {
+  if (!row?.metrics || typeof row.metrics !== "object" || Array.isArray(row.metrics)) return base;
+  const live = row.live === true && base.status !== "preview";
+  const metrics = { ...row.metrics };
+  for (const key of ["defaultApyPct", "supplyApyPct"]) {
+    if (!usableRate(metrics[key])) metrics[key] = null;
+  }
+  for (const key of ["borrowAprPct", "suppliedZec", "borrowedZec", "maxLtvPct"]) {
+    if (!Number.isFinite(metrics[key]) || metrics[key] < 0) metrics[key] = null;
+  }
+  if (metrics.maxLtvPct > 100) metrics.maxLtvPct = null;
+  const list = Array.isArray(metrics.strategies) ? metrics.strategies : [];
+  metrics.strategies = list.filter(s => typeof s?.id === "string" && s.id.trim()
+    && typeof s.label === "string" && s.label.trim() && usableRate(s.estApyPct))
+    .map(s => ({ ...s, rateFromFeed: live && s.rateFromFeed === true }));
+  return { ...base, live, metrics };
+}
+
+export function readEarnMarkets(data) {
+  if (!Array.isArray(data?.markets)) return null;
+  const defaults = fallbackEarnMarkets().markets;
+  const rows = new Map(data.markets.map(row => [row?.id, row]));
+  if (!defaults.some(m => rows.has(m.id))) return null;
+  return {
+    updatedAt: data.updatedAt,
+    markets: defaults.map(m => marketWithSource(m, rows.get(m.id))),
+  };
+}
+
 export async function fetchEarnMarkets(fetchImpl = fetch) {
   try {
-    const res = await fetchImpl("/earn/markets", { headers: { accept: "application/json" } });
-    if (!res.ok) return fallbackEarnMarkets();
-    const data = await res.json();
-    if (!Array.isArray(data?.markets)) return fallbackEarnMarkets();
-    return data;
+    const res = await fetchImpl("/earn/markets", {
+      headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? readEarnMarkets(await res.json()) : null;
   } catch {
-    return fallbackEarnMarkets();
+    return null;
   }
 }
 
@@ -523,11 +572,42 @@ export function updateEarnPositionStatus(gid, id, status, storage) {
   return writeEarnPositions(gid, next, storage);
 }
 
+// The full address stays in the Send editor. Only an acknowledged proposal for
+// that exact payment can link a local note to its wallet record.
+export function linkEarnProposal(context, prep, proposalId, txid, storage) {
+  const { gid, id, address, amountZec, createdAt } = context;
+  const [payee] = prep.payees;
+  if (!proposalId || !txid || prep.gid !== gid || prep.payees.length !== 1 || payee.to !== address
+    || payee.memo || !payee.amount || payee.amount !== toZat(amountZec)) return false;
+  const notes = loadEarnPositions(gid, storage);
+  const note = notes?.find(item => item.id === id);
+  if (!note || note.createdAt !== createdAt || note.proposalId || note.asset !== "zec"
+    || note.amountZec !== amountZec || note.depositAddress !== maskAddress(address)) return false;
+  note.proposalId = proposalId;
+  note.txid = txid;
+  return !!writeEarnPositions(gid, notes, storage);
+}
+
+export function matchesEarnTerms(note, terms, txid) {
+  if (!note.proposalId || !txid || txid !== note.txid
+    || note.asset !== "zec" || terms?.recipients?.length !== 1) return false;
+  const [recipient] = terms.recipients;
+  return recipient.amount > 0 && recipient.amount === toZat(note.amountZec)
+    && maskAddress(recipient.to) === note.depositAddress;
+}
+
 export function removeEarnPosition(gid, id, storage) {
   const notes = loadEarnPositions(gid, storage);
   if (!notes) return null;
   const next = notes.filter((p) => p.id !== id);
   return writeEarnPositions(gid, next, storage);
+}
+
+export function restoreEarnNote(gid, note, index, storage) {
+  const notes = loadEarnPositions(gid, storage);
+  if (!notes || notes.some(item => item.id === note.id)) return null;
+  notes.splice(index, 0, note);
+  return writeEarnPositions(gid, notes, storage);
 }
 
 export async function requestVaultRoute({
@@ -637,8 +717,7 @@ export async function requestSolUsdRoute({
     if (!res.ok) {
       return {
         ok: false,
-        error: "Verified Private USDC Ring routing unlocks automatically once staging "
-          + "verification completes. Unverified transfers remain blocked.",
+        error: "USDC vault quotes are unavailable. Try again later. No funds moved.",
       };
     }
     const route = await res.json();

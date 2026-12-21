@@ -3,6 +3,7 @@
 // projection curve, and verified Private Ring route guard.
 import { el } from "./app-dom.js";
 import { showBanner, state } from "./app-state.js";
+import { chooseEarnWallet, quoteScope } from "./app-earn-quote.js";
 import { icon } from "./app-icons.js";
 import { focusAfter, render } from "./app-loop.js";
 import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
@@ -35,15 +36,15 @@ const DEFAULT_SOL_STRATS = [
     estApyPct: 6.1,
     tvlSol: null,
     riskLevel: "low",
-    summary: "Deepest Solana staking liquidity with validator and MEV reward compounding.",
+    summary: "Validator earnings include fees from ordering transactions.",
   },
   {
     id: "sol-zerofee",
-    label: "Zero-Fee Validator Pool",
+    label: "0% validator commission",
     estApyPct: 5.88,
     tvlSol: null,
     riskLevel: "low",
-    summary: "0%-commission staking pool with appreciating balance and zero claim pings.",
+    summary: "Network and exit fees still apply.",
   },
 ];
 
@@ -70,6 +71,11 @@ function activeStrategy(market) {
   return list.find((s) => s.id === solState.strategyId) || list[0];
 }
 
+export function clearStakeQuote() {
+  clearQuote();
+  solState.confirmOpen = false;
+}
+
 function clearQuote() {
   clearTimeout(solState.request?.timer);
   solState.request = null;
@@ -91,10 +97,10 @@ function watchDeadline(request) {
   render();
 }
 
-async function requestShieldedSolRoute(strategy) {
+async function requestShieldedSolRoute(strategy, scope) {
   if (solState.request?.pending) return;
   clearQuote();
-  const request = { gid: state.gid, pending: true };
+  const request = { gid: state.gid, scope, pending: true };
   solState.request = request;
   render();
   const out = await requestSolRoute({
@@ -135,7 +141,7 @@ function submitSolYield(market, strategy, balanceSol) {
     amountZec: check.amountSol,
     depositAddress: check.address,
     apyAtDeposit: strategy.estApyPct,
-    status: "pending_approval",
+    status: "draft",
     createdAt: Date.now(),
   });
   if (!saved) {
@@ -185,12 +191,11 @@ function solVisualizer(market, strategy) {
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
         el("strong", { class: "fig" }, totalOut)),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Pool Liquidity"),
-        el("strong", { class: "fig" },
-          formatSolTvl(strategy.tvlSol ?? market.metrics?.totalTvlSol))),
+        el("span", { class: "earn-bal-label" }, "Pool size"),
+        el("strong", { class: "fig" }, formatSolTvl(strategy.tvlSol))),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Claim Pings"),
-        el("strong", { class: "fig" }, "0 · Auto-Compounds"))));
+        el("span", { class: "earn-bal-label" }, "Rewards"),
+        el("strong", { class: "fig" }, "Reinvested automatically"))));
 }
 
 function stakingSummary(strategy, quote) {
@@ -212,7 +217,8 @@ function stakingSummary(strategy, quote) {
 
 function solControls(market, strategy, balanceSol) {
   const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_SOL_STRATS;
-  if (solState.request && solState.request.gid !== state.gid) clearQuote();
+  const scope = quoteScope(market, strategy.id, solState.amountSol);
+  if (solState.request && solState.request.scope !== scope) clearQuote();
   const quote = solState.request?.route && checkedQuote(strategy, balanceSol);
   const pending = !!solState.request?.pending;
   const error = quote?.error || solState.error;
@@ -266,9 +272,10 @@ function solControls(market, strategy, balanceSol) {
       }, n + " SOL"))),
     el("p", { class: "small " + (quantized ? "earn-accent" : "muted") },
       quantized
-        ? "Quantized privacy bucket · reduces amount-correlation across Ring exits."
-        : "Custom amount · pick 1, 5, 10, or 25 SOL for stronger amount privacy."),
-    solState.confirmOpen ? el("div", { class: "earn-inline-route" },
+        ? "Standard amounts help deposits look alike. Timing can still reveal connections."
+        : "A custom amount can be easier to recognize."),
+    !state.g ? chooseEarnWallet()
+      : solState.confirmOpen ? el("div", { class: "earn-inline-route" },
       quote?.ok ? stakingSummary(strategy, quote)
         : pending ? el("p", { class: "small muted", role: "status" },
           "Checking the staking pool, destination and quote deadline…") : null,
@@ -280,13 +287,13 @@ function solControls(market, strategy, balanceSol) {
           type: "button",
           disabled: !state.g,
           onclick: () => submitSolYield(market, strategy, balanceSol),
-        }, state.g ? "Save stake draft on this device" : "Open a wallet to stake")
+        }, "Save stake draft on this device")
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
             "data-key": "sol-stake-refresh",
             disabled: pending,
-            onclick: () => requestShieldedSolRoute(strategy),
+            onclick: () => requestShieldedSolRoute(strategy, scope),
           }, pending ? "Checking quote…" : "Request a new quote"),
         el("button", {
           class: "btn sm",
@@ -303,7 +310,7 @@ function solControls(market, strategy, balanceSol) {
         onclick: () => {
           hapticTap(10);
           solState.confirmOpen = true;
-          requestShieldedSolRoute(strategy);
+          requestShieldedSolRoute(strategy, scope);
         },
       }, "Request quote for " + solState.amountSol + " SOL"));
 }
