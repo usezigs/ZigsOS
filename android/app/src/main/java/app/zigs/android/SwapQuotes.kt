@@ -5,6 +5,9 @@ import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -31,6 +34,11 @@ internal enum class SwapAsset(val symbol: String, val network: String, val decim
 
 internal val swapSlippage = listOf(50, 100, 200)
 internal const val swapEstimateLifetime = 60_000L
+internal fun swapLocalTime(time: Instant): String = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+    .withZone(ZoneId.systemDefault()).format(time)
+
+internal fun swapRetryMessage() = "Too many quote requests on this network. Try again after " +
+    swapLocalTime(Instant.now().plusSeconds(60)) + " local time."
 internal val swapAtomicAmount = Regex("[1-9][0-9]{0,39}")
 
 internal data class SwapQuoteInput(val from: SwapAsset, val to: SwapAsset, val amount: String, val slippageBps: Int) {
@@ -91,7 +99,7 @@ internal class SwapQuotes(
             result.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    result.resumeWithException(WalletFlowError("NEAR Intents is unavailable. Try again."))
+                    result.resumeWithException(WalletFlowError("Couldn’t reach the swap service. Check your connection and retry. Saved swaps stay in Swap history."))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
@@ -105,7 +113,8 @@ internal class SwapQuotes(
         }
 
     private fun parse(response: Response, ask: SwapQuoteRequest): SwapEstimate {
-        if (response.code == 429) throw WalletFlowError("Too many quote requests. Wait a minute and try again.")
+        if (response.code == 429) throw WalletFlowError(swapRetryMessage())
+        if (response.code >= 500) throw WalletFlowError(unavailable)
         val bytes = response.body?.byteStream()?.readNBytes(16_385)
         if (bytes == null || bytes.size > 16_384) throw WalletFlowError(unavailable)
         val body = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
@@ -113,7 +122,9 @@ internal class SwapQuotes(
         val output = body.text("amountOut")?.takeIf(swapAtomicAmount::matches)
         val minimum = body.text("minAmountOut")?.takeIf(swapAtomicAmount::matches)
         if (body.text("amountIn") != ask.amount || output == null || minimum == null ||
-            BigInteger(minimum) > BigInteger(output)) throw WalletFlowError(unavailable)
+            BigInteger(minimum) > BigInteger(output)) {
+            throw WalletFlowError("The deposit, payout or minimum failed verification. Refresh the estimate to check the amounts again.")
+        }
         val quoted = body.text("quotedAt")?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val duration = (body.opt("timeEstimate") as? Number)?.toDouble()
             ?.takeIf { it.isFinite() && it >= 0 && it <= Long.MAX_VALUE.toDouble() }?.let(Math::round)
@@ -131,7 +142,7 @@ internal class SwapQuotes(
     }
 
     private companion object {
-        const val unavailable = "NEAR Intents could not provide an estimate. Try again."
+        const val unavailable = "NEAR Intents couldn’t provide a rate or minimum. Retry or change the pair or amount."
         val json = "application/json".toMediaType()
         val uncached = CacheControl.Builder().noCache().noStore().build()
     }

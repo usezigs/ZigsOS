@@ -242,9 +242,15 @@ internal class PrivateSolanaDrafts(
             return
         }
         val mark = terms.mark
-        require(fields.text("swap") == mark.wire && review.text("recipient") == mark.deposit &&
-            review.opt("public") == true && review.text("asset") == "SOL" && review.text("amount") == terms.units) {
-            "The verified withdrawal does not match the swap deposit."
+        require(fields.text("swap") == mark.wire) { "The withdrawal references a different swap. Check the saved quote." }
+        require(review.text("recipient") == mark.deposit) {
+            "The withdrawal recipient differs from the SOL deposit. Check the deposit address for this quote in Swap history."
+        }
+        require(review.opt("public") == true && review.text("asset") == "SOL") {
+            "This swap requires a public SOL withdrawal on Solana Mainnet. Check the asset and routing in Swap history."
+        }
+        require(review.text("amount") == terms.units) {
+            "The withdrawal amount differs from the quoted deposit of ${SwapAsset.Sol.format(terms.units)}."
         }
         records.guardDeposit(device.records(), null, mark)
         val expiry = review.getLong("expiry")

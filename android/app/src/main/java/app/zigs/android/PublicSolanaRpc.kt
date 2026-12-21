@@ -301,7 +301,7 @@ internal class PublicSolanaRpc(private val client: OkHttpClient, private val url
         val before = receipt.meta.getJSONArray("preBalances")
         val after = receipt.meta.getJSONArray("postBalances")
         require(keys.length() == before.length() && keys.length() == after.length()) {
-            "The swap payout account balances could not be verified."
+            "SOL payout unverified. The account balances could not be compared. Check status in Swap history for the finalized credit."
         }
         val matches = (0 until keys.length()).filter { keys.getJSONObject(it).text("pubkey") == address }
         require(matches.size <= 1) { "The swap payout address appeared more than once." }
@@ -352,7 +352,7 @@ internal class PublicSolanaRpc(private val client: OkHttpClient, private val url
         val time = row.whole("blockTime")
         require(tx.getJSONArray("signatures").opt(0) == txId && slot != null &&
             time != null && time >= notBefore && meta.has("err") && meta.isNull("err")) {
-            "The Solana transaction did not match this swap payout."
+            "Payout unverified. The Solana transaction failed the receipt checks. Compare its ID in Swap history and check status again."
         }
         return SwapCreditReceipt(slot, tx.getJSONObject("message"), meta)
     }

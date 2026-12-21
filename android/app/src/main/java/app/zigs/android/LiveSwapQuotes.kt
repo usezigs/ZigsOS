@@ -44,7 +44,12 @@ internal enum class LiveSwapStatus(val label: String, val terminal: Boolean = fa
 internal data class LiveSwapProgress(
     val status: LiveSwapStatus, val originTxs: List<String> = emptyList(),
     val destinationTxs: List<String> = emptyList(),
+    val depositedAmount: String? = null, val refundedAmount: String? = null,
 )
+
+// These are provider reports, independent of the wallet's verified credits.
+private val reportedUnits = Regex("[0-9]{1,40}")
+internal fun JSONObject.reportedAmount(key: String) = text(key)?.takeIf(reportedUnits::matches)
 
 internal data class SwapAvailability(val standard: Boolean, val privateUsdc: Boolean)
 
@@ -68,7 +73,7 @@ internal class LiveSwapQuotes(
             "confidentiality" to ask.routing)
         return gateway.request(ask.route.path, fields) { response ->
             val body = json(response)
-            if (!response.isSuccessful) throw refusal(response.code, body, ask.estimate)
+            if (!response.isSuccessful) throw refusal(response.code, body, ask)
             authenticate(body, ask, fresh = true)
         }
     }
@@ -167,7 +172,8 @@ internal class LiveSwapQuotes(
             swap.text("amountOut") == checked.output && at(swap, "deadline") == checked.cutoff)
         if (ask.route == LiveSwapRoute.PrivateSolToUsdc) ensure(swap.text("minAmountOut") == checked.minimum)
         return checked to LiveSwapProgress(statuses[body.text("status")] ?: LiveSwapStatus.Other,
-            hashes(body, "originTxs"), hashes(body, "destinationTxs"))
+            hashes(body, "originTxs"), hashes(body, "destinationTxs"),
+            body.reportedAmount("depositedAmount"), body.reportedAmount("refundedAmount"))
     }
 
     private fun authenticate(body: JSONObject, ask: LiveSwapRequest, fresh: Boolean): LiveSwapQuote {
@@ -181,7 +187,9 @@ internal class LiveSwapQuotes(
     }
 
     private fun verified(envelope: JSONObject, ask: LiveSwapRequest, fresh: Boolean): VerifiedTerms {
-        ensure(envelope.toString().length <= 24_576 && signature.authentic(envelope))
+        if (envelope.toString().length > 24_576 || !signature.authentic(envelope)) {
+            throw WalletFlowError("The provider signature could not be verified. Check the saved swap before sending any funds.")
+        }
         val request = envelope.getJSONObject("quoteRequest")
         val quote = envelope.getJSONObject("quote")
         val route = ask.route
@@ -281,20 +289,22 @@ internal class LiveSwapQuotes(
             val list = body.optJSONArray(name) ?: return emptyList()
             return (0 until minOf(list.length(), 8)).mapNotNull { (list.opt(it) as? String)?.takeIf(transaction::matches) }
         }
-        fun refusal(status: Int, body: JSONObject, ask: SwapQuoteRequest): WalletFlowError {
+        fun refusal(status: Int, body: JSONObject, ask: LiveSwapRequest): WalletFlowError {
             val min = body.text("minAmount")?.takeIf(swapAtomicAmount::matches)
+            val route = if (ask.routing == "public") "public" else "confidential"
             val reason = when {
-                status == 404 -> "Live swap quotes are unavailable on this connection."
-                status == 429 -> "Too many quote requests. Wait a minute and try again."
+                status == 429 -> swapRetryMessage()
+                body.text("error") == "no-route" -> "NEAR Intents has no route for this pair and amount."
+                status == 404 -> "Live quotes are unavailable through this connection. Check existing deposits in Swap history."
                 body.text("error") in setOf("routing-unavailable", "confidential-unavailable") ->
-                    "NEAR Intents could not confirm the requested routing."
-                body.text("error") == "too-low" && min != null -> "This route needs at least ${ask.from.format(min)}."
-                else -> "NEAR Intents could not provide a live quote. Try again."
+                    "NEAR Intents could not confirm $route routing. Review the privacy details before requesting another quote."
+                body.text("error") == "too-low" && min != null -> "This route needs at least ${ask.route.from.format(min)}."
+                else -> "NEAR Intents could not provide a live quote. Retry with this pair or check Swap history for earlier deposits."
             }
             return WalletFlowError(reason)
         }
         fun ensure(verified: Boolean) { if (!verified) throw unverified() }
-        fun unverified() = WalletFlowError("The live swap terms could not be verified.")
+        fun unverified() = WalletFlowError("Swap verification stopped. Check the route, addresses, amounts and cutoff against the saved quote before paying.")
         fun amount(body: JSONObject, key: String) = body.text(key)?.takeIf(swapAtomicAmount::matches) ?: throw unverified()
         fun at(body: JSONObject, key: String): Instant =
             body.text(key)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: throw unverified()

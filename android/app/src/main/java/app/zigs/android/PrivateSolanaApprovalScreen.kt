@@ -48,8 +48,16 @@ internal fun PrivateSolanaApproval(
             checked.canApprove -> "Needs your approval"
             else -> page.privateSolanaStatus(checked.id) ?: "This payment is no longer collecting this device’s approval."
         }
-        PaymentReviewStatus(status, detail = "Check the recipient, amount, fee, and expiry before approving."
-            .takeIf { checked.canApprove })
+        val stage = page.privateSolanaPayments.firstOrNull { it.id == checked.id }?.state
+        val detail = when {
+            checked.canApprove -> "Check the recipient, amount, fee, and expiry before approving."
+            checked.swap == null || receipt != null || progress != null -> null
+            stage == PrivateSolanaApprovalState.ApprovedHere ->
+                "Another eligible signing device can review this deposit in Approvals. Wallet rule · ${page.rules.summary}."
+            stage == null -> "Refresh Approvals to check which devices can still approve. Check Swap history before sending again."
+            else -> null
+        }
+        PaymentReviewStatus(status, detail = detail)
         SolanaReviewAmount(when {
             checked.swap != null -> "Proposed swap deposit"
             checked.public -> "Public withdrawal"

@@ -48,8 +48,9 @@ internal class PublicSolSwapFunding(
 
     suspend fun check(mark: PublicSolSwapMark, review: SolanaWireReview, refund: String): SolToZecTerms {
         require(network == WalletNetwork.Mainnet) { "SOL-to-ZEC swaps use Mainnet." }
-        require(review.kind == SolanaPaymentKind.Sol && review.value("recipient") == mark.deposit) {
-            "The reviewed payment does not match the swap deposit."
+        require(review.kind == SolanaPaymentKind.Sol) { "This swap requires a SOL payment on Solana Mainnet." }
+        require(review.value("recipient") == mark.deposit) {
+            "The payment recipient differs from the SOL deposit. Check the deposit address for this quote in Swap history."
         }
         require(withinWindow(mark)) { "The swap approval window closed 30 minutes before the deposit cutoff." }
         val payout = zecAddress() ?: throw WalletFlowError("Verify this wallet’s Zcash receiving address.")

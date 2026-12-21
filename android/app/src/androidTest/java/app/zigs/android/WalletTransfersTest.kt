@@ -4931,6 +4931,45 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun swapRecoverySeparatesProviderAmountsAndExpiredDeposits() = withActivity { activity ->
+        val route = LiveSwapRoute.SolToZec
+        val request = LiveSwapRequest(SwapQuoteRequest(route.from, route.to, "500000000", 50),
+            LiveSwapAddresses(route, "synthetic-payout", "synthetic-refund", "SOL refund address"))
+        val now = java.time.Instant.now()
+        val quote = LiveSwapQuote(request, "synthetic-expired-deposit", "32500000", "32337500",
+            now.plusSeconds(4), now.minusSeconds(18_000), "{}")
+        val record = mutableStateOf(LiveSwapRecord(quote, LiveSwapProgress(LiveSwapStatus.Pending)))
+        val checks = AtomicBoolean(false)
+        showWithScroll(activity) {
+            LiveSwapReceipt(record.value, LiveSwapActions(page, {}, {}, { checks.set(true) }))
+        }
+        revealSwapTerm("Deposit expired. Do not send funds. Check status to track an earlier payment.")
+        revealSwapTerm("Deposit reference")
+        assertFalse(has(quote.deposit))
+        revealSwapTerm("Compare original address")
+        press("Compare original address")
+        revealSwapTerm(quote.deposit)
+        press("Hide original address")
+        revealSwapTerm("Check status")
+        checks.set(false)
+        press("Check status")
+        assertTrue(checks.get())
+        fun report(progress: LiveSwapProgress) = test.runOnMainSync {
+            record.value = record.value.copy(progress = progress)
+        }
+        report(LiveSwapProgress(LiveSwapStatus.Incomplete, depositedAmount = "125000001"))
+        revealSwapTerm("Expected deposit")
+        revealSwapTerm("0.5 SOL")
+        revealSwapTerm("0.125000001 SOL")
+        report(LiveSwapProgress(LiveSwapStatus.Failed))
+        revealSwapTerm("No refund confirmed")
+        report(LiveSwapProgress(LiveSwapStatus.RefundReported, refundedAmount = "124000000"))
+        revealSwapTerm("0.124 SOL")
+        revealSwapTerm("Check the SOL refund address below for a credit. Keep the transaction IDs for NEAR Intents support.")
+        revealSwapTerm("synthetic-refund")
+    }
+
+    @Test
     fun zecSwapReceiptDistinguishesProviderReportFromFinalizedPayout() = withActivity { activity ->
         val route = LiveSwapRoute.ZecToSol
         val request = LiveSwapRequest(SwapQuoteRequest(route.from, route.to, "100000", 50),

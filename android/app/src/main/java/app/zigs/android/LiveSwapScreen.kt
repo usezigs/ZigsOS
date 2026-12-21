@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.math.BigInteger
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -90,7 +92,11 @@ internal fun LiveQuoteConsent(
     }
     if (confirming) {
         AlertDialog(onDismissRequest = { confirming = false }, title = { Text("Share swap details?") },
-            text = { Text("NEAR Intents will receive the payout and refund addresses, amount, and slippage for this quote.") },
+            text = {
+                val privacy = if (route.privacy == "basic") "confidential" else "public"
+                Text("Request ${route.from.symbol} to ${route.to.symbol} with $privacy routing. " +
+                    "NEAR Intents will receive the payout and refund addresses, amount and slippage.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
@@ -102,10 +108,45 @@ internal fun LiveQuoteConsent(
 }
 
 @Composable
+private fun cutoffPassed(cutoff: Instant): Boolean {
+    var passed by remember(cutoff) { mutableStateOf(Instant.now() >= cutoff) }
+    LaunchedEffect(cutoff) {
+        while (!passed) {
+            val left = Duration.between(Instant.now(), cutoff).toMillis()
+            delay(left.coerceIn(1L, 60_000L))
+            passed = Instant.now() >= cutoff
+        }
+    }
+    return passed || Instant.now() >= cutoff
+}
+
+@Composable
+private fun SwapRecoveryGuidance(record: LiveSwapRecord) {
+    val progress = record.progress
+    val asset = record.quote.request.route.from
+    when (progress.status) {
+        LiveSwapStatus.Incomplete -> {
+            WalletFact("Expected deposit", asset.format(record.quote.request.estimate.amount))
+            WalletFact("Deposit reported by NEAR Intents", progress.depositedAmount?.let(asset::format) ?: "Amount unavailable")
+            QuietText("Keep the transaction IDs and check status with NEAR Intents before sending anything else.")
+        }
+        LiveSwapStatus.Failed, LiveSwapStatus.RefundReported -> {
+            WalletFact("Refund reported by NEAR Intents", progress.refundedAmount?.let(asset::format)
+                ?: if (progress.status == LiveSwapStatus.Failed) "No refund confirmed" else "Amount unavailable")
+            QuietText("Check the ${asset.symbol} refund address below for a credit. Keep the transaction IDs for NEAR Intents support.")
+        }
+        else -> Unit
+    }
+}
+
+@Composable
 internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
     val quote = record.quote
     val ask = quote.request
     val progress = record.progress
+    val expired = cutoffPassed(quote.cutoff)
+    val approvalsClosed = cutoffPassed(quote.cutoff.minusSeconds(1_800))
+    val pending = progress.status == LiveSwapStatus.Pending
     val payout = record.zecPayout
     val solPayout = record.solPayout
     val usdcPayout = record.usdcPayout
@@ -120,8 +161,8 @@ internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
         (usdcPayout == null || usdcPayout.units < BigInteger(quote.minimum))
     val awaitingPayout = progress.status == LiveSwapStatus.PayoutReported &&
         ((ask.route == LiveSwapRoute.ZecToSol && payout == null) || checkingZec || checkingUsdc)
-    val watching = !progress.status.terminal || awaitingPayout
-    androidx.compose.runtime.LaunchedEffect(quote.deposit, watching) {
+    val watching = !progress.status.terminal || awaitingPayout || progress.status == LiveSwapStatus.Failed
+    LaunchedEffect(quote.deposit, watching) {
         delay(1_000)
         while (watching) {
             actions.refresh(quote.deposit)
@@ -130,16 +171,34 @@ internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
     }
     ScreenTitle("Live swap", "${ask.route.from.symbol} to ${ask.route.to.symbol}")
     StatusText(record.statusLabel())
+    if (expired && (pending || progress.status == LiveSwapStatus.Unknown)) {
+        QuietText("Deposit expired. Do not send funds. Check status to track an earlier payment.")
+    }
     WalletPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WalletFact("Exact deposit", ask.route.from.format(ask.estimate.amount))
+            SwapRecoveryGuidance(record)
+            if (progress.status != LiveSwapStatus.Incomplete) {
+                WalletFact(if (pending && !expired) "Exact deposit" else "Quoted deposit", ask.route.from.format(ask.estimate.amount))
+            }
             WalletFact("Quoted payout", ask.route.to.format(quote.output))
             WalletFact("Minimum payout", ask.route.to.format(quote.minimum))
             payout?.let { WalletFact("Finalized in this wallet", SwapAsset.Sol.format(it.lamports.toString())) }
             solPayout?.let { WalletFact("Confirmed in this wallet", SwapAsset.Zec.format(it.zatoshi.toString())) }
             usdcPayout?.let { WalletFact("Finalized at the receiving address", SwapAsset.Usdc.format(it.units.toString())) }
+            WalletFact("Deposit cutoff · local", swapLocalTime(quote.cutoff))
             WalletFact("Deposit cutoff", swapUtc.format(quote.cutoff))
-            SwapAddress("Deposit address", quote.deposit)
+            if (pending && !expired) SwapAddress("Deposit address", quote.deposit)
+            else {
+                WalletFact("Deposit reference", quote.deposit.take(6) + "…" + quote.deposit.takeLast(6))
+                var expanded by remember(quote.deposit) { mutableStateOf(false) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Hide original address" else "Compare original address")
+                }
+                if (expanded) {
+                    QuietText("For checking earlier transfers only. Do not send funds here.")
+                    Text(quote.deposit)
+                }
+            }
             SwapAddress("Receiving address", ask.addresses.recipient)
             SwapAddress(ask.addresses.refundLabel, ask.addresses.refund)
             progress.originTxs.forEach { SwapAddress("Deposit transaction reported", it) }
@@ -151,8 +210,7 @@ internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
             }
         }
     }
-    if (payout == null && solPayout == null && usdcPayout == null && (progress.status == LiveSwapStatus.PayoutReported ||
-            progress.status == LiveSwapStatus.RefundReported)) {
+    if (payout == null && solPayout == null && usdcPayout == null && progress.status == LiveSwapStatus.PayoutReported) {
         QuietText(when {
             awaitingPayout && checkingZec -> "Checking for the confirmed ZEC payout to this wallet."
             awaitingPayout && checkingUsdc -> "Checking for the finalized USDC payout at the receiving address."
@@ -163,9 +221,8 @@ internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
         QuietText("Checking for the rest of the ZEC payout.")
     } else if (awaitingPayout && usdcPayout != null) {
         QuietText("Checking for the rest of the USDC payout.")
-    } else if (progress.status in setOf(LiveSwapStatus.Pending, LiveSwapStatus.Unknown)) {
-        if (Instant.now() >= quote.cutoff) QuietText("This deposit address has expired.")
-        else if (ask.route.from == SwapAsset.Sol && !publicSol && !privateSol) {
+    } else if (pending && !expired) {
+        if (ask.route.from == SwapAsset.Sol && !publicSol && !privateSol) {
             QuietText("Open the Solana wallet linked to this quote to fund the deposit.")
         }
     }
@@ -174,20 +231,20 @@ internal fun LiveSwapReceipt(record: LiveSwapRecord, actions: LiveSwapActions) {
         if (proposal != null) {
             StatusText(proposal.status)
             WalletAction("Open deposit payment", enabled = !actions.page.busy) { actions.openPayment(proposal.review.id) }
-        } else if (progress.status == LiveSwapStatus.Pending && quote.cutoff > Instant.now()) {
-            if (quote.cutoff >= Instant.now().plusSeconds(1_800)) {
+        } else if (pending && !expired) {
+            if (!approvalsClosed) {
                 WalletAction("Review ZEC deposit", enabled = !actions.page.busy) { actions.fundZec(quote.deposit) }
             } else QuietText("The approval window closes 30 minutes before the deposit cutoff.")
         }
     }
-    if (publicSol) PublicSolSwapDeposit(record, actions)
-    if (privateSol) PrivateSolSwapDeposit(record, actions)
+    if (publicSol) PublicSolSwapDeposit(record, actions, approvalsClosed)
+    if (privateSol) PrivateSolSwapDeposit(record, actions, approvalsClosed)
     WalletAction("Check status", primary = false, enabled = !actions.page.busy) { actions.refresh(quote.deposit) }
     WalletAction("Back to swap", primary = false, enabled = !actions.page.busy) { actions.show(null) }
 }
 
 @Composable
-private fun PrivateSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActions) {
+private fun PrivateSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActions, approvalsClosed: Boolean) {
     val quote = record.quote
     val mark = PrivateSolSwapMark.from(quote)
     val page = actions.page
@@ -205,7 +262,7 @@ private fun PrivateSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActio
     if (request == PrivateSolanaRequestStatus.Checking || request == PrivateSolanaRequestStatus.Ready ||
         record.progress.status != LiveSwapStatus.Pending) return
     when {
-        Instant.now() >= mark.approvalCutoff -> QuietText("The approval window closes 30 minutes before the deposit cutoff.")
+        approvalsClosed -> QuietText("The approval window closed 30 minutes before the deposit cutoff.")
         quote.request.route == LiveSwapRoute.PrivateSolToUsdc && page.swapAvailability?.privateUsdc != true ->
             QuietText("This server has private SOL to USDC deposits disabled.")
         page.privateSolanaProving?.enabled != true -> QuietText("Turn on local proving in Private Solana settings to fund this deposit.")
@@ -214,7 +271,7 @@ private fun PrivateSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActio
 }
 
 @Composable
-private fun PublicSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActions) {
+private fun PublicSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapActions, approvalsClosed: Boolean) {
     val quote = record.quote
     val proposal = actions.page.solanaPayments.firstOrNull {
         it.swap?.deposit == quote.deposit && it.swap.cutoff == quote.cutoff && it.swap.routing == quote.request.routing
@@ -223,7 +280,7 @@ private fun PublicSolSwapDeposit(record: LiveSwapRecord, actions: LiveSwapAction
         StatusText(proposal.status)
         WalletAction("Open deposit payment", enabled = !actions.page.busy) { actions.openSolPayment(proposal.id) }
     } else if (record.progress.status == LiveSwapStatus.Pending && quote.cutoff > Instant.now()) {
-        if (quote.cutoff >= Instant.now().plusSeconds(1_800)) {
+        if (!approvalsClosed) {
             WalletAction("Review SOL deposit", enabled = !actions.page.busy) { actions.fundSol(quote.deposit) }
         } else QuietText("The approval window closes 30 minutes before the deposit cutoff.")
     }

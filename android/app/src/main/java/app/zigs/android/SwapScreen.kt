@@ -34,9 +34,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -54,6 +51,7 @@ internal fun SwapScreen(
     val input = SwapQuoteInput(from, to, amount, slippage)
     val validated = remember(input) { if (amount.isBlank()) null else runCatching { input.validated() } }
     val request = validated?.getOrNull()
+    var previous by remember(input) { mutableStateOf<SwapEstimate?>(null) }
     var state by remember(input, refresh) { mutableStateOf<SwapEstimateState>(SwapEstimateState.Empty) }
     LaunchedEffect(input, refresh) {
         if (request == null) return@LaunchedEffect
@@ -61,9 +59,10 @@ internal fun SwapScreen(
         delay(400)
         try {
             val quote = estimate(request)
-            require(quote.request == request) { "The estimate does not match your input." }
+            if (quote.request != request) throw WalletFlowError("The estimate does not match this pair, amount or slippage. Refresh to check again.")
             state = SwapEstimateState.Ready(quote, Instant.now().plusMillis(swapEstimateLifetime))
             delay(swapEstimateLifetime)
+            previous = quote
             state = SwapEstimateState.Expired
         } catch (error: CancellationException) {
             throw error
@@ -91,7 +90,7 @@ internal fun SwapScreen(
     if (reviewing) {
         ScreenTitle(if (route == null) "Review estimate" else "Review swap")
         if (current != null) {
-            SwapEstimateReview(current)
+            SwapEstimateReview(current, previous)
             if (route != null && live != null) LiveQuoteConsent(live, route, current.quote.request, current.until)
         } else SwapEstimateMessage(state, retry)
         WalletAction("Back to swap", primary = false, enabled = live?.page?.busy != true) { reviewing = false }
@@ -126,7 +125,7 @@ internal fun SwapScreen(
                         from = to
                         to = previous
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp).size(44.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp).size(48.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -144,7 +143,9 @@ internal fun SwapScreen(
             }
             if (current != null) {
                 WalletFact("Estimated amount", to.format(current.quote.output))
+                PreviousEstimate(previous)
                 QuietText(current.quote.rate())
+                QuietText("Refresh by ${swapLocalTime(current.until)} local time.")
             } else if (amount.isBlank()) {
                 QuietText("Enter an amount to get an estimate.")
             } else {
@@ -197,7 +198,7 @@ private fun SwapEstimateMessage(state: SwapEstimateState, retry: () -> Unit) {
         SwapEstimateState.Empty -> Unit
         SwapEstimateState.Loading -> StatusText("Getting an estimate from NEAR Intents…")
         SwapEstimateState.Expired -> {
-            StatusText("This estimate expired.")
+            StatusText("This estimate expired. Refresh to compare the new payout and minimum.")
             WalletAction("Refresh estimate", primary = false, action = retry)
         }
         is SwapEstimateState.Unavailable -> {
@@ -209,23 +210,31 @@ private fun SwapEstimateMessage(state: SwapEstimateState, retry: () -> Unit) {
 }
 
 @Composable
-private fun SwapEstimateReview(ready: SwapEstimateState.Ready) {
+private fun PreviousEstimate(previous: SwapEstimate?) {
+    if (previous == null) return
+    val asset = previous.request.to
+    WalletFact("Previous estimate · expired", asset.format(previous.output))
+    WalletFact("Previous minimum · expired", asset.format(previous.minimum))
+}
+
+@Composable
+private fun SwapEstimateReview(ready: SwapEstimateState.Ready, previous: SwapEstimate?) {
     val quote = ready.quote
     val ask = quote.request
-    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
     WalletPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             WalletFact("You send", ask.from.format(ask.amount))
             WalletFact("Estimated amount you receive", ask.to.format(quote.output))
             WalletFact("Estimated minimum", ask.to.format(quote.minimum))
+            PreviousEstimate(previous)
             WalletFact("Rate", quote.rate())
             WalletFact("Slippage", slippageText(ask.slippageBps))
             quote.durationSeconds?.let { seconds ->
                 val duration = if (seconds < 90) "$seconds seconds" else "${Math.round(seconds / 60.0)} minutes"
                 WalletFact("Estimated time", duration)
             }
-            quote.quotedAt?.let { WalletFact("Quoted at", time.format(it)) }
-            WalletFact("Refresh estimate by", time.format(ready.until))
+            quote.quotedAt?.let { WalletFact("Quoted at", swapLocalTime(it)) }
+            WalletFact("Refresh estimate by", swapLocalTime(ready.until))
             WalletFact("Provider", "NEAR Intents")
         }
     }

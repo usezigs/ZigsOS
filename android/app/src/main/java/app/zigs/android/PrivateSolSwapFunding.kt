@@ -73,8 +73,10 @@ internal class PrivateSolSwapFunding(
 
     suspend fun check(mark: PrivateSolSwapMark, units: String, refund: String, expiry: Long): PrivateSolSwapTerms {
         require(mode == SolanaSetupMode.PrivateMainnet) { "Private SOL swaps use Mainnet." }
-        require(withinWindow(mark) && now().epochSecond < expiry && expiry <= mark.approvalCutoff.epochSecond) {
-            "The swap approval window closed or the withdrawal has the wrong expiry."
+        require(withinWindow(mark)) { "The swap approval window closed 30 minutes before the deposit cutoff." }
+        require(now().epochSecond < expiry) { "The SOL withdrawal expired. Check the existing deposit before proposing another." }
+        require(expiry <= mark.approvalCutoff.epochSecond) {
+            "The withdrawal deadline is later than the swap approval cutoff of ${swapUtc.format(mark.approvalCutoff)}."
         }
         val payout = mark.recipient ?: zecAddress() ?: throw WalletFlowError("Verify this wallet’s Zcash receiving address.")
         val own = LiveSwapAddresses(mark.route, payout, refund, "Proposing device’s SOL refund address")

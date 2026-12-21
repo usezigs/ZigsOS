@@ -60,7 +60,8 @@ internal class LiveSwapJournal(private val wallet: SharedWallet, private val pro
                 row.getString("evidence"))
             require(quote.deposit == id) { "A saved swap could not be verified." }
             val progress = LiveSwapProgress(LiveSwapStatus.valueOf(row.getString("status")),
-                row.getJSONArray("originTxs").list(), row.getJSONArray("destinationTxs").list())
+                row.getJSONArray("originTxs").list(), row.getJSONArray("destinationTxs").list(),
+                row.reportedAmount("depositedAmount"), row.reportedAmount("refundedAmount"))
             LiveSwapRecord(quote, progress, row.optJSONObject("zecPayout")?.readPayout(),
                 row.optJSONObject("solPayout")?.readSolPayout(), row.optJSONObject("usdcPayout")?.readUsdcPayout())
         }.sortedByDescending { it.quote.quotedAt }.toList()
@@ -89,6 +90,7 @@ internal class LiveSwapJournal(private val wallet: SharedWallet, private val pro
         if (progress.status == LiveSwapStatus.Unknown && before.text("status") != LiveSwapStatus.Unknown.name) return
         val next = before.copyDoc().put("status", progress.status.name)
             .put("originTxs", JSONArray(progress.originTxs)).put("destinationTxs", JSONArray(progress.destinationTxs))
+            .put("depositedAmount", progress.depositedAmount).put("refundedAmount", progress.refundedAmount)
         if (next.toString() != before.toString()) wallet.saveLocal(storage to saved.copyDoc().put(quote.deposit, next))
     }
 

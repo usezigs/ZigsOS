@@ -1053,7 +1053,7 @@ internal class WalletPayments(
     }
 
     suspend fun checkSwap(review: PaymentReview): ZecSwapTerms {
-        val funding = swapFunding ?: throw WalletFlowError("Swap provider checks are unavailable.")
+        val funding = swapFunding ?: throw WalletFlowError(swapChecksUnavailable)
         val terms = funding.check(review)
         val records = device.records()
         require(records.paymentIds().none { id ->
@@ -1063,8 +1063,10 @@ internal class WalletPayments(
         return terms
     }
 
+    private val swapChecksUnavailable = "ZEC deposit review paused. Provider terms are unavailable. Check the existing deposit in Swap history before retrying."
+
     private fun swapProblem(review: PaymentReview): String? =
-        if (review.swap == null) null else if (swapFunding == null) "Swap provider checks are unavailable."
+        if (review.swap == null) null else if (swapFunding == null) swapChecksUnavailable
         else swapFunding.problem(review)
 
     private suspend fun authorizeSwapApproval(current: PaymentState, shown: ZecSwapTerms?): String {

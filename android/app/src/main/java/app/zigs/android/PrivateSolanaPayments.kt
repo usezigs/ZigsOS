@@ -400,8 +400,11 @@ internal class PrivateSolanaPayments(
     private suspend fun verifySwap(records: WalletRecords, payment: Proposal, mark: PrivateSolSwapMark,
         result: JSONObject, payer: String): PrivateSolSwapTerms {
         guardDeposit(records, payment.id, mark)
-        require(result.opt("public") == true && result.text("asset") == "SOL" && result.text("recipient") == mark.deposit) {
-            "The verified withdrawal does not match the swap deposit."
+        require(result.opt("public") == true && result.text("asset") == "SOL") {
+            "This swap requires a public SOL withdrawal on Solana Mainnet. Check the asset and routing in Swap history."
+        }
+        require(result.text("recipient") == mark.deposit) {
+            "The withdrawal recipient differs from the SOL deposit. Check the deposit address for this quote in Swap history."
         }
         val refund = SolanaEngine.call("addressFromKey", payer)
         val terms = checkNotNull(swapFunding).check(mark, result.getString("amount"), refund, payment.expiry)
