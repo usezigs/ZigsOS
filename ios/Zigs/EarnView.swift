@@ -146,6 +146,7 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
 }
 
 struct NativeEarnView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var vaults = defaultNativeEarnVaults()
     @State private var marketDate: Date?
     @State private var activeId = "zigs-zec-yield"
@@ -411,7 +412,18 @@ struct NativeEarnView: View {
                 }
             }
         }
-        .task { await loadLiveMarkets() }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let started = Date()
+                await loadLiveMarkets()
+                // Failed reads and nearly expired snapshots still respect the feed's cache window.
+                let cooldown = min(60, 60 + started.timeIntervalSinceNow)
+                if cooldown > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(cooldown * 1_000_000_000))
+                }
+            }
+        }
     }
 
     private func formatValue(_ v: Double, plus: Bool) -> String {
@@ -450,7 +462,7 @@ struct NativeEarnView: View {
               let list = root["markets"] as? [[String: Any]] else { return }
         var byId: [String: [String: Any]] = [:]
         for item in list { if let id = item["id"] as? String { byId[id] = item } }
-        await MainActor.run {
+        if !Task.isCancelled {
             marketDate = updated
             vaults = defaultNativeEarnVaults().map { base in
                 guard let remote = byId[base.id] else { return base }
