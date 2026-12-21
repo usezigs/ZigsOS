@@ -10,6 +10,7 @@ struct GroupView: View {
     @State private var restore: RestoreTarget?
     @State private var formingWallet: String?
     @State private var preparedWallet: String?
+    @State private var earnRefreshID = 0
     enum WalletSheet: String, Identifiable {
         case send, receive, change, settings
         var id: String { rawValue }
@@ -38,7 +39,10 @@ struct GroupView: View {
                 rule: "\(st.t) of \(st.n) approvals",
                 seed: model.addressHidden ? nil : st.wallet?.str("address"), home: home)
         }
-        .refreshable { await model.chain?.sync() }
+        .refreshable {
+            if workspace == .earn { earnRefreshID += 1 }
+            await model.chain?.sync()
+        }
         .onChange(of: model.gid) {
             formingWallet = st.g != nil && !st.ready ? model.gid : nil
             preparedWallet = nil
@@ -76,7 +80,7 @@ struct GroupView: View {
 
     @ViewBuilder private func content(_ st: GroupState) -> some View {
         switch workspace {
-        case .earn: NativeEarnView()
+        case .earn: NativeEarnView(refreshID: earnRefreshID)
         case .spend: NativeSpendView().id(model.gid)
         case .addressBook: RecipientBookView()
         case .swap: UnavailableSwap()

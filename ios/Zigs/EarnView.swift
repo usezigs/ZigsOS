@@ -146,6 +146,11 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
 }
 
 struct NativeEarnView: View {
+    let refreshID: Int
+    private struct MarketTask: Equatable {
+        let phase: ScenePhase
+        let refreshID: Int
+    }
     @Environment(\.scenePhase) private var scenePhase
     @State private var vaults = defaultNativeEarnVaults()
     @State private var marketDate: Date?
@@ -412,7 +417,7 @@ struct NativeEarnView: View {
                 }
             }
         }
-        .task(id: scenePhase) {
+        .task(id: MarketTask(phase: scenePhase, refreshID: refreshID)) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 let started = Date()
@@ -450,7 +455,7 @@ struct NativeEarnView: View {
         let timestamp = ISO8601DateFormatter()
         timestamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let url = URL(string: "https://app.zigs.app/earn/markets") else { return }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue("mobile", forHTTPHeaderField: "X-Zigs-Client")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
