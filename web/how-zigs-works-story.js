@@ -45,6 +45,14 @@ export function paymentStory(el, openChapter) {
     readout.textContent = chapters[selected].caption;
     if (explicit) announcement.textContent = `Step ${selected + 1} of ${chapters.length}: ${chapters[selected].title}`;
   }
+  root.addEventListener("focusin", event => {
+    const scroller = root.closest(".home-how-content");
+    const toolbar = scroller?.querySelector(".hw-toolbar");
+    if (!toolbar) return;
+    const top = event.target.getBoundingClientRect().top;
+    const visibleTop = toolbar.getBoundingClientRect().bottom + 8;
+    if (top < visibleTop) scroller.scrollTop -= visibleTop - top;
+  });
   function navigate(index) {
     pick(index, true);
     const scroller = root.closest(".home-how-content");

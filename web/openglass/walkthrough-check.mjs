@@ -51,7 +51,16 @@ try {
       await dialog.getByRole("button", { name: "A payment walkthrough" }).click();
       const story = dialog.locator(".hw-payment-story");
       const first = story.getByRole("button", { name: "Shares", exact: true });
-      await first.focus();
+      if (width === 320) {
+        await dialog.locator('[data-key="hw-view-reference"]').focus();
+        await first.evaluate(button => {
+          const reader = button.closest(".home-how-content");
+          reader.scrollTop += button.getBoundingClientRect().top - reader.getBoundingClientRect().top - 20;
+        });
+        await page.keyboard.press("Tab");
+        const entry = await proof(story);
+        assert.ok(entry.focus && entry.clearOfToolbar, "Tab reveals Shares below the toolbar");
+      } else await first.focus();
       const start = await proof(story);
       for (const key of ["End", "Home", "End"]) await page.keyboard.press(key);
       await settleOverview(page);
