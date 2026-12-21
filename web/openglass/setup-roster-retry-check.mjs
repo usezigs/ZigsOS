@@ -37,7 +37,8 @@ async function mount(context, page, theme) {
         return () => { record.stopped = true; };
       },
     });
-    setDb({ doc: watch, collection: watch });
+    const retries = [];
+    setDb({ doc: watch, collection: watch, retryInitialRead: wallet => retries.push(wallet) });
     document.documentElement.dataset.theme = theme;
     let gid = "";
     const attempts = (wallet = gid) => watches.get("groups/" + wallet + "/seats");
@@ -59,7 +60,7 @@ async function mount(context, page, theme) {
         if (action === "fail") request.fail?.();
         if (action === "empty") request.receive({ exists: false });
         (await import("/app-loop.js")).draw();
-        return { gid: state.gid, stopped: reads.map(read => read.stopped) };
+        return { gid: state.gid, retries, stopped: reads.map(read => read.stopped) };
       },
       link(open) {
         const other = groups.find(group => group.id !== gid);
@@ -233,8 +234,13 @@ try {
       assert.equal(await detailsRetry.getAttribute("aria-disabled"), "true");
       const after = await call("details", "empty", -2);
       assert.equal(after.gid, before.gid);
+      assert.deepEqual(after.retries, [...before.retries, before.gid]);
       assert.deepEqual(after.stopped.slice(-2), [true, false]);
       assert.ok(await detailsRetry.isVisible(), "A stale response cannot clear the active retry");
+      await call("details", "fail");
+      assert.ok(await detailsRetry.isEnabled(), "Another refusal restores the retry action");
+      await detailsRetry.press("Enter");
+      await settleOverview(page);
       await call("details", "empty");
       assert.equal(await detailsRetry.count(), 0);
       assert.ok(await isFocused(wallet.getByRole("button", { name: "Return to wallet" })));

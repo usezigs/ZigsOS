@@ -165,6 +165,37 @@ const plain = (x) => JSON.parse(JSON.stringify(x));   // an object of the vm rea
   console.log("ok  a refused socket: the list shows, one error callback, a probe each 30 s");
 }
 
+// Retrying a failed metadata read should reconnect the shared wallet socket once.
+{
+  const p = load();
+  const db = await p.sandbox.window.zigs.use("db");
+  const details = db.doc("groups/" + G1 + "/meta/wallet");
+  let failures = 0, reads = 0;
+  const watch = () => details.onSnapshot(() => reads++, () => failures++);
+  const stop = watch();
+  p.sockets[0].refuse();
+  assert.equal(failures, 1);
+  stop();
+  watch();
+  db.retryInitialRead?.(G1);
+  db.retryInitialRead?.(G1);
+  assert.equal(p.sockets.length, 2, "Retry connects immediately, once");
+  await p.advance(1000);
+  assert.equal(p.sockets.length, 2, "The previous reconnect timer was cancelled");
+  p.sockets[1].refuse();
+  assert.equal(failures, 2, "The replacement listener hears the next failure");
+  await p.advance(2000);
+  p.sockets[2].refuse();
+  assert.equal(failures, 2, "Each listener hears only one failure");
+  await p.advance(4000);
+  p.sockets[3].up();
+  p.sockets[3].say({ type: "init", docs: [] });
+  assert.equal(reads, 1, "Automatic recovery still reaches the replacement listener");
+  p.sockets[3].close();
+  db.retryInitialRead?.(G1);
+  assert.equal(p.sockets.length, 4, "Loaded wallets keep their reconnect schedule");
+}
+
 // ── The probe answer, the earliest retry, and callbacks that throw ──
 {
   const p = load();

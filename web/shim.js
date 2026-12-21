@@ -74,11 +74,13 @@
   const wsUrl = (gid, scheme) => (location.protocol === "https:" ? scheme + "s://" : scheme + "://")
     + location.host + "/ws?g=" + gid;
 
-  // The first failure of a group that never loaded: the wallet list stops waiting for it, and each
-  // watcher of the group or of the list hears it, at most once for each watcher.
-  function firstFailure(gid, g) {
-    g.failed = true;
-    notify(null, gid);
+  // Release the list once. A watcher installed after a refusal still needs to
+  // hear the next failure, at most once per watcher.
+  function loadFailure(gid, g) {
+    if (!g.failed) {
+      g.failed = true;
+      notify(null, gid);
+    }
     for (const l of [...listeners]) {
       if (!l.onError || l.told || (gidOf(l.path) && gidOf(l.path) !== gid)) continue;
       l.told = true;
@@ -145,10 +147,13 @@
       g.waiting.clear();
       g.open = false;
       g.retryAt = Date.now() + g.delay;
-      setTimeout(() => open(gid, g), g.delay);
+      g.reconnect = setTimeout(() => {
+        g.reconnect = null;
+        open(gid, g);
+      }, g.delay);
       g.delay = Math.min(g.delay * 2, 30000);
       if (!opened) probeRefusal(gid);
-      if (!g.loaded && !g.failed) firstFailure(gid, g);
+      if (!g.loaded) loadFailure(gid, g);
       linkChanged();
     };
   }
@@ -244,6 +249,15 @@
   }
 
   const db = { collection: colRef, doc: docRef, join: (gid) => { join(gid); },
+    retryInitialRead(gid) {
+      const g = groups.get(gid);
+      if (!g?.failed || g.reconnect == null) return;
+      clearTimeout(g.reconnect);
+      g.reconnect = null;
+      g.retryAt = 0;
+      open(gid, g);
+      linkChanged();
+    },
     solExecutionMode,
     async solExecution(gid, command) {
       if (command?.action !== "read") throw { code: "permission_denied", message: "The relay only checks existing payment records." };

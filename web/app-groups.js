@@ -258,6 +258,7 @@ export function retrySeatRead(issue) {
   state.seatReadIssue = { gid: issue.gid, status: "retrying" };
   stopSeatRead();
   watchSeatRead(issue.gid);
+  db?.retryInitialRead?.(issue.gid);
   render();
 }
 
@@ -291,6 +292,7 @@ function watchWalletDetails(gid) {
       if (!current() || walletReadIssue?.retry !== retry) return;
       walletReadIssue = { gid, retry: null };
       subscribe();
+      db?.retryInitialRead?.(gid);
       render();
     }
     stop?.();
