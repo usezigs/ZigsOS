@@ -24,7 +24,13 @@ internal data class CardsPage(
     val funding: CardsFunding? = null, val review: CardsReview? = null, val pending: CardsPending? = null,
     val inventory: CardsInventory? = null, val balance: CardsBalance? = null, val observation: CardsObservation? = null,
     val submitting: Boolean = false,
-)
+    val quotedValueCents: Long? = null,
+) {
+    fun valueForRefresh(payer: String?): Long? {
+        if (payer == null || account?.payer != payer) return null
+        return funding?.takeIf { it.payer == payer }?.valueCents ?: quotedValueCents
+    }
+}
 
 internal data class CardsPending(val payer: String, val orderId: String, val valueCents: Long)
 

@@ -56,7 +56,10 @@ internal fun CardsOrderScreen(page: WalletPage, actions: CardsActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardsOrderForm(funding: CardsFunding?, page: WalletPage, actions: CardsActions) {
-    var selected by rememberSaveable(page.cards.account?.payer) { mutableLongStateOf(funding?.valueCents ?: cardValueOptions.first()) }
+    val payer = page.cards.account?.payer
+    var selected by rememberSaveable(payer) {
+        mutableLongStateOf(page.cards.valueForRefresh(payer) ?: cardValueOptions.first())
+    }
     SettingsPanel("Issue a U.S. prepaid card") {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {

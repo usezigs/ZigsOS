@@ -5441,6 +5441,25 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun cardsReturnKeepsOnlyTheValueForTheSamePayer() = withActivity { activity ->
+        val payer = NearBase58.encode(ByteArray(32) { 2 })
+        val account = CardsAccount(payer, issuerConnected = true, order = null)
+        val previous = CardsPage(CardsAvailability.Enabled, account, backupVerified = true,
+            funding = CardsFunding(10_000, payer, 10_000_001, 89_999_999))
+        val refreshed = previous.copy(funding = null, quotedValueCents = previous.valueForRefresh(payer))
+        assertNull(refreshed.valueForRefresh("another-payer"))
+        assertNull(refreshed.valueForRefresh(null))
+        var requested = 0L
+        val actions = CardsActions({ requested = it }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val page = activityPage().copy(cards = refreshed)
+        show(activity) { CardsOrderScreen(page, actions) }
+        revealBySwiping(activity, "Check price for $100")
+        assertNull(find("Send public USDC", AccessibilityNodeInfo.ACTION_CLICK))
+        press("Check price for $100")
+        assertEquals(10_000L, requested)
+    }
+
+    @Test
     fun cardsFundingAndApprovalShowExactValuesAndSeparateActions() = withActivity { activity ->
         val payer = NearBase58.encode(ByteArray(32) { 2 })
         val payee = NearBase58.encode(ByteArray(32) { 3 })
