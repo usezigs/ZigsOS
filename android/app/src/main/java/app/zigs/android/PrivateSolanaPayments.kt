@@ -401,10 +401,10 @@ internal class PrivateSolanaPayments(
         result: JSONObject, payer: String): PrivateSolSwapTerms {
         guardDeposit(records, payment.id, mark)
         require(result.opt("public") == true && result.text("asset") == "SOL") {
-            "This swap requires a public SOL withdrawal on Solana Mainnet. Check the asset and routing in Swap history."
+            "Use a public SOL withdrawal on Solana Mainnet. Check the route in Swap history."
         }
         require(result.text("recipient") == mark.deposit) {
-            "The withdrawal recipient differs from the SOL deposit. Check the deposit address for this quote in Swap history."
+            "Wrong SOL withdrawal recipient. Check this quote’s deposit address in Swap history."
         }
         val refund = SolanaEngine.call("addressFromKey", payer)
         val terms = checkNotNull(swapFunding).check(mark, result.getString("amount"), refund, payment.expiry)

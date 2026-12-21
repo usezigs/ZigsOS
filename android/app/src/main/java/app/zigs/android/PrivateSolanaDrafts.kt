@@ -244,10 +244,10 @@ internal class PrivateSolanaDrafts(
         val mark = terms.mark
         require(fields.text("swap") == mark.wire) { "The withdrawal references a different swap. Check the saved quote." }
         require(review.text("recipient") == mark.deposit) {
-            "The withdrawal recipient differs from the SOL deposit. Check the deposit address for this quote in Swap history."
+            "Wrong SOL withdrawal recipient. Check this quote’s deposit address in Swap history."
         }
         require(review.opt("public") == true && review.text("asset") == "SOL") {
-            "This swap requires a public SOL withdrawal on Solana Mainnet. Check the asset and routing in Swap history."
+            "Use a public SOL withdrawal on Solana Mainnet. Check the route in Swap history."
         }
         require(review.text("amount") == terms.units) {
             "The withdrawal amount differs from the quoted deposit of ${SwapAsset.Sol.format(terms.units)}."
