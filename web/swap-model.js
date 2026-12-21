@@ -310,7 +310,9 @@ export class SwapModel {
       }
     } catch (error) {
       if (revision !== this.revision) return;
-      s.error = this.failure(error); s.errorCode = error.code || ''; s.phase = 'QUOTE_ERROR';
+      s.error = this.failure(error);
+      s.errorCode = error.code;
+      s.phase = 'QUOTE_ERROR';
     }
     this.emit();
   }
