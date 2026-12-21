@@ -155,9 +155,14 @@ try {
         await update("PROCESSING", { originTxs, destinationTxs });
         const rows = deposit.locator(".swap-tx-id");
         assert.deepEqual(await rows.allTextContents(), [...originTxs, ...destinationTxs]);
-        await rows.nth(1).focus();
+        await rows.first().focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), originTxs[1]);
         await update("PROCESSING", { originTxs, destinationTxs });
         assert.ok(await rows.nth(1).evaluate(row => row === document.activeElement));
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), originTxs[1]);
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), destinationTxs[0]);
         assert.ok(await deposit.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
       }
       await update("PROCESSING");

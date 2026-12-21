@@ -136,9 +136,20 @@ function deadlineText(iso) {
   return localTime(iso) + ' · ' + utc(iso);
 }
 
+function selectValue(event) {
+  // Selecting the entire block can include a trailing newline in Chromium.
+  const value = event.currentTarget.firstChild;
+  window.getSelection().setBaseAndExtent(value, 0, value, value.length);
+}
+function selectAllValue(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'a') return;
+  event.preventDefault();
+  selectValue(event);
+}
 function transactionRows(ids) {
   if (!ids?.length) return 'Not supplied';
-  return ids.map(id => el('bdi', { class: 'swap-deposit-address swap-tx-id', tabindex: '0' }, id));
+  return ids.map(id => el('bdi', { class: 'swap-deposit-address swap-tx-id', tabindex: '0',
+    onfocus: selectValue, onkeydown: selectAllValue }, id));
 }
 const addressText = (value) => el('span', { class: 'swap-deposit-address' }, value);
 const reviewAddress = (value, label) => el('div', { class: 'swap-address-context' },
@@ -331,13 +342,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const receivePrivacy = el('span', { class: 'swap-asset-privacy' });
   const receive = el('output', { class: 'swap-amount swap-output', for: 'swap-amount',
     'aria-label': 'Amount you receive', tabindex: '0',
-    onkeydown: (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'a') return;
-      event.preventDefault();
-      // Selecting the entire block can include a trailing newline in Chromium.
-      const value = event.currentTarget.firstChild;
-      window.getSelection().setBaseAndExtent(value, 0, value, value.length);
-    } }, '—');
+    onkeydown: selectAllValue }, '—');
   const paidAmount = payField(pay);
   const fromButton = button('', 'swap-asset-button', (ev) => openPicker('from', ev.currentTarget),
     { 'aria-label': 'Choose asset to pay', 'aria-haspopup': 'dialog', 'data-key': 'swap-from' });
