@@ -159,8 +159,9 @@ function memoLines(r) {
 }
 
 function checkHead(rc, proposalOnly) {
-  const subject = proposalOnly ? "the proposed transaction" : "the transaction";
-  return el("div", { class: "card-head" }, el("span", { class: "label" }, rc.rows.length > 1 ? rc.rows.length + " recipients" : "To"),
+  const subject = !rc.match ? "the decoded transaction" : proposalOnly ? "the proposed transaction" : "the transaction";
+  const label = rc.match ? (rc.rows.length > 1 ? rc.rows.length + " recipients" : "To") : "Proposer’s recipient list";
+  return el("div", { class: "card-head" }, el("span", { class: "label" }, label),
     el("span", { class: "badge " + (rc.match ? "ok" : "bad") },
       (rc.match ? "Matches " : "Does not match ") + subject));
 }
@@ -391,6 +392,7 @@ function sessionDrawer(ss) {
   const privacy = verifiedRecipients ? recipientPrivacy(rc.rows) : "unknown";
   const included = record && landed(ss);
   const proposalOnly = record && (!checkedReceipt || !included);
+  const amountSource = rc.match === false ? "Decoded" : proposalOnly ? "Proposed" : "";
   const paymentView = record ? "record" : "approve";
   const approvals = approvalRecords(ss);
   const outcome = guard(headline, ss, refused, rc, approvals, record ? checkedReceipt : null);
@@ -420,7 +422,7 @@ function sessionDrawer(ss) {
           : included && !checkedReceipt ? el("p", { class: "callout warn small" },
             "A synced block holds the payment. This browser could not verify these terms for that transaction.") : null) : null,
       privacy === "unknown" ? paymentPrivacy(privacy) : null,
-      leavesHead(ss, read, proposalOnly, record || fromReview && rc.match === true),
+      leavesHead(ss, read, amountSource, record || fromReview && rc.match === true),
       guard(recipientBox, ss, rc, proposalOnly, verifiedRecipients),
       paymentStageBar(ss, approvals),
       record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
@@ -430,7 +432,7 @@ function sessionDrawer(ss) {
           && ss.payees?.length === 1 && read.lines.some(l => isPayee(l) && l.pool === "Transparent"),
         balance: curChain()?.bal?.spendable,
         observedAt: isLastKnownZcashBalance(curChain()) ? null : curChain()?.balAt }) : null,
-      read ? guard(breakdown, read, ss, proposalOnly) : null,
+      read ? guard(breakdown, read, ss, amountSource) : null,
       privacy === "unknown" ? null : paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
       !record && read && canApprove(ss, rc)
@@ -607,12 +609,14 @@ export function checkedApprovalTerms(ss) {
   return { total: t.leaves, fee: t.fee, recipients: rc.rows };
 }
 
-function leavesHead(ss, ins, proposalOnly, fromReview) {
+function leavesHead(ss, ins, amountSource, fromReview) {
   const t = ins ? decodedTotals(ins) : { leaves: leavesOf(ss), fee: finite(ss.fee) };
+  const label = amountSource === "Decoded" ? "Decoded debit"
+    : ins && !amountSource ? "Leaves the wallet" : "Proposed to leave the wallet";
   return el("div", { class: "leaves" + (fromReview ? " approval-handoff-ledger" : ""), "data-review": "amount" },
-    el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
+    el("span", { class: "label" }, label),
     money(t.leaves, "lg"),
-    el("span", { class: "small muted" }, (proposalOnly ? "Proposed total includes " : "includes ") + zecText(t.fee)
+    el("span", { class: "small muted" }, (amountSource ? amountSource + " total includes " : "includes ") + zecText(t.fee)
       + (priorityTimes(ins) ? " ZEC priority fee" : " ZEC network fee")),
     el("span", { class: "small muted" },
       "Proposed by " + proposer(ss) + " · " + when(ss.createdAt)));
@@ -646,7 +650,7 @@ function swapBlock(ss) {
     ...lines.map((line) => el("p", {}, line)));
 }
 
-function breakdown(ins, ss, proposalOnly) {
+function breakdown(ins, ss, amountSource) {
   const t = decodedTotals(ins);
   const row = (label, zat, cls = "") => el("div", {}, el("span", { class: cls }, label),
     el("span", { class: "mono " + cls }, zecText(zat)));
@@ -654,11 +658,11 @@ function breakdown(ins, ss, proposalOnly) {
   const spent = ins.lines.filter((l) => l.kind === "spend");
   return el("section", { class: "review-costs", "aria-label": "Payment amounts and costs",
     "data-review": "costs" },
-    el("h3", {}, proposalOnly ? "Proposed amounts and network cost" : "Amounts and network cost"),
+    el("h3", {}, amountSource ? amountSource + " amounts and network cost" : "Amounts and network cost"),
     el("div", { class: "lines" },
       ins.lines.filter(isPayee).map((l) => row(payeeLabel(l), l.value)),
       row(feeLabel(ins), t.fee, "neg"),
-      el("div", { class: "total" }, el("span", {}, proposalOnly ? "Proposed debit" : "Leaves the wallet"),
+      el("div", { class: "total" }, el("span", {}, amountSource ? amountSource + " debit" : "Leaves the wallet"),
         el("span", { class: "mono" }, zecText(t.leaves)))),
     el("details", { class: "review-funding-details" }, el("summary", {}, "Funds used and change"),
       el("div", { class: "lines" },

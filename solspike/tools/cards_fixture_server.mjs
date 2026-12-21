@@ -52,7 +52,8 @@ function serveStatic(response, path) {
   const file = resolve(web, "." + decodeURIComponent(path));
   const type = mime.get(extname(file));
   if (!file.startsWith(web + sep) || !type) throw new Error("Unsupported preview asset.");
-  response.writeHead(200, { "Content-Type": type }).end(readFileSync(file));
+  const asset = readFileSync(file);
+  response.writeHead(200, { "Content-Type": type }).end(asset);
 }
 
 const server = createServer((request, response) => {

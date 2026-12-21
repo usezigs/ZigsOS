@@ -9,7 +9,7 @@ const errors = [];
 async function fits(panel) {
   const overflow = await panel.evaluate(root => {
     const boxes = [root, ...root.querySelectorAll(
-      ".spend-options,.spend-stage,.spend-copy,.spend-brands,.spend-choice,.spend-search")];
+      ".spend-options,.spend-stage,.spend-copy,.spend-brands,.spend-choice,.spend-search,.cards-pay-with,.cards-pay-with-row")];
     return boxes.filter(box => box.scrollWidth > box.clientWidth + 1).map(box => ({
       name: box.id || box.className, width: box.clientWidth, content: box.scrollWidth,
       elements: Array.from(box.querySelectorAll("*")).filter(child =>
@@ -62,7 +62,17 @@ async function cards(page, panel, touch, disabled) {
       document.querySelector(".spend-face")).transform === "none");
   }
   await panel.getByText("Restore existing card wallet").press("Enter");
-  await panel.locator("textarea").waitFor();
+  await panel.getByLabel("Card recovery phrase").waitFor();
+  await panel.getByText(/Restore from legacy encrypted backup/).press("Enter");
+  const restore = panel.getByRole("button", { name: "Restore backup file" });
+  await restore.press("Enter");
+  await panel.getByRole("alert").filter({ hasText: /Choose your encrypted card backup file/ }).waitFor();
+  assert.ok(await restore.evaluate(node => node === document.activeElement));
+  await panel.getByLabel("Encrypted card backup file", { exact: true }).evaluate(node => {
+    Object.defineProperty(node, "files", { value: [{ text: async () => { throw new Error("Unreadable"); } }] });
+  });
+  await restore.press("Enter");
+  await panel.getByRole("alert").filter({ hasText: /Couldn’t read the file/ }).waitFor();
   await fits(panel);
 }
 
@@ -78,7 +88,7 @@ async function cardStatus(page) {
     const payer = "2".repeat(44), payee = "3".repeat(44), feePayer = "4".repeat(44);
     const order = { id: "fixture-order", state: "uncertain", payer, faceCents: 500,
       paymentUsdcAtomic: "5000000", providerFeeUsdcAtomic: "0" };
-    let inventory = 0, checks = 0;
+    let inventory = 0, checks = 0, quotes = 0;
     const fetchFn = async url => {
       const path = new URL(url).pathname.slice("/api/cards/pilot".length);
       if (!path) return Response.json({ payer, issuerConnected: true, order });
@@ -87,6 +97,17 @@ async function cardStatus(page) {
         return Response.json({ items: [{ orderId: "older", lastFour: "4242", faceCents: 500, expiry: "12/30" }] });
       }
       if (path === "/cards/older") return Response.json({ status: "pending", displayState: "pending" });
+      if (path.endsWith("/cancel")) return Response.json({ order: { ...order, state: "cancelled" } });
+      if (path === "/orders") {
+        quotes++;
+        if (quotes === 3) return Response.json({}, { status: 503 });
+        if (quotes === 5) return Response.json({ order: { ...order, payer: payee, faceCents: 10000 } });
+        const amount = quotes === 1 ? 50 : 100;
+        return Response.json({ state: "needsUsdc", availableUsdcAtomic: "10000001",
+          shortfallUsdcAtomic: String(amount * 1000000 - 10000001), paymentUsdcAtomic: String(amount * 1000000),
+          receive: { network: CARD_SOLANA_CHAIN, mint: CARD_USDC_MINT,
+            payer: quotes === 4 ? payee : payer, tokenAccount: feePayer, accountInitialized: true } });
+      }
       if (path.endsWith("/reconcile")) {
         if (!checks++) return Response.json({ order: { ...order, id: "other", state: "funded" } });
         return Response.json({ order: { ...order, state: "funded" } });
@@ -119,6 +140,7 @@ async function cardStatus(page) {
   await panel.getByRole("alert").filter({ hasText: /match the status/ }).waitFor();
   assert.equal(await action("Review payment quote").count(), 0);
   await action("Check order status").click();
+  await panel.getByText(/Status checked on this device/).waitFor();
   await action("Review payment quote").click();
   await action("Approve & pay USDC").waitFor();
   await panel.getByText("Provider fee 0 USDC").waitFor();
@@ -129,6 +151,26 @@ async function cardStatus(page) {
   await panel.getByRole("heading", { name: "Quote expired" }).waitFor();
   assert.equal(await action("Approve & pay USDC").count(), 0);
   assert.ok(await action("Review payment quote").evaluate(button => button === document.activeElement));
+  await action("Cancel order").click();
+  await action("Check price for $50").click();
+  const funding = panel.getByRole("region", { name: "Pay with" });
+  await funding.getByText(/Still needed · 39\.999999 USDC/).waitFor();
+  await funding.getByText(/Balance checked on this device/).waitFor();
+  await action("$100").press("Enter");
+  assert.equal(await funding.count(), 0, "Old funding instructions must clear on a change of value");
+  assert.ok(await action("$100").evaluate(button => button === document.activeElement));
+  await action("Check price for $100").click();
+  await funding.getByText(/Still needed · 89\.999999 USDC/).waitFor();
+  await fits(panel);
+  await action("Check balance again").click();
+  await panel.getByRole("alert").filter({ hasText: /unavailable/ }).waitFor();
+  assert.equal(await funding.count(), 0, "Failed balance read must clear the old shortfall");
+  await action("Check price for $100").click();
+  await panel.getByRole("alert").filter({ hasText: /could not complete/ }).waitFor();
+  assert.equal(await funding.count(), 0, "Reject instructions for a different card account");
+  await action("Check price for $100").click();
+  await panel.getByRole("alert").filter({ hasText: /doesn’t match this card account/ }).waitFor();
+  assert.equal(await action("Review payment quote").count(), 0);
 }
 
 async function check(width, height, colorScheme) {
@@ -198,9 +240,20 @@ async function check(width, height, colorScheme) {
     else await button.press("Enter");
     await settleOverview(page);
     assert.equal(await button.getAttribute("aria-pressed"), "true");
+    assert.equal(await button.getAttribute("aria-controls"), "spend-content");
+    assert.ok(await panel.locator("#spend-content").isVisible());
+    if (!touch) assert.ok(await button.evaluate(node => node === document.activeElement));
     assert.equal(await panel.locator('.spend-choice[aria-pressed="true"]').count(), 1);
     await fits(panel);
   };
+  await panel.getByRole("heading", { name: "Flexa checkout" }).waitFor();
+  assert.deepEqual(cardRequests, []);
+  if (width === 320) {
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await fits(panel);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  }
+  await select("cards");
   await cards(page, panel, touch, disabled);
   assert.deepEqual(cardRequests, disabled ? ["/api/cards/config", "/card-live-host.js"]
     : ["/api/cards/config", "/api/cards/config", "/card-live-host.js"]);
@@ -209,12 +262,14 @@ async function check(width, height, colorScheme) {
   assert.equal(await panel.locator(".spend-assets > span").count(), 3);
   await select("giftcards");
   await panel.getByText("Gift cards are unavailable right now.").waitFor();
-  await panel.getByRole("button", { name: "GB", exact: true }).click();
+  const uk = panel.getByRole("button", { name: "United Kingdom", exact: true });
+  await uk.click();
   await panel.getByText(/No brands found/).waitFor();
   const search = panel.getByRole("searchbox");
   await search.fill("Test");
   await search.press("Enter");
   await panel.getByText("Could not load brands. Search again.").waitFor();
+  assert.equal(await uk.getAttribute("aria-pressed"), "true");
   await search.press("Enter");
   await panel.locator(".spend-brand").click();
   const amount = panel.getByRole("spinbutton");
@@ -222,7 +277,8 @@ async function check(width, height, colorScheme) {
     await amount.fill(value);
     assert.equal(await amount.evaluate(node => node.checkValidity()), value === "15");
   }
-  await panel.getByRole("button", { name: "US", exact: true }).click();
+  await panel.getByText("Redemption country · United Kingdom").waitFor();
+  await panel.getByRole("button", { name: "United States", exact: true }).click();
   await panel.locator(".spend-brand").waitFor();
   assert.equal(await amount.count(), 0);
   assert.equal(catalog, 5);
@@ -238,6 +294,8 @@ async function check(width, height, colorScheme) {
   await panel.getByRole("button", { name: "25 USD" }).waitFor();
   await fits(panel);
   const action = name => panel.getByRole("button", { name, exact: true });
+  assert.ok(await action("Create invoice").isDisabled());
+  await action("25 USD").click();
   await action("Create invoice").click();
   await action("Open Send").waitFor();
   await panel.getByText(/25.050001 USDC/).waitFor();
@@ -309,18 +367,33 @@ async function check(width, height, colorScheme) {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   assert.equal(await panel.getByText(/example-only/).isVisible(), false);
   invoice.status = "complete";
-  invoice.orders[1] = { status: "delivered", redemption: { pin: "second-example" } };
+  const link = "https://example.invalid/redeem/example";
+  invoice.orders[1] = { status: "delivered", redemption: { pin: "second-example", link } };
   await action("Check delivery").click();
   await panel.getByText("Order complete").waitFor();
   assert.equal(await action("Open Send").count(), 0);
   await action("Item 2 · Show redemption details").press("Enter");
   await panel.getByText(/second-example/).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => { throw new Error("Denied"); } },
+    });
+  });
+  await panel.getByRole("button", { name: /Copy redemption link/ }).press("Enter");
+  await page.waitForFunction(expected => window.getSelection().toString() === expected, link);
+  await action("Item 2 · Hide details").click();
+  assert.equal(await panel.getByText(link, { exact: true }).count(), 0);
+  invoice.orders[1].redemption.link = "http://example.invalid/untrusted";
+  await action("Check delivery").click();
+  await action("Item 2 · Show redemption details").click();
+  await panel.getByText(/Redemption link unavailable/).waitFor();
+  assert.equal(await panel.getByRole("button", { name: /Copy redemption link/ }).count(), 0);
   assert.equal(await panel.getByText(/example-only/).count(), 0);
   await fits(panel);
   await select("cards");
   assert.ok(await panel.getByRole("radio", { name: "Cobalt" }).isChecked());
   await select("flexa");
-  await panel.getByRole("button", { name: "Pay a Flexa link via Send" }).click();
+  await panel.getByRole("button", { name: "Open Send for Flexa" }).click();
   await page.locator("#panel-send").waitFor();
   await cardStatus(page);
   await context.close();

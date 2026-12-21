@@ -16,9 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,6 +24,9 @@ import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.launch
 
 private val giftCardCountries = listOf("US", "ES", "GB", "DE", "FR", "CA", "NL")
+
+private fun regionName(code: String) =
+    java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.ENGLISH)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,7 +82,7 @@ private fun GiftCardCatalog(
             loaded = true
             products = res.products
             error = if (!res.configured) "Gift cards are unavailable right now."
-                else res.error?.let { "Could not load brands. Search again." }
+                else res.error?.let { "$it Try searching again for ${regionName(country)}." }
             loading = false
         }
     }
@@ -91,6 +92,7 @@ private fun GiftCardCatalog(
     ScreenTitle("Gift cards", "Pay in USDC on Solana")
 
     if (invoice == null) SettingsPanel("Browse catalog") {
+        QuietText("Choose where the card will be redeemed. Cards may only work in that country.")
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -104,7 +106,7 @@ private fun GiftCardCatalog(
                         country = code
                         loadCatalog()
                     },
-                    label = { Text(code) },
+                    label = { Text(regionName(code)) },
                 )
             }
         }
@@ -125,7 +127,10 @@ private fun GiftCardCatalog(
         when {
             invoice != null -> QuietText("Checking delivery…")
             selected != null -> QuietText("Creating invoice…")
-            else -> ZigsSkeletonCard(lines = 3)
+            else -> {
+                StatusText("Loading brands · ${regionName(country)}")
+                ZigsSkeletonCard(lines = 3)
+            }
         }
     }
 
@@ -138,6 +143,7 @@ private fun GiftCardCatalog(
 
     selected?.let { product ->
         SettingsPanel(product.name) {
+            QuietText("Redemption country · ${regionName(country)}")
             if (product.packages.isNotEmpty()) {
                 FlowRow(
                     Modifier.fillMaxWidth(),
@@ -269,7 +275,7 @@ private fun GiftCardCatalog(
     }
 
     if (products.isNotEmpty() && invoice == null) {
-        SettingsPanel("Available brands ($country)") {
+        SettingsPanel("Available brands · ${regionName(country)}") {
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -281,7 +287,7 @@ private fun GiftCardCatalog(
                         onClick = {
                             ZigsHapticGrammar.select(view)
                             selected = item
-                            selectedPackageId = item.packages.firstOrNull()?.id
+                            selectedPackageId = null
                             customAmount = ""
                             error = null
                         },
@@ -308,11 +314,11 @@ private fun invoiceLabel(status: String) = when (status) {
 
 @Composable
 private fun RedemptionDetails(red: GiftCardRedemption) {
-    val clipboard = LocalClipboardManager.current
     QuietText("Keep these details private. Anyone with them may use this card.")
     red.code?.let { code ->
         WalletFact("Gift card code", code)
-        WalletAction("Copy code", primary = false) { clipboard.setText(AnnotatedString(code)) }
+        QuietText("Other apps may read a copied code. Clear the clipboard after use.")
+        CopyAction(code, "Copy gift card code", sensitive = true)
     }
     red.pin?.let { WalletFact("PIN", it) }
     red.link?.let { WalletFact("Redemption link", it) }

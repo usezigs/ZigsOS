@@ -25,24 +25,30 @@ function usdcCoverage(amount, shortfallUsdcAtomic) {
   if (typeof shortfallUsdcAtomic !== 'string' || !/^\d{1,20}$/.test(shortfallUsdcAtomic)) {
     return { covers: false, tag: '' };
   }
-  const have = BigInt(Math.floor(amount * USDC_SCALE));
+  // The wallet gives us six-decimal USDC. Scaling 16.000002 can yield 16000001.999999998.
+  const atomic = Math.round(amount * USDC_SCALE);
+  if (!Number.isSafeInteger(atomic) || atomic / USDC_SCALE !== amount) {
+    return { covers: false, tag: 'Check balance' };
+  }
+  const have = BigInt(atomic);
   const need = BigInt(shortfallUsdcAtomic);
   return have >= need
     ? { covers: true, tag: 'Covers shortfall' }
-    : { covers: false, tag: 'Partial' };
+    : { covers: false, tag: 'Partial', gap: formatShortfallDecimal(String(need - have)) };
 }
 
 function addUsdcOptions(out, usdc, shortfallUsdcAtomic, { hasPublicUsdc, hasPrivateSol }) {
-  if (hasPublicUsdc && typeof usdc?.pub === 'number' && usdc.pub > 0) {
+  if (hasPublicUsdc && Number.isFinite(usdc?.pub) && usdc.pub > 0) {
     const cov = usdcCoverage(usdc.pub, shortfallUsdcAtomic);
     out.push({
       id: 'public-usdc',
       label: 'Public USDC',
-      balance: formatAmount(usdc.pub, 'USDC', 2),
+      balance: formatAmount(usdc.pub, 'USDC'),
       tag: cov.tag,
       covers: cov.covers,
       available: true,
-      note: 'Send public USDC directly to your card account. Review and approvals apply.',
+      note: (cov.gap ? `Another ${cov.gap} USDC needed. ` : '')
+        + 'Review the public transfer and SOL network fee in Send. Both addresses will be visible.',
       actionLabel: 'Send public USDC',
     });
   }
@@ -50,7 +56,7 @@ function addUsdcOptions(out, usdc, shortfallUsdcAtomic, { hasPublicUsdc, hasPriv
     out.push({
       id: 'private-usdc',
       label: 'Private USDC',
-      balance: formatAmount(usdc.priv, 'USDC', 2),
+      balance: formatAmount(usdc.priv, 'USDC'),
       tag: 'Not available yet',
       covers: false,
       available: false,
@@ -72,12 +78,12 @@ function addSwapOptions(out, sol, zec, { swapSolToUsdc }) {
     out.push({
       id: 'private-sol',
       label: 'Private SOL',
-      balance: formatAmount(sol.priv, 'SOL', 4),
+      balance: formatAmount(sol.priv, 'SOL', 9),
       tag: swapSolToUsdc ? 'Swap to USDC' : 'Estimates only',
       covers: false,
       available: !!swapSolToUsdc,
       note: swapSolToUsdc
-        ? 'Swap private SOL to public USDC first, then fund your card account.'
+        ? 'Review fees in Swap. Approve the swap to public USDC, then send it to your card account.'
         : 'SOL to USDC swap is estimates only right now. Convert to public USDC externally or use another wallet.',
       actionLabel: swapSolToUsdc ? 'Open Swap' : '',
     });
@@ -86,7 +92,7 @@ function addSwapOptions(out, sol, zec, { swapSolToUsdc }) {
     out.push({
       id: 'public-sol',
       label: 'Public SOL',
-      balance: formatAmount(sol.pub, 'SOL', 4),
+      balance: formatAmount(sol.pub, 'SOL', 9),
       tag: 'Swap not live',
       covers: false,
       available: false,
@@ -98,7 +104,7 @@ function addSwapOptions(out, sol, zec, { swapSolToUsdc }) {
     out.push({
       id: 'private-zec',
       label: 'Private ZEC',
-      balance: formatAmount(zec.priv, 'ZEC', 4),
+      balance: formatAmount(zec.priv, 'ZEC', 8),
       tag: 'Swap not live',
       covers: false,
       available: false,
@@ -110,7 +116,7 @@ function addSwapOptions(out, sol, zec, { swapSolToUsdc }) {
     out.push({
       id: 'public-zec',
       label: 'Public ZEC',
-      balance: formatAmount(zec.pub, 'ZEC', 4),
+      balance: formatAmount(zec.pub, 'ZEC', 8),
       tag: 'Swap not live',
       covers: false,
       available: false,

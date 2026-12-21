@@ -53,7 +53,7 @@ try {
       };
       const fund = async () => {
         await button("Create card").click();
-        assert.equal(await button("Add to Google Wallet").count(), 0);
+        assert.equal(await button("Google Wallet instructions").count(), 0);
         await button("$50").press("Enter");
         await heading("Review funding").waitFor();
         assert.equal(await term("Card value").innerText(), "$50.00");
@@ -95,6 +95,14 @@ try {
         await button("Simulate verification").click();
         await button("Copy card number").click();
         await page.getByText("Example card number copied.", { exact: true }).waitFor();
+        assert.equal(await page.getByRole("timer").getAttribute("aria-live"), "off");
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = async () => { throw new Error("Unavailable"); };
+        });
+        await button("Copy security code").click();
+        await page.getByText(/Copy the example security code with Ctrl/).waitFor();
+        assert.ok(await page.evaluate(() => window.getSelection().toString() ===
+          document.querySelector('[data-example-field="cvv"]').textContent));
         assert.ok(await page.evaluate(() => window.demoClipboardLength > 4));
         assert.ok(await page.evaluate(() =>
           Object.values(sessionStorage).every((value) => !value.includes("4242 4242"))));
@@ -102,7 +110,8 @@ try {
         await button("Reveal details").waitFor();
         assert.equal(await button("Copy card number").count(), 0,
           "page exit clears revealed details");
-        const wallet = button("Add to Google Wallet");
+        const wallet = button("Google Wallet instructions");
+        await page.getByText(/Preview the Android instructions/).waitFor();
         const guide = heading("Set up Google Wallet");
         assert.ok(await page.getByText("Apple Pay", { exact: true }).isVisible());
         assert.ok(await page.getByText("Coming soon", { exact: true }).isVisible());
@@ -152,6 +161,7 @@ try {
           document.activeElement));
         await capture("existing-usdc");
         await page.reload();
+        assert.match(await page.locator("#cards-edit-terms").innerText(), /cancels this quote/);
         await button("Change card value").click();
         await heading("Choose a prepaid card").waitFor();
         assert.ok(await button("$50").evaluate((control) => control === document.activeElement));
@@ -163,6 +173,8 @@ try {
         assert.equal(await page.locator("meter").evaluate((bar) => bar.value / bar.max), 0.6);
         const steps = page.getByRole("list", { name: "Approval steps" });
         assert.equal(await steps.getByRole("listitem").count(), 2);
+        assert.match(await steps.innerText(),
+          /Sending wallet.*SOL plus network fee.*Card account.*100 USDC/s);
         assert.ok(await steps.getByText("Convert shielded SOL", { exact: true }).isVisible());
         assert.ok(await steps.getByText("Approve card payment", { exact: true }).isVisible());
         assert.equal(await button("Approve card payment").count(), 0);
@@ -203,17 +215,18 @@ try {
         assert.equal(await term("Still needed").innerText(), "40 USDC");
         const shieldedUsdc = page.getByRole("radio", { name: "Use private USDC", exact: true });
         assert.ok(await shieldedUsdc.isChecked());
+        await page.getByText(/40 USDC plus 0\.000005 SOL network fee/).waitFor();
         assert.equal(await page.getByRole("radio", { name: "Use private ZEC",
           exact: true }).count(), 0);
         assert.equal(await button("Approve card payment").count(), 0);
         await capture("funding-choices");
         await page.getByRole("radio", { name: "Receive Solana USDC", exact: true }).check();
-        await button("Continue").click();
+        await button("View deposit instructions").click();
         await heading("Receive Solana USDC").waitFor();
         assert.ok(await term("Example public USDC token account").isVisible());
         assert.equal(await button("Approve card payment").count(), 0);
         await shieldedUsdc.check();
-        await button("Continue").press("Enter");
+        await button("Review USDC transfer").press("Enter");
         await heading("Review funding").waitFor();
         assert.equal(await term("Private USDC to make public").innerText(), "40 USDC");
         assert.equal(await term("Network fee from public SOL").innerText(), "0.000005 SOL");
@@ -263,7 +276,7 @@ try {
         assert.equal(await page.getByRole("radio", { name: /^Use shielded (SOL|USDC)$/ }).count(),
           0);
         await capture("zec-funding-choice");
-        await button("Continue").press("Enter");
+        await button("Review ZEC swap").press("Enter");
         await heading("Review funding").waitFor();
         assert.equal(await term("Private ZEC to swap").innerText(), "0.8 ZEC");
         assert.equal(await term("Network fee").innerText(), "0.0001 ZEC");
@@ -275,6 +288,7 @@ try {
         await reviewDetails();
         assert.ok(await term("Zcash swap deposit").isVisible());
         assert.ok(await term("Zcash refund address").isVisible());
+        await page.getByText(/check the refund address in the sending wallet/).waitFor();
         await button("Approve ZEC withdrawal").click();
         await button("Check status").waitFor();
         const orderRef = await term("Order reference").innerText();
@@ -324,6 +338,8 @@ try {
         assert.equal(await page.getByRole("radio").count(), 0);
         assert.equal(await button("Approve card payment").count(), 0);
         await capture("receive-usdc-no-wallet-sources");
+        await page.getByText("Why some sources are unavailable").press("Enter");
+        assert.equal(await page.getByText(/balance can’t cover/).count(), 3);
         await button("Check USDC balance").click();
         await heading("Review card payment").waitFor();
       });
@@ -362,6 +378,46 @@ try {
       });
     }
   }
+  await check("account-setup", { width: 320, height: 568 }, "light", async ({ page, button,
+    heading }) => {
+    await button("Use outside the U.S.").click();
+    await button("Change answer").click();
+    await page.evaluate(() => {
+      const original = window.cardsFixture.setEligibility;
+      window.cardsFixture.setEligibility = async () => {
+        window.cardsFixture.setEligibility = original;
+        throw new Error("Save interrupted");
+      };
+    });
+    await button("Use in the U.S.").press("Enter");
+    await page.getByText(/Merchant location not saved · In the U.S./).waitFor();
+    assert.ok(await button("Use in the U.S.").evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Enter");
+    await heading("Set up your card account").waitFor();
+  });
+  await check("usdc-ready", { width: 320, height: 568 }, "dark", async ({ page, button,
+    heading }) => {
+    await button("Create card").click();
+    await button("$50").click();
+    await page.evaluate(() => {
+      const original = window.cardsFixture.cancel;
+      window.cardsFixture.cancel = async () => {
+        window.cardsFixture.cancel = original;
+        throw new Error("Cancellation interrupted");
+      };
+    });
+    await button("Change card value").press("Enter");
+    await page.getByText(/Could not change the card value/).waitFor();
+    await heading("Review card payment").waitFor();
+    for (let i = 0; i < 4; i++) {
+      if (i) await button("$50").click();
+      await button("Change card value").click();
+      await page.getByText(/Selected value · \$50.00. No active quote/).waitFor();
+    }
+    await button("Back to cards").click();
+    await page.getByText("Older orders (1)").press("Enter");
+    assert.equal(await page.locator(".cards-preview-recent dd:visible").count(), 4);
+  });
   await check("account-recovery", { width: 320, height: 568 }, "dark", async ({ page, button,
     heading, term }) => {
     await button("Use in the U.S.").click();
@@ -424,7 +480,7 @@ try {
       assert.ok(await term("Balance checked").isVisible());
       assert.ok(await term("Balance expires").isVisible());
       assert.ok(await page.getByRole("link",
-        { name: "Help with a declined payment (opens in a new tab)" }).isVisible());
+        { name: "Laso’s general guide to declined payments (opens in a new tab)" }).isVisible());
       const receipts = await page.evaluate(() => window.cardsFixture.snapshot().orders);
       assert.equal(receipts.length, 1);
       assert.ok(receipts[0].dispatchId);
@@ -473,7 +529,10 @@ try {
       await page.reload();
       await stage(scenario === "pending" ? "issuing" : "uncertain");
       await button("Check status").click();
-      if (scenario === "credit") await heading("Issuer credit recorded").waitFor();
+      if (scenario === "credit") {
+        await heading("Issuer credit recorded").waitFor();
+        await page.getByText(/No issued card is confirmed/).waitFor();
+      }
       else await stage(scenario === "pending" ? "issuing" : "uncertain");
       assert.equal(await button("Approve card payment").count(), 0);
       assert.equal(await button("Create card").count(), 0);
@@ -499,6 +558,7 @@ try {
     await page.locator("#cards-preview-error").waitFor();
     assert.match(await page.locator("#cards-preview-error").innerText(), /check.*USDC balance/);
     assert.equal(await term("Available in card wallet").innerText(), "Unavailable");
+    await page.getByText(/funding gap is unknown/).waitFor();
     assert.equal(await heading("Add Solana USDC").count(), 0);
     assert.equal(await button("Approve funding").count(), 0);
     await stage("create");

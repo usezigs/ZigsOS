@@ -294,6 +294,8 @@ async function verifyPersonalCardsPanel(width, panel) {
     check(await page.title() === "Spend · Zigs"
       && await nav().locator("#tab-feature-spend").getAttribute("aria-current") === "page",
     width + "px Cards has the correct title and selected navigation");
+    await panel.locator('[data-key="spend-cards"]').press("Enter");
+    await panel.getByRole("heading", { name: "Cards are not available yet" }).waitFor();
     check(await panel.getByRole("heading", { name: "Cards are not available yet" }).isVisible()
       && (await panel.innerText()).includes(
         "Card account setup, funding and card issuance are not available")

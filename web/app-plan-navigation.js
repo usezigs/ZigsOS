@@ -11,7 +11,7 @@ import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, load
   planState, plansFeatureEnabled, refreshBusiness } from "./app-plan-state.js";
 import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
-import { cardsPilotView, probeAndInstallLiveCards } from "./app-cards-preview.js";
+import { cardsHostInstalled, cardsPilotView, probeAndInstallLiveCards } from "./app-cards-preview.js";
 import { giftCardsView } from "./app-giftcards.js";
 import { PLANS_TAB, plansView } from "./app-plans-view.js";
 
@@ -110,20 +110,20 @@ function flexaSpendView() {
   el("div", { class: "spend-copy" },
     el("h2", { id: "spend-flexa-title" }, "Flexa checkout"),
     el("p", { class: "small muted" },
-      "Have the merchant’s payment details ready. Check the address, network, amount and fee in Send."),
+      "Choose the merchant’s asset in Send, then paste the payment address. Check the network, amount and fee before approving."),
     el("div", { class: "spend-assets" }, ["ZEC", "SOL", "USDC"].map(asset =>
       el("span", {}, icon(asset.toLowerCase()), asset))),
     el("p", { class: "small" }, "ZEC payments reveal the amount and Flexa’s transparent address on chain. "
       + "Public SOL and USDC transfers also show the sending address. Allow time for all required approvals before checkout expires."),
     el("button", { class: "btn primary", type: "button", onclick: openSend },
-      "Pay a Flexa link via Send"),
-    el("p", { class: "small muted" }, "In-store flexcodes require Zigs on Android or Seeker.")));
+      "Open Send for Flexa"),
+    el("p", { class: "small muted" }, "For in-store flexcodes, use Zigs on Android or Seeker with Flexa enabled.")));
 }
 
 const SPEND_OPTIONS = [
-  ["cards", "Cards", "Virtual prepaid"],
-  ["flexa", "Flexa", "Pay at checkout"],
-  ["giftcards", "Gift cards", "Browse brands"],
+  ["cards", "Cards", "Check availability"],
+  ["flexa", "Flexa", "Online via Send"],
+  ["giftcards", "Gift cards", "Check local brands"],
 ];
 
 let cardsAvailability;
@@ -157,10 +157,16 @@ function cardsFallbackPanel() {
 }
 
 function spendOptionCard([id, label, sub], active) {
+  if (id === "cards") {
+    if (cardsHostInstalled()) sub = "Virtual prepaid";
+    else if (cardsAvailability === "checked") sub = "Unavailable";
+    else if (cardsAvailability === "checking") sub = "Checking…";
+    else if (cardsAvailability === "unknown") sub = "Check again";
+  }
   const choose = () => { ui.spendOption = id; ui.tab = "feature-spend"; render(); };
   return el("button", {
     type: "button", class: "spend-choice spend-" + id, "data-key": "spend-" + id,
-    "aria-pressed": String(active === id), onclick: choose,
+    "aria-pressed": String(active === id), "aria-controls": "spend-content", onclick: choose,
   },
   el("span", { class: "spend-token", "aria-hidden": "true" }),
   el("span", { class: "spend-label" }, el("strong", {}, label),
@@ -168,7 +174,7 @@ function spendOptionCard([id, label, sub], active) {
 }
 
 function spendHubView(forced) {
-  const active = forced || ui.spendOption || "cards";
+  const active = forced || ui.spendOption || (cardsHostInstalled() ? "cards" : "flexa");
   if (ui.spendOption !== active) ui.spendOption = active;
   const content = active === "flexa" ? flexaSpendView()
     : active === "giftcards" ? giftCardsView()
@@ -180,7 +186,9 @@ function spendHubView(forced) {
   el("h1", { id: "spend-hub-title" }, "Spend"),
   el("div", { class: "spend-options", role: "group", "aria-label": "Ways to spend" },
     ...SPEND_OPTIONS.map(opt => spendOptionCard(opt, active))),
-  content);
+  el("p", { class: "sr-only", role: "status", "aria-atomic": "true", "data-key": "spend-status" },
+    SPEND_OPTIONS.find(([id]) => id === active)?.[1] + " selected"),
+  el("div", { id: "spend-content", "data-key": "spend-content" }, content));
 }
 
 export function planFeatureView() {

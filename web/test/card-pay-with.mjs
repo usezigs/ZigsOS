@@ -134,4 +134,16 @@ assert.equal(
   assert.equal(opt.tag, 'Covers shortfall');
 }
 
+// Preserve the final base unit on both sides of the coverage boundary.
+{
+  const source = pub => cardFundingSources({
+    sides: { usdc: { pub } }, shortfallUsdcAtomic: '16000002', hasPublicUsdc: true,
+  })[0];
+  assert.equal(source(16.000002).covers, true);
+  assert.equal(source(16.000001).balance, '16.000001 USDC');
+  assert.match(source(16.000001).note, /Another 0\.000001 USDC needed/);
+  assert.equal(source(16.0000019).covers, false);
+  assert.equal(source(Infinity), undefined);
+}
+
 console.log('card-pay-with: ok');

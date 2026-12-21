@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
@@ -39,7 +42,7 @@ internal fun FlexaSpendScreen(
     val context = LocalContext.current
     val view = LocalView.current
     var privacyAccepted by rememberSaveable(page.walletGroup) { mutableStateOf(false) }
-    var statusMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var statusMessage by rememberSaveable(page.walletGroup) { mutableStateOf<String?>(null) }
 
     val configured = FlexaSpendBridge.isConfigured
     val isSharedVault = page.rules.approvals > 1
@@ -56,10 +59,9 @@ internal fun FlexaSpendScreen(
     ScreenTitle("Flexa", "Checkout with ZEC, SOL or USDC")
 
     SettingsPanel("Pay with Flexa") {
-        QuietText(
-            "Pay in store with a live flexcode or online via QR without card numbers, " +
-                "pre-funded balances, or sharing private keys. Your device signs and broadcasts directly.",
-        )
+        QuietText("Use the merchant’s payment details in Send. Check the asset, network and exact amount before approval.")
+        if (configured) QuietText("For an in-store code, open Flexa Pay on this device.")
+        else QuietText("In-store codes require Zigs with Flexa enabled on Android or Seeker.")
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -82,58 +84,45 @@ internal fun FlexaSpendScreen(
 
     SettingsPanel("What others can see") {
         QuietText(
-            "ZEC payments show the amount and Flexa’s transparent address on chain. Public SOL and USDC also show the sending address. " +
-                "The Flexa app integration receives your wallet name, a hashed wallet ID and spendable balances.",
+            "ZEC payments show the amount and Flexa’s transparent address on chain. Public SOL and USDC also show the sending address.",
         )
+    }
+    if (configured) SettingsPanel("In-store checkout") {
+        QuietText("Opening Flexa Pay shares your wallet name, hashed wallet ID and spendable balances with Flexa.")
         Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(
-                checked = privacyAccepted,
-                onCheckedChange = {
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = privacyAccepted,
+                role = Role.Checkbox,
+                onValueChange = {
                     ZigsHapticGrammar.tick(view)
                     privacyAccepted = it
                 },
-            )
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(checked = privacyAccepted, onCheckedChange = null)
             Text(
                 "I understand Flexa receives my checkout session and IP when opened.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-
-    SettingsPanel(if (configured) "In-store checkout" else "Online checkout") {
-        if (configured) {
-            WalletAction(
-                "Open Flexa Pay",
-                enabled = !page.busy && privacyAccepted,
-                action = {
-                    ZigsHapticGrammar.select(view)
-                    val activity = context.findComponentActivity()
-                    if (activity == null) {
-                        statusMessage = "Unable to open Flexa from this window."
-                    } else {
-                        val opened = FlexaSpendBridge.openCheckout(
-                            activity = activity,
-                            walletId = walletId,
-                            walletName = walletName,
-                            balances = balances,
-                            onTransactionRequest = onTransactionRequest,
-                        )
-                        statusMessage = if (opened) null else "Flexa publishable key is not configured."
-                    }
-                },
-            )
-        } else {
-            QuietText(
-                "In-store codes are unavailable in this build. Use Send to review an online payment.",
-            )
+        WalletAction("Open Flexa Pay", enabled = !page.busy && privacyAccepted) {
+            ZigsHapticGrammar.select(view)
+            val activity = context.findComponentActivity()
+            statusMessage = when {
+                activity == null -> "Reopen Spend in the main Zigs window to start checkout."
+                FlexaSpendBridge.openCheckout(activity, walletId, walletName, balances, onTransactionRequest) -> null
+                else -> "Flexa Pay is unavailable. Ask the merchant for online payment details."
+            }
         }
+        statusMessage?.let { StatusText(it) }
+    }
+    SettingsPanel("Online checkout") {
+        QuietText("Have the merchant’s payment address ready. Opening Send starts a separate review.")
         WalletAction(
-            "Pay a Flexa QR / link via Send",
+            "Open Send for Flexa",
             primary = !configured,
             enabled = !page.busy,
             action = {
@@ -141,6 +130,5 @@ internal fun FlexaSpendScreen(
                 onPayViaSend()
             },
         )
-        statusMessage?.let { StatusText(it) }
     }
 }

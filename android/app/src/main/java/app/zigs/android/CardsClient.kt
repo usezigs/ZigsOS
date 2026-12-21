@@ -24,7 +24,21 @@ internal data class CardsPage(
     val funding: CardsFunding? = null, val review: CardsReview? = null, val pending: CardsPending? = null,
     val inventory: CardsInventory? = null, val balance: CardsBalance? = null, val observation: CardsObservation? = null,
     val submitting: Boolean = false,
-)
+    val quotedValueCents: Long? = null,
+) {
+    fun valueForRefresh(payer: String?): Long? {
+        if (payer == null || account?.payer != payer) return null
+        return funding?.takeIf { it.payer == payer }?.valueCents ?: quotedValueCents
+    }
+
+    fun withQuote(quote: CardsQuote) = copy(
+        account = checkNotNull(account).copy(order = quote.order),
+        funding = quote.funding,
+        quotedValueCents = quote.order?.valueCents ?: quote.funding?.valueCents,
+        review = null,
+        observation = null,
+    )
+}
 
 internal data class CardsPending(val payer: String, val orderId: String, val valueCents: Long)
 

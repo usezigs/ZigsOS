@@ -5407,8 +5407,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(displayed.value, null, wallet) {} } }
         }
-        if (activity.resources.configuration.screenWidthDp < 720) press("More")
-        selectWalletOption(activity, "Cards")
+        selectWalletOption(activity, "Spend")
         waitFor("Cards are not available yet")
         waitUntilHidden("Sign in to Cards")
         test.runOnMainSync { displayed.value = source.copy(cards = CardsPage(CardsAvailability.Enabled)) }
@@ -5417,6 +5416,7 @@ class WalletTransfersTest {
         waitFor("Sign in to Cards", AccessibilityNodeInfo.ACTION_CLICK)
         press("Restore card wallet")
         revealOnHome(activity, "Choose encrypted backup")
+        revealOnHome(activity, "Backup passphrase")
         waitFor("Backup passphrase", AccessibilityNodeInfo.ACTION_SET_TEXT)
         capture(activity, "cards-restore")
         val account = CardsAccount(null, issuerConnected = false, order = null)
@@ -5431,11 +5431,48 @@ class WalletTransfersTest {
             order = CardsOrderSummary(5_000, CardOrderState.Uncertain, "synthetic-card-order"))
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(
             account = connected.copy(issuerConnected = false))) }
-        waitFor("Connect to Laso", AccessibilityNodeInfo.ACTION_CLICK)
+        revealOnHome(activity, "Activate card account")
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(account = connected)) }
         revealOnHome(activity, "Payment outcome unknown")
+        revealOnHome(activity, "synthetic-card-order")
+        revealOnHome(activity, "Check order status")
         assertFalse(has("Approve & pay USDC"))
         capture(activity, "cards-connected")
+    }
+
+    @Test
+    fun cardsReturnKeepsOnlyTheValueForTheSamePayer() = withActivity { activity ->
+        val payer = NearBase58.encode(ByteArray(32) { 2 })
+        val account = CardsAccount(payer, issuerConnected = true, order = null)
+        val previous = CardsPage(CardsAvailability.Enabled, account, backupVerified = true,
+            funding = CardsFunding(10_000, payer, 10_000_001, 89_999_999))
+        val refreshed = previous.copy(funding = null, quotedValueCents = previous.valueForRefresh(payer))
+        assertNull(refreshed.valueForRefresh("another-payer"))
+        assertNull(refreshed.valueForRefresh(null))
+        var requested = 0L
+        val actions = CardsActions({ requested = it }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val page = activityPage().copy(cards = refreshed)
+        show(activity) { CardsOrderScreen(page, actions) }
+        revealBySwiping(activity, "Check price for $100")
+        assertNull(find("Send public USDC", AccessibilityNodeInfo.ACTION_CLICK))
+        press("Check price for $100")
+        assertEquals(10_000L, requested)
+    }
+
+    @Test
+    fun cardsCancelledOrderKeepsTheMostRecentQuote() = withActivity { activity ->
+        val payer = NearBase58.encode(ByteArray(32) { 2 })
+        val account = CardsAccount(payer, issuerConnected = true, order = null)
+        val previous = CardsPage(CardsAvailability.Enabled, account, backupVerified = true, quotedValueCents = 10_000)
+        val order = CardsOrderSummary(5_000, CardOrderState.Review, "synthetic-checkout")
+        val quoted = previous.withQuote(CardsQuote(order = order))
+        val cancelled = quoted.copy(account = account)
+        assertEquals(5_000L, cancelled.valueForRefresh(payer))
+        val actions = CardsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val page = activityPage().copy(cards = cancelled)
+        show(activity) { CardsOrderScreen(page, actions) }
+        revealBySwiping(activity, "Check price for $50")
+        assertNull(find("Check price for $100", AccessibilityNodeInfo.ACTION_CLICK))
     }
 
     @Test
@@ -5456,6 +5493,8 @@ class WalletTransfersTest {
         val actions = CardsActions({}, { renewed.value = it }, { approval.value = it }, {}, {}, {}, {}, {}, {},
             { readCard.value = it }, { fundSelection.value = it }, {})
         show(activity) { CardsOrderScreen(displayed.value, actions) }
+        revealBySwiping(activity, "50 USDC")
+        revealBySwiping(activity, "10.000001 USDC")
         revealBySwiping(activity, "39.999999 USDC")
         revealBySwiping(activity, "Send public USDC")
         press("Send public USDC")

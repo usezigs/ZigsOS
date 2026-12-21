@@ -405,7 +405,8 @@ internal class WalletViewModel(
 
     fun openCards() = cardsAction {
         val previous = state.value.cards
-        state.value = state.value.copy(cards = previous.copy(availability = CardsAvailability.Reading))
+        setCards(previous.copy(availability = CardsAvailability.Reading, funding = null,
+            quotedValueCents = previous.valueForRefresh(previous.account?.payer)))
         val availability = try { cardsClient.availability() } catch (_: IOException) { CardsAvailability.Unavailable }
         val identity = if (availability == CardsAvailability.Enabled) library.cardsIdentity() else null
         val account = if (identity != null && previous.account != null) {
@@ -414,7 +415,7 @@ internal class WalletViewModel(
                 null
             }
         } else null
-        if (identity != null && account != null) updateCards(identity, account, previous.funding)
+        if (identity != null && account != null) updateCards(identity, account)
         else state.value = state.value.copy(cards = CardsPage(availability, account, identity?.backupVerified == true))
     }
 
@@ -442,7 +443,7 @@ internal class WalletViewModel(
         val restored = readCardsBackup(uri, passphrase)
         val existing = library.cardsIdentity()
         require(existing == null || existing.payer == restored.payer) {
-            "This device already holds the key to a different card wallet."
+            "Funding paused. Choose the backup for the card wallet already on this device."
         }
         library.saveCardsIdentity(restored)
         updateCards(restored, cardsClient.signIn(restored))
@@ -475,10 +476,8 @@ internal class WalletViewModel(
         require(page.pending == null && (page.account?.order?.state?.canStartAnother != false)) {
             "Check the existing card order before starting another."
         }
-        val quote = cardsClient.quote(identity, cents)
-        require(page.account != null)
-        setCards(page.copy(account = page.account.copy(order = quote.order), funding = quote.funding,
-            review = null, observation = null))
+        setCards(page.copy(funding = null, quotedValueCents = cents))
+        setCards(page.withQuote(cardsClient.quote(identity, cents)))
     }
 
     fun reviewCardOrder(expected: CardsOrderSummary) = cardsAction {
@@ -579,7 +578,7 @@ internal class WalletViewModel(
         setCards(page.copy(balance = cardsClient.balance(identity, orderId)))
     }
 
-    private fun updateCards(identity: CardsIdentity, account: CardsAccount?, funding: CardsFunding? = null) {
+    private fun updateCards(identity: CardsIdentity, account: CardsAccount?) {
         var pending = library.cardsPending(identity.payer)
         val order = account?.order
         val tracked = if (pending != null && account?.payer == identity.payer && order?.id != pending.orderId) {
@@ -593,7 +592,7 @@ internal class WalletViewModel(
             pending = null
         }
         setCards(CardsPage(CardsAvailability.Enabled, account?.copy(order = tracked), identity.backupVerified,
-            funding = funding.takeIf { tracked == null && pending == null }, pending = pending))
+            pending = pending, quotedValueCents = state.value.cards.valueForRefresh(account?.payer)))
         if (account?.payer == identity.payer) refreshCardInventory(identity)
     }
 
