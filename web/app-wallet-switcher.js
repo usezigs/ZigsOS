@@ -1,6 +1,6 @@
 // Wallet context presentation only. Selection delegates to the existing application action.
 import { icon } from "./app-icons.js";
-import { el, netBadge, ruleText } from "./app-dom.js";
+import { el, netBadge, walletRelationship } from "./app-dom.js";
 import { positionOverviewPopover } from "./overview-popover.js";
 import { walletMark } from "./app-wallet-art.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
@@ -57,18 +57,23 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
   const menu = el("div", { class: "wallet-picker-menu", role: "menu", "aria-label": "Your wallets" },
   wallets.map((wallet) => {
     const selected = wallet.id === current.id;
+    const relationship = walletRelationship(wallet);
     const rule = Number.isInteger(wallet.t) && Number.isInteger(wallet.n)
-      ? wallet.t + " of " + wallet.n + " approvals" : "Approval rule unavailable";
+      && wallet.t > 0 && wallet.t <= wallet.n
+      ? wallet.t + " of " + wallet.n + (wallet.n === 1 ? " device" : " devices") + " required"
+      : "Approval rule unavailable";
     return el("button", { class: "wallet-picker-row", type: "button", role: "menuitemradio",
       "aria-checked": String(selected), tabindex: "-1", autofocus: selected, "data-name": wallet.name,
-      "data-key": "wallet-option-" + wallet.id, "data-wallet-id": wallet.id, onclick: (event) => {
+      "data-key": "wallet-option-" + wallet.id, "data-wallet-id": wallet.id,
+      "data-relationship": relationship || null, onclick: (event) => {
         close();
         if (!selected) pick(wallet.id, event);
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
     el("span", { class: "wallet-picker-title" }, wallet.name),
     plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(wallet).label) : null,
     el("span", { class: "wallet-picker-meta" }, netBadge(wallet),
-      el("span", { title: rule === "Approval rule unavailable" ? null : ruleText(wallet.t, wallet.n) }, rule))),
+      el("span", {}, rule),
+      relationship ? el("strong", {}, relationship) : null)),
     selected ? el("span", { class: "wallet-picker-selected" },
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
   }));

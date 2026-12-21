@@ -271,6 +271,12 @@ export const leavesOf = (ss) => Number.isFinite(ss.amount) ? ss.amount + finite(
 export const ruleText = (t, n) => t === 1
   ? (n === 1 ? "This device must approve each payment." : "Any one device can approve a payment.")
   : "Any " + t + " of " + n + " devices must approve each payment.";
+export function walletRelationship(wallet) {
+  if (wallet.movedTo && wallet.movedFrom) return "Replaced another wallet · Now superseded";
+  if (wallet.movedTo) return "Original wallet · Replacement created";
+  if (wallet.movedFrom) return "Replacement wallet";
+  return "";
+}
 export const groupName = (gid) => (state.groups.find((x) => x.id === gid) || {}).name || "the new wallet";
 // In a version 3 wallet the proposer is the seat in `by`. Before, it is the identity in
 // `createdBy`.

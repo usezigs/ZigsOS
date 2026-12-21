@@ -52,6 +52,15 @@ async function mount(context, page, theme) {
         onLink({ state: "open" });
         watches.get("groups/" + gid).at(-1).receive({ id: gid, exists: true, data: () => g });
       },
+      async details(action, index = -1) {
+        ui.tab = "settings";
+        const reads = watches.get("groups/" + gid + "/meta/wallet");
+        const request = reads.at(index);
+        if (action === "fail") request.fail?.();
+        if (action === "empty") request.receive({ exists: false });
+        (await import("/app-loop.js")).draw();
+        return { gid: state.gid, stopped: reads.map(read => read.stopped) };
+      },
       link(open) {
         const other = groups.find(group => group.id !== gid);
         onLink({ state: "retrying", code: 0, retryAt: Date.now() + 5000,
@@ -213,6 +222,22 @@ try {
       await reviewInvitation.press("Enter");
       await join(2).waitFor();
       assert.ok(await join(2).isVisible());
+
+      const before = await call("details", "fail");
+      const wallet = page.getByRole("region", { name: "Wallet", exact: true });
+      assert.ok(await wallet.getByText("Example guided wallet", { exact: true }).isVisible());
+      const detailsRetry = wallet.getByRole("button", { name: "Retry wallet details" });
+      await detailsRetry.press("Enter");
+      await settleOverview(page);
+      assert.ok(await isFocused(detailsRetry));
+      assert.equal(await detailsRetry.getAttribute("aria-disabled"), "true");
+      const after = await call("details", "empty", -2);
+      assert.equal(after.gid, before.gid);
+      assert.deepEqual(after.stopped.slice(-2), [true, false]);
+      assert.ok(await detailsRetry.isVisible(), "A stale response cannot clear the active retry");
+      await call("details", "empty");
+      assert.equal(await detailsRetry.count(), 0);
+      assert.ok(await isFocused(wallet.getByRole("button", { name: "Return to wallet" })));
     }
     assert.deepEqual(errors, []);
     await context.close();

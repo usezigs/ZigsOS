@@ -18,10 +18,10 @@ import {
 } from "./app-keystore.js";
 import { joinWalletLink, openChat } from "./app-links.js";
 import { balOf, MAINNET_ON, netOf } from "./app-chain.js";
-import { canWrite, closeSession, db, dbReady, openGroup, toApprove } from "./app-groups.js";
+import { canWrite, closeSession, db, dbReady, openGroup, toApprove, walletReadIssue } from "./app-groups.js";
 import {
   act, countBadge, dialogForm, el, guard, money, nameField, networkPick, newBadge,
-  ruleText, unreadable, unreadChip,
+  ruleText, unreadable, unreadChip, walletRelationship,
 } from "./app-dom.js";
 import { contactName, contactOf, joinChat, joinLinks, unreadIn } from "./app-messages.js";
 import { createGroup } from "./app-dkg.js";
@@ -510,7 +510,7 @@ function sideItem(g) {
   return el("button", {
     class: "side-item wallet-context" + (here ? " active" : ""), type: "button",
     "aria-label": [g.name || "Wallet", "Zcash " + netOf(g).label,
-      ruleText(g.t, g.n), n ? n + " to approve" : "", u ? u + " unread" : ""]
+      ruleText(g.t, g.n), walletRelationship(g), n ? n + " to approve" : "", u ? u + " unread" : ""]
       .filter(Boolean).join(", "),
     // With its sections in the list, the section is the page and the wallet the current item.
     "aria-current": here ? (walletShown() ? "true" : "page") : null, "data-key": "wallet-" + g.id,
@@ -528,7 +528,8 @@ function sideItem(g) {
   el("span", { class: "side-label" }, el("span", { class: "side-name" }, g.name),
     plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(g).label) : null,
     el("span", { class: "side-network" }, "Zcash " + netOf(g).label), rule,
-    g.movedTo ? el("span", { class: "side-meta" }, moveWord(g)) : null),
+    g.movedTo ? el("span", { class: "side-meta" }, moveWord(g))
+      : g.movedFrom ? el("span", { class: "side-meta" }, walletRelationship(g)) : null),
   el("span", { class: "side-tail" }, unreadChip(u), count));
 }
 
@@ -979,6 +980,25 @@ export function browserSettings(...extra) {
   return group;
 }
 
+function walletAccessRow() {
+  const selected = state.gid;
+  const name = state.g?.name || state.groups.find(group => group.id === selected)?.name;
+  const title = selected ? name || "Selected wallet" : "No wallet selected";
+  const issue = walletReadIssue;
+  if (issue && issue.gid === selected) {
+    return settingsRow(title, el("span", { role: "status", id: "wallet-read-status" },
+      issue.retry ? "Could not load wallet details. Check your connection and try again."
+        : "Reading wallet details again…"),
+    el("button", { class: "btn sm", type: "button", "data-key": "retry-wallet-details",
+      "aria-describedby": "wallet-read-status", "aria-disabled": issue.retry ? null : "true",
+      onclick: issue.retry }, "Retry wallet details"));
+  }
+  return settingsRow(title, selected ? "Return to this wallet to review its setup or access status."
+    : "Open a wallet to see its description, address and approval requirements.",
+  el("button", { class: "btn sm", type: "button", "data-key": "return-to-wallet",
+    onclick: () => { ui.tab = "overview"; render(); } }, selected ? "Return to wallet" : "Choose wallet"));
+}
+
 export function settingsWorkspace() {
   return el("div", workspacePage("settings", "page preferences-page"),
     el("header", { class: "preferences-heading" },
@@ -986,11 +1006,7 @@ export function settingsWorkspace() {
       el("p", { class: "muted" }, "Manage your wallet and preferences.")),
     generalSettings(),
     browserSettings(),
-    settingsGroup("Wallet", settingsRow(state.g ? "Wallet details unavailable" : "No wallet selected",
-      state.g ? "Return to this wallet to review its setup or access status."
-        : "Open a wallet to see its description, address and approval requirements.",
-      el("button", { class: "btn sm", type: "button", onclick: () => { ui.tab = "overview"; render(); } },
-        state.g ? "Return to wallet" : "Choose wallet")), walletSecuritySetting()),
+    settingsGroup("Wallet", walletAccessRow(), walletSecuritySetting()),
     planSettings(), helpView(), labsSettings());
 }
 
@@ -1011,6 +1027,7 @@ function walletRow(g, tab = "overview") {
   const unread = newBadge(unreadIn(g.id));
   const status = walletStatusBadge(g, bal, seats);
   const identity = el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
+    g.movedFrom ? el("span", { class: "small muted" }, walletRelationship(g)) : null,
     el("span", { class: "ri-sub" },
       el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
       el("span", { class: tab === "overview" ? "sr-only" : "" }, " · "),
@@ -1286,7 +1303,9 @@ const names = (from) => [nameField("my-name", "", from ? undefined : ui.createDr
   el("label", { class: "field" }, el("span", {}, from ? "New wallet name" : "Wallet name"),
     el("input", { class: "input", id: "g-name", name: "name", maxlength: "40",
       placeholder: from ? from.name : "My wallet", value: from ? "" : ui.createDraft?.name ?? "",
-      autocomplete: "off" }))];
+      autocomplete: "off" }),
+    from ? el("span", { class: "small muted" },
+      "Leave blank to keep “" + from.name + "”. The new wallet will be marked as the replacement.") : null)];
 // `note`: the id of the line that says what the numbers mean, for a screen reader.
 const number = (label, id, name, value, note) => el("label", { class: "field" },
   el("span", {}, label), el("input", { class: "input", id, name, type: "number", min: "1",

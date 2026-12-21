@@ -127,8 +127,10 @@ async function checkUnsupportedHistory(page, mode) {
   await settleOverview(page);
   const overview = page.locator("#panel-overview .overview-hero");
   assert.ok(await overview.locator('[data-key="overview-receive"]').isEnabled(), mode + ": receive is available");
-  assert.ok(await overview.getByRole("img", { name: "Balance history is unavailable for this wallet" }).isVisible(),
-    mode + ": honest unavailable-history state is visible");
+  const reason = mode === "private" ? "History is off in private sessions."
+    : "Balance history is available on Mainnet only.";
+  assert.ok(await overview.getByText(reason, { exact: true }).isVisible(),
+    mode + ": the history limitation names the session or network");
   assert.equal(await overview.locator(".portfolio-chart-line").count(), 0, mode + ": no invented chart line");
   assert.match(await overview.innerText(), /Total balance/);
 }

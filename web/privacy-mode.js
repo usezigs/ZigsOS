@@ -34,7 +34,7 @@ function syncButton(btn, hidden) {
 }
 
 function applyPrivacyMode(hidden) {
-  if (hidden && document.activeElement?.closest?.(".portfolio-chart-plot,.portfolio-chart-ranges")) {
+  if (hidden && document.activeElement?.closest?.(".portfolio-chart-plot,.portfolio-chart-ranges,.portfolio-by-date")) {
     document.getElementById(BTN_ID)?.focus({ preventScroll: true });
   }
   document.documentElement.dataset.privacyMode = hidden ? "hidden" : "visible";

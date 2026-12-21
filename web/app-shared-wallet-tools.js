@@ -55,14 +55,20 @@ export function routeVisibilityPanel(route, action = "payment", scope = "send-re
   const audience = choices.find(([value]) => previous === value)?.[0] || "outside";
   const preview = visibilityPreview({ route, audience, action });
   const entries = (visible) => visible.map((copy) => el("li", {}, copy));
-  const list = el("ul", { "aria-live": "polite", "aria-atomic": "true" }, entries(preview.visible));
+  const list = el("ul", {}, entries(preview.visible));
+  const status = el("span", { class: "sr-only", role: "status" });
   const select = el("select", { id: key, class: "input", "data-key": key,
-    onchange: (event) => list.replaceChildren(...entries(visibilityPreview({ route,
-      audience: event.target.value, action }).visible)) },
+    onchange: (event) => {
+      const { value, selectedOptions } = event.target;
+      const { visible } = visibilityPreview({ route, audience: value, action });
+      list.replaceChildren(...entries(visible));
+      status.textContent = selectedOptions[0].textContent + ". " + visible[0]
+        + (visible.length > 1 ? ". More details below." : ".");
+    } },
   choices.map(([value, label]) => el("option", { value, selected: value === audience }, label)));
   return el("section", { class: "business-section visibility-preview" },
     el("h3", {}, "Visibility preview"), el("label", { class: "field" }, el("span", {}, "Audience"), select),
-    el("p", { class: "small" }, preview.label), list, el("p", { class: "small muted" }, preview.notice));
+    el("p", { class: "small" }, preview.label), status, list, el("p", { class: "small muted" }, preview.notice));
 }
 function readRequests(walletId) {
   if (ui.tab !== "requests" || state.gid !== walletId || requestReads.get(walletId)?.loading) return;

@@ -47,6 +47,16 @@ async function retained(page) {
 
 async function plot(page) {
   await history(page);
+  const historyDetails = page.locator(".portfolio-by-date");
+  await historyDetails.locator("summary").press("Enter");
+  await page.waitForFunction(() => document.querySelector(".portfolio-by-date output").textContent.includes("$238.00"));
+  await historyDetails.locator("summary").focus();
+  await page.keyboard.press("h");
+  await retained(page);
+  assert.ok(await historyDetails.isHidden());
+  assert.ok(await page.locator(toggle).evaluate(n => n === document.activeElement));
+  await page.keyboard.press("h");
+  await historyDetails.locator("summary").press("Enter");
   const slider = page.getByRole("slider", { name: "Explore portfolio history" });
   await slider.press("Home");
   await page.waitForFunction(() => document.querySelector(".portfolio-chart-value")
@@ -173,6 +183,8 @@ async function enlarged(page) {
   const panel = page.locator("#panel-portfolio");
   await panel.waitFor();
   await settleOverview(page);
+  assert.ok(await panel.locator(".pa-scope").evaluate(node =>
+    parseFloat(getComputedStyle(node).fontSize) >= 29 && node.scrollWidth <= node.clientWidth + 1));
   for (const hidden of [false, true]) {
     if (hidden) await page.locator(toggle).click();
     assert.equal(await panel.evaluate(n => document.documentElement.scrollWidth <= innerWidth
@@ -196,6 +208,27 @@ async function check(width, height, theme) {
   await balances(page);
   const panel = page.locator("#panel-overview");
   await precision(page);
+  if (width === 320) {
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await settleOverview(page);
+    const sizes = await panel.evaluate(root => {
+      const elements = [".asset-title h3", ".asset-balance-block .money.xl", ".privacy-badge",
+        ".overview-all-activity", ".overview-all-approvals", ".side-legend", ".asset-balance.unknown",
+        ".openglass-balance-stat > strong"];
+      return Object.fromEntries(elements.map(selector => {
+        const nodes = [...root.querySelectorAll(selector)].filter(n => n.clientWidth);
+        const size = Math.min(...nodes.map(n => parseFloat(getComputedStyle(n).fontSize)));
+        return [selector, nodes.length ? [size, nodes.every(n => n.scrollWidth <= n.clientWidth + 1)] : null];
+      }));
+    });
+    for (const [name, measure] of Object.entries(sizes)) {
+      if (measure) assert.ok(measure[0] >= 24 && measure[1], name + " " + JSON.stringify(sizes));
+    }
+    assert.ok(sizes[".asset-title h3"] && sizes[".overview-all-activity"]);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    await settleOverview(page);
+  }
   const action = page.locator('[data-key="overview-receive"]');
   const box = await action.boundingBox();
   assert.match(await panel.ariaSnapshot(), /12\.789/);

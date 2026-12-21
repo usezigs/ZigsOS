@@ -62,6 +62,36 @@ async function marbles() {
   check(JSON.stringify(still) === JSON.stringify(await pixels()), 'reduced motion preserves a crisp still');
   await capture('transparent-marbles');
 }
+async function recordedDates() {
+  const dates = await page.evaluate(() => {
+    const props = globalThis.__chartProps;
+    const start = new Date(2025, 0, 4, 9).getTime();
+    const observations = Array.from({ length: 300 }, (_, index) =>
+      ({ ...props.observations[0], at: start + index * 60000, value: index }));
+    const now = new Date(2025, 0, 6, 9).getTime();
+    observations.push({ ...props.observations[0], at: now, value: 600 });
+    globalThis.__chart.update({ ...props, observations, now, range: "1D" });
+    return { previous: "2025-01-04", gap: "2025-01-05" };
+  });
+  const view = page.locator(".portfolio-by-date");
+  await view.locator("summary").press("Enter");
+  const day = view.locator("input");
+  const time = view.locator("select");
+  const value = view.locator("output");
+  await page.waitForFunction(() => document.querySelector(".portfolio-by-date output").textContent.includes("$600.00"));
+  check(await day.getAttribute("min") === dates.previous, "Date search starts at the first recorded observation");
+  await day.fill(dates.previous);
+  await day.dispatchEvent("change");
+  check(await time.locator("option").count() === 300, "All original times are available outside the sampled plot");
+  await time.selectOption({ index: 123 });
+  check((await value.textContent()).includes("$123.00"), "Calendar reports an original observation");
+  await day.fill(dates.gap);
+  await day.dispatchEvent("change");
+  check(await time.isHidden() && await value.textContent() === "No balance recorded on this date.",
+    "A day without observations clears the previous value");
+  await view.locator("summary").press("Enter");
+}
+
 async function chart() {
   await page.evaluate(async () => {
     const { createPortfolioChart } = await import('/portfolio-chart.js');
@@ -99,10 +129,48 @@ async function chart() {
     'Incidental mouse movement retains the keyboard selection');
   await plot.press('ArrowDown');
   check((await plot.getAttribute('aria-valuetext')).includes('$200.00'), 'Down reads the prior observation');
-  await plot.press('Escape');
+  await page.evaluate(() => {
+    const props = globalThis.__chartProps;
+    globalThis.__chart.update({ ...props, failed: false, priceError: null,
+      current: { ...props.current, value: 291 } });
+  });
+  check(await page.getByText("Updated balance available", { exact: true }).isVisible()
+    && (await plot.getAttribute("aria-valuetext")).includes("$200.00"), "Inspection keeps the selected value and flags incoming data");
+  await plot.press("Escape");
+  check(await page.locator(".portfolio-chart-value").textContent() === "$291.00",
+    "Escape restores the most recent balance");
+  const period = page.getByRole("button", { name: "1D", exact: true });
+  await page.getByRole("button", { name: "1W", exact: true }).evaluate(button => { button.disabled = true; });
+  await period.press("ArrowRight");
+  check(await page.getByRole("button", { name: "1M", exact: true }).evaluate(node =>
+    node === document.activeElement), "Range keyboard navigation skips disabled periods");
+  await page.getByRole("button", { name: "1W", exact: true }).evaluate(button => { button.disabled = false; });
+  const changes = await page.evaluate(async () => {
+    // Let the previous key's scheduled click settle before observing a new frame.
+    await new Promise(requestAnimationFrame);
+    const props = globalThis.__chartProps;
+    const select = props.onRange;
+    const ranges = [];
+    props.onRange = range => { ranges.push(range); select(range); };
+    for (const key of ["ArrowRight", "End", "Home"]) {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    }
+    await new Promise(requestAnimationFrame);
+    props.onRange = select;
+    return ranges;
+  });
+  check(changes.join() === "1D", "Repeated range keys in one frame apply only the final period");
+  await page.evaluate(() => {
+    globalThis.__chart.update({ ...globalThis.__chartProps, priceError: "offline", retryAfterMs: 900 });
+  });
+  const retry = page.locator(".portfolio-retry");
+  check(await retry.isDisabled() && await retry.textContent() === "Try again", "Retry keeps its accessible name during cooldown");
+  await page.getByText("Retry available", { exact: true }).waitFor({ state: "attached" });
+  check(await retry.isEnabled(), "Retry announces availability when enabled");
   await page.getByRole('button', { name: '1D', exact: true }).click();
   check(await page.getByRole('button', { name: '1D', exact: true }).getAttribute('aria-pressed') === 'true', 'chart ranges remain functional');
   await capture('chart-history');
+  await recordedDates();
   await page.evaluate(async () => {
     const { valuePortfolio } = await import('/portfolio-model.js');
     const now = Date.now();
@@ -743,7 +811,32 @@ async function overview() {
 try {
   await overviewFixture(context, page, { messaging: true, staticChain: true });
   await marbles(); await chart(); await reveal(); await swap(); await overview();
-  await relief(); await compactHeader(); await enlargedHeader(); await similarWalletNames();
+  await relief(); await compactHeader(); await enlargedHeader();
+  await page.evaluate(async () => {
+    const { state } = await import('/app-state.js');
+    state.g.name = 'Operations';
+    const id = 'ad'.repeat(10);
+    state.groups = [{ ...state.g, movedTo: id }, { ...state.g, id, movedFrom: state.g.id }];
+    (await import('/app-loop.js')).draw();
+  });
+  const picker = page.locator('.wallet-picker-trigger').first();
+  await picker.press('Enter');
+  const menu = page.locator('#wallet-switch-menu');
+  await menu.waitFor();
+  check(await menu.getByText('Original wallet · Replacement created').isVisible()
+    && await menu.getByText('Replacement wallet', { exact: true }).isVisible(),
+    'Same-name wallets expose the replacement relationship');
+  check(await menu.getByText(/2 of 3 devices required/).count() === 2,
+    'Both approval rules are visible before selection');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const search = page.locator('.command-menu-input');
+  await search.fill('replacement wallet');
+  check(await page.locator('.command-menu-option').count() === 1
+    && (await page.locator('.command-menu-option').textContent()).includes('Replacement wallet'),
+    'Command search distinguishes the successor from its original');
+  await search.press('Escape');
+  await similarWalletNames();
   await keyboardClearance();
   await enlargedSwitcher();
   check(errors.length === 0, 'no browser runtime errors: ' + errors.join(', '));

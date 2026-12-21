@@ -153,6 +153,8 @@ body {
   .portfolio-change-value,
   .portfolio-chart-plot,
   .portfolio-chart-ranges,
+  .portfolio-by-date,
+  .portfolio-pending,
   .portfolio-chart > .sr-only[role="status"],
   .portfolio-value[data-valuation-state="known"],
   .portfolio-usd,

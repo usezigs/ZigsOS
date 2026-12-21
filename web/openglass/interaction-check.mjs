@@ -45,7 +45,21 @@ try {
   const selection = await activeCommand.innerText();
   await search.fill("");
   check(await activeCommand.innerText() === selection, "Clearing search keeps the selected command");
-  await page.locator(".command-menu-tabs").getByText("Switch wallet", { exact: true }).click();
+  const wallets = page.locator(".command-menu-tabs").getByText("Switch wallet", { exact: true });
+  await wallets.press("Space");
+  check(await wallets.evaluate(node => node === document.activeElement
+    && node.getAttribute("aria-pressed") === "true"), "Changing group keeps focus on that filter");
+  const highlights = await search.evaluate(input => {
+    const records = new MutationObserver(() => {});
+    records.observe(document.querySelector(".command-menu-list"), {
+      subtree: true, attributes: true, attributeFilter: ["aria-selected"],
+    });
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    const count = records.takeRecords().length;
+    records.disconnect();
+    return count;
+  });
+  check(highlights === 2, "Only the previous and next results change selection");
   await search.fill("wallet");
   check(await activeCommand.locator(".command-menu-label").evaluate(label =>
     label.firstChild.textContent === "Wallet"), "Exact wallet name outranks a retained partial match");

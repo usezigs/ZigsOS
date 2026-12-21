@@ -60,7 +60,8 @@ function places() {
 function wallets() {
   return [...doc.querySelectorAll('#wallet-switch-menu [role="menuitemradio"]')]
     .filter(usable)
-    .map(node => ({ label: words(node.dataset.name ?? ""),
+    .map(node => ({ label: words(node.dataset.name ?? ""), detail: node.dataset.relationship,
+      alias: node.dataset.relationship?.split(" · ")[0],
       group: "Switch wallet", glyph: "wallet", current: node.getAttribute("aria-checked") === "true",
       find: finder("#wallet-switch-menu", "data-key", node.dataset.key ?? "") }));
 }
@@ -116,7 +117,7 @@ function option(command, index) {
   if (command.group !== "Go to") {
     const group = doc.createElement("span");
     group.className = "command-menu-group";
-    group.textContent = command.group;
+    group.textContent = [command.group, command.detail].filter(Boolean).join(" · ");
     label.append(group);
   }
   if (command.current) {
@@ -144,9 +145,8 @@ function renderTabs() {
     btn.setAttribute("aria-pressed", name === activeGroup ? "true" : "false");
     btn.addEventListener("click", () => {
       activeGroup = name;
-      renderTabs();
+      for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab === btn));
       draw();
-      input.focus();
     });
     return btn;
   }));
@@ -165,7 +165,9 @@ function draw() {
   }))
     .filter(entry => entry.rank >= 0).sort((a, b) => b.exact - a.exact || a.rank - b.rank)
     .map(entry => entry.command);
-  active = query ? 0 : Math.max(0, shown.indexOf(previous));
+  const retained = shown.indexOf(previous);
+  const exactMatch = shown[0]?.label.toLowerCase() === exact;
+  active = exactMatch ? 0 : Math.max(0, retained);
   list.replaceChildren(...shown.map(option));
   list.hidden = shown.length === 0;
   dialog.querySelector(".command-menu-empty").hidden = shown.length > 0;
@@ -173,17 +175,20 @@ function draw() {
 }
 
 function mark() {
-  [...list.children].forEach((row, index) =>
-    row.setAttribute("aria-selected", index === active ? "true" : "false"));
   const row = list.children[active];
   if (row) input.setAttribute("aria-activedescendant", row.id);
   else input.removeAttribute("aria-activedescendant");
-  row?.scrollIntoView({ block: "nearest" });
+  if (!row) return;
+  const item = row.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+  if (item.top < bounds.top || item.bottom > bounds.bottom)
+    row.scrollIntoView({ block: "nearest" });
 }
 
 function select(index) {
   if (index === active || !shown[index]) return;
+  list.children[active]?.setAttribute("aria-selected", "false");
   active = index;
+  list.children[active].setAttribute("aria-selected", "true");
   mark();
 }
 

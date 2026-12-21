@@ -2,7 +2,7 @@
 import { PORTFOLIO_RANGES, portfolioMoney, portfolioPoints,
   samplePortfolio } from "./portfolio-model.js";
 import { nearestPortfolioPoint, portfolioGeometry } from "./portfolio-geometry.js";
-import { portfolioChartDom } from "./portfolio-chart-dom.js";
+import { historyByDate, portfolioChartDom } from "./portfolio-chart-dom.js";
 import { PortfolioChartMotion } from "./portfolio-chart-motion.js";
 import { portfolioEndpointContent, portfolioHeaderContent,
   portfolioStateContent } from "./portfolio-chart-content.js";
@@ -17,8 +17,11 @@ class PortfolioChart {
   constructor(props) {
     this.props = props;
     this.dom = portfolioChartDom(PORTFOLIO_RANGES);
-    this.width = 600; this.height = HEIGHT; this.summaryWidth = 0; this.selected = -1; this
-      .signature = "";
+    this.updateHistory = historyByDate(this.dom.root);
+    this.width = 600; this.height = HEIGHT; this.summaryWidth = 0; this.selected = -1;
+    this.signature = "";
+    this.rangeFrame = 0;
+    this.largestValue = 0;
     this.retryTimer = 0; this.retryUntil = 0;
     /** @type {Props|null} */
     this.pendingProps = null;
@@ -64,22 +67,31 @@ class PortfolioChart {
    * @param {number} width @param {number} height */
   resize(width, height) {
     const at = this.motion.target.vertices[this.selected]?.point.at;
-    this.width = width; this.height = height; this.rebuildGeometry();
+    this.width = width; this.height = height; this.drawGeometry();
     this.selected = this.motion.target.vertices.findIndex((vertex) => vertex.point.at === at);
     this.motion.selected = this.selected; this.updateHeader(); this.fitValue();
   }
   bindRanges() {
-    this.dom.buttons.forEach((button, index) => {
-      button.addEventListener("click", () => this.props.onRange(
-        /** @type {Range} */ (button.dataset.range)), { signal: this.abort.signal });
+    this.dom.buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        cancelAnimationFrame(this.rangeFrame);
+        this.props.onRange(/** @type {Range} */ (button.dataset.range));
+      }, { signal: this.abort.signal });
       button.addEventListener("keydown", (ev) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
         ev.preventDefault();
-        const count = this.dom.buttons.length;
+        const enabled = this.dom.buttons.filter(item => !item.disabled && !item.hidden);
+        const count = enabled.length, index = enabled.indexOf(button);
+        if (index < 0) return;
         const step = ev.key === "ArrowLeft" ? -1 : 1;
         const at = ev.key === "Home" ? 0 : ev.key === "End" ? count - 1
           : (index + step + count) % count;
-        this.dom.buttons[at].focus(); this.dom.buttons[at].click();
+        const next = enabled[at];
+        next.focus();
+        cancelAnimationFrame(this.rangeFrame);
+        this.rangeFrame = requestAnimationFrame(() => {
+          if (!next.hidden && !next.disabled) next.click();
+        });
       }, { signal: this.abort.signal });
     });
   }
@@ -148,8 +160,7 @@ class PortfolioChart {
     if (!this.measure || this.dom.root.dataset.valueStatus === "unavailable") return;
     const styles = getComputedStyle(value);
     const base = parseFloat(styles.getPropertyValue("--portfolio-balance-base")) || 46;
-    const values = this.props.observations.map((p) => p.value);
-    const largest = Math.max(this.props.current.value ?? 0, ...values);
+    const largest = Math.max(this.props.current.value ?? 0, this.largestValue);
     this.measure.font = `${styles.fontWeight} ${base}px ${styles.fontFamily}`;
     const measured = this.measure.measureText(portfolioMoney(largest)).width;
     const fitted = Math.min(base, base * (this.summaryWidth - 4) / Math.max(1, measured));
@@ -157,11 +168,18 @@ class PortfolioChart {
   }
   updateRetry() {
     const remaining = Math.max(0, this.retryUntil - performance.now());
-    this.dom.retry.disabled = this.props.loading || remaining > 0;
-    this.dom.retry.textContent = this.props.loading ? "Retrying…" : remaining > 0
-      ? `Try again in ${Math.ceil(remaining / 1000)}s` : "Try again";
-    if (this.props.failed && remaining > 0) this.retryTimer = window.setTimeout(
-      () => this.updateRetry(), Math.min(1000, remaining));
+    const { retry, countdown, retryStatus } = this.dom;
+    const wasDisabled = retry.disabled;
+    retry.disabled = this.props.loading || remaining > 0;
+    if (retry.hidden || retry.disabled) retryStatus.textContent = "";
+    else if (wasDisabled) retryStatus.textContent = "Retry available";
+    countdown.textContent = "";
+    if (retry.hidden) return;
+    if (this.props.loading) { countdown.textContent = "Retrying…"; return; }
+    if (remaining <= 0) return;
+    countdown.textContent = Math.ceil(remaining / 1000) + "s";
+    this.retryTimer = window.setTimeout(
+      () => this.updateRetry(), Math.min(1000, Math.ceil(remaining)));
   }
   /** @param {string} key */
   key(key) {
@@ -174,13 +192,20 @@ class PortfolioChart {
     this.select(index);
   }
   rebuildGeometry() {
-    const { props, dom } = this;
+    const { props } = this;
+    this.largestValue = props.observations.reduce((max, p) => Math.max(max, p.value), 0);
     const points = samplePortfolio(portfolioPoints(props.observations, props.range, props.now));
-    const key = [props.range, this.width, this.height, points.length,
-      points.map((p) => p.at + ":" + p.value + ":" + p.breakBefore).join(",")].join("|");
+    const key = [props.range, ...points.map(p =>
+      [p.at, p.value, p.scope, p.breakBefore].join(":"))].join("|");
     if (key === this.signature) return;
-    this.signature = key; this.selected = -1;
-    this.motion.shape(portfolioGeometry(points, this.width, this.height));
+    this.signature = key;
+    this.selected = -1;
+    this.points = points;
+    this.drawGeometry();
+  }
+  drawGeometry() {
+    const { props, dom } = this;
+    this.motion.shape(portfolioGeometry(this.points, this.width, this.height));
     dom.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     dom.svg.setAttribute("width", String(this.width));
     dom.svg.setAttribute("height", String(this.height));
@@ -194,6 +219,7 @@ class PortfolioChart {
     const content = portfolioStateContent(props, count);
     const hasHistory = props.observations.length >= 2;
     const verifiedZero = !props.current.missing.length && props.current.value === 0;
+    this.updateHistory(props.observations);
     this.paintHistory(count);
     this.paintFunding(content, hasHistory);
     this.paintInteraction(count, hasHistory);
@@ -268,12 +294,20 @@ class PortfolioChart {
   }
   /** @param {Props} props */
   update(props) {
+    if (this.selected >= 0 && props.range === this.props.range) {
+      this.pendingProps = props;
+      const current = this.props.current, next = props.current;
+      const changed = current.value !== next.value
+        || current.missing.join() !== next.missing.join();
+      const message = changed ? "Updated balance available" : "";
+      if (this.dom.pending.textContent !== message) this.dom.pending.textContent = message;
+      return;
+    }
+    this.pendingProps = null;
+    this.dom.pending.textContent = "";
     this.dom.attribution.hidden = !props.priceSource;
     this.dom.attribution.textContent = props.priceSource === "kraken"
       ? "USD quotes from Kraken · bid/ask midpoint at retrieval" : "Data provided by CoinGecko";
-    if (this.selected >= 0 && props.range === this.props.range) {
-      this.pendingProps = props; return;
-    }
     this.props = props; this.rebuildGeometry(); this.paintState(); this.updateHeader();
     this.fitValue();
     this.dom.buttons.forEach((button) => button.setAttribute("aria-pressed",
@@ -285,6 +319,7 @@ class PortfolioChart {
     this.motion.destroy(); this.observer.disconnect(); this.interaction.destroy();
     this.abort.abort();
     cancelAnimationFrame(this.resizeFrame);
+    cancelAnimationFrame(this.rangeFrame);
     clearTimeout(this.retryTimer);
     this.dom.root.remove();
   }

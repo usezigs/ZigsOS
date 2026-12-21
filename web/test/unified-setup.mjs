@@ -1662,7 +1662,7 @@ for (const text of [inviteMessage(link), plain.invite, chatMessage(link)]) {
   assert.doesNotMatch(text, /password|user name/i);
 }
 // The invite cards of a wallet and of a chat say the same to the sender.
-const SENDER = new RegExp("\\. Tell "
+const SENDER = new RegExp("Tell "
   + "(each person who joins|each person who opens it|your contact) to open the "
   + "link in Safari or Chrome\\. The browser of a chat app or a private window can delete the key");
 assert.match(pageText(), SENDER, "the invite card of a wallet");

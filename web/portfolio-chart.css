@@ -20,13 +20,15 @@
   font:500 38px/1.1 var(--sans); letter-spacing:-.035em; height:auto;
   font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere;
   min-height:1.12em; display:block; text-wrap:balance; }
-.portfolio-chart-status { display:flex; align-items:center; gap:8px; }
+.portfolio-chart-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.portfolio-countdown,.portfolio-pending { font:500 .8125rem/1.4 var(--sans); color:var(--muted); }
+.portfolio-countdown:empty { display:none; }
 .portfolio-chart .portfolio-chart-change { display:flex; flex:1; min-width:0; align-items:baseline; gap:6px; flex-wrap:wrap;
   min-height:24px; margin:0; font:400 .75rem/1.5 var(--sans); overflow-wrap:anywhere; }
 .portfolio-change-value { color:var(--chart-color); font-weight:600; }
 .portfolio-change-label { color:var(--muted); }
 .portfolio-chart-date { position:absolute; top:0; right:6px; z-index:1; margin:0;
-  color:var(--muted); font:400 10px/16px var(--sans); opacity:0; pointer-events:none;
+  color:var(--muted); font:400 .75rem/1.35 var(--sans); opacity:0; pointer-events:none;
   background:var(--sunk); padding:0 3px; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-date { opacity:1; }
 .portfolio-chart-plot { position:relative; height:96px; width:100%; color:var(--chart-color);
@@ -96,7 +98,7 @@
 .portfolio-chart[data-history=single] .portfolio-chart-endpoints>span:empty { display:none; }
 .portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:var(--r-sm);
   background:var(--panel); color:var(--text);
-  font:500 11px/18px var(--sans); text-decoration:underline; text-underline-offset:3px;
+  font:500 .8125rem/1.4 var(--sans); text-decoration:underline; text-underline-offset:3px;
   min-width:44px; min-height:44px; padding:8px 10px; white-space:nowrap; cursor:pointer; }
 .portfolio-retry:disabled { color:var(--muted); cursor:default; text-decoration:none; }
 .portfolio-chart-status:has(.portfolio-retry:not([hidden])) { margin-bottom:6px; }
@@ -158,3 +160,11 @@
 
 /* The balance heading no longer reserves space for the removed information control. */
 #panel-overview .portfolio-chart-heading { padding-right:0; }
+
+.portfolio-by-date { margin-top:4px; font:var(--font-label); overflow-wrap:anywhere; }
+.portfolio-by-date summary { padding-block:12px; min-height:44px; cursor:pointer; }
+.portfolio-by-date p { color:var(--muted); margin:0 0 8px; }
+.portfolio-by-date .input { width:100%; min-width:0; margin-bottom:8px; height:auto; min-height:44px; }
+.portfolio-by-date :is(select,input) { font-size:1rem; }
+.portfolio-by-date output { font-variant-numeric:tabular-nums; }
+.portfolio-by-date[hidden],.portfolio-by-date select[hidden] { display:none; }

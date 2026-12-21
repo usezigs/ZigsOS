@@ -528,6 +528,8 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
   const detailsCol = el("div", { class: "receive-asset-details" },
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
+    asset === "usdc" ? el("p", { class: "small receive-only" },
+      "Private USDC cannot be moved to a public account in Zigs. Send it only to another private Solana address.") : null,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
     address && !first ? receiveLearnMore(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })

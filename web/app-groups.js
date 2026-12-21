@@ -274,6 +274,46 @@ export function learnNetwork() {
   if (state.g.network !== before) dropChain();
 }
 
+// Replace only the failed wallet metadata listener. Reopening the group would also
+// reset the chain, drafts and setup progress, and could race an active sync.
+export let walletReadIssue = null;
+function watchWalletDetails(gid) {
+  let stop, attempt = 0;
+  function subscribe() {
+    const id = ++attempt;
+    const current = () => id === attempt && state.gid === gid;
+    const failed = () => {
+      if (!current()) return;
+      walletReadIssue = { gid, retry };
+      render();
+    };
+    function retry() {
+      if (!current() || walletReadIssue?.retry !== retry) return;
+      walletReadIssue = { gid, retry: null };
+      subscribe();
+      render();
+    }
+    stop?.();
+    stop = sdb.doc("groups/" + gid + "/meta/wallet").onSnapshot((d) => {
+      if (!current()) return;
+      if (walletReadIssue && document.activeElement?.dataset?.key === "retry-wallet-details") {
+        focusAfter("return-to-wallet", true, {
+          from: "retry-wallet-details", tab: "settings", fallback: "panel-settings",
+        });
+      }
+      walletReadIssue = null;
+      raw.wallet = d.exists ? d.data() : null;
+      refilter();
+    }, failed);
+  }
+  subscribe();
+  return () => {
+    attempt++;
+    walletReadIssue = null;
+    stop?.();
+  };
+}
+
 export function openGroup(gid, { preserveHash = false } = {}) {
   if (gid !== state.gid) {
     closeReceive();
@@ -328,10 +368,7 @@ export function openGroup(gid, { preserveHash = false } = {}) {
     raw.sessions = m;
     Object.assign(state, { sessionsLoaded: true, sessionsFailed: false });
   }, () => { state.sessionsFailed = true; render(); }));
-  unsubGroup.push(sdb.doc(base + "/meta/wallet").onSnapshot((d) => {
-    raw.wallet = d.exists ? d.data() : null;
-    refilter();
-  }));
+  unsubGroup.push(watchWalletDetails(gid));
   solWatch();
   render();
 }

@@ -30,7 +30,7 @@
   text-align:left; cursor:pointer; box-shadow:none; transition:var(--transition-surface); }
 .wallet-picker-row>.symbol { flex:none; width:20px; height:20px; color:var(--muted); }
 .wallet-picker-copy { display:grid; gap:4px; min-width:0; flex:1; }
-.wallet-picker-title { font:500 .875rem/1.45 var(--sans); overflow-wrap:anywhere; }
+.wallet-picker-title { font:500 .875rem/1.32 var(--sans); overflow-wrap:anywhere; }
 .wallet-picker-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px;
   color:var(--muted); font:var(--font-caption); line-height:1.45; }
 .wallet-picker-meta .badge { border:0; padding:0; background:transparent; color:inherit; font:inherit; }

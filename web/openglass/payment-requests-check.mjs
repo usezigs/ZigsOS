@@ -281,6 +281,10 @@ async function checkVisibility(width) {
   await incomingPanel.getByText("Connection metadata and requested chain data", { exact: true }).waitFor();
   await assertFocus(audience(incomingPanel), !visibilityBaseline);
   if (!visibilityBaseline) {
+    assert.equal(await incomingPanel.getByRole("list").getAttribute("aria-live"), null);
+    assert.match(await incomingPanel.getByRole("status").textContent(), /Service providers.*Connection metadata/);
+  }
+  if (!visibilityBaseline) {
     await audience(createPanel).focus();
     await audience(createPanel).selectOption("recipient");
     await createPanel.getByText("Their received amount and any memo", { exact: true }).waitFor();
@@ -298,7 +302,7 @@ async function checkVisibility(width) {
   const batchPanel = page.locator("#panel-manual-batch .visibility-preview");
   await audience(batchPanel).focus();
   await audience(batchPanel).selectOption("wallet-members");
-  await batchPanel.getByText(/recipients, amounts, and approval activity/).waitFor();
+  await batchPanel.getByRole("list").getByText(/recipients, amounts, and approval activity/).waitFor();
   await assertFocus(audience(batchPanel), !visibilityBaseline);
   await capture("manual-batch-wallet-members", width, true, visibilityOutput);
 }

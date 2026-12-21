@@ -95,6 +95,15 @@ try {
       document.documentElement.dataset.theme = innerWidth < 761 ? "light" : "dark";
     });
     await openReceive();
+    if (!baseline) {
+      await modal.getByRole("tab", { name: "USDC" }).press("Enter");
+      const warning = modal.getByText(/Private USDC cannot be moved to a public account/);
+      await warning.waitFor();
+      assert.ok(await modal.locator('[data-receive-copy-actions="usdc"]').isVisible());
+      assert.ok(await warning.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      await modal.getByRole("tab", { name: "ZEC" }).press("Enter");
+      await warning.waitFor({ state: "detached" });
+    }
     await tabTo("sol");
     await settled();
     assert.ok(await visibleInSheet(toggle("sol")), "Tab reaches a visible disclosure");

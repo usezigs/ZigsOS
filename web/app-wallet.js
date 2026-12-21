@@ -153,7 +153,8 @@ function recoveredFileWallet(back) {
           + "Check its wallet and device details before restoring. Keep the file and passphrase private."
           : "Checking the original wallet and device."),
     verified ? el("dl", { class: "kv restore-review-details" },
-      el("dt", {}, "Wallet reference"), el("dd", {}, state.gid.slice(-10).toUpperCase()),
+      el("dt", {}, "Short wallet reference"), el("dd", {}, state.gid.slice(-10).toUpperCase(),
+        el("span", { class: "small muted" }, " · Last 10 characters for support")),
       el("dt", {}, "Recovered device"), el("dd", {}, "Device " + seat),
       el("dt", {}, "Approval rule"), el("dd", {}, state.g.t + " of " + state.g.n + " approvals"),
       el("dt", {}, "Verified access"), el("dd", {}, "Zcash Mainnet" + (solanaVerified ? " and Solana Mainnet" : ""))) : null,
@@ -567,8 +568,8 @@ function balanceOverview(c = curChain()) {
         testnetTotal(c)),
       el("div", { class: "overview-vault-engraving", "aria-hidden": "true" }))),
     walletSplit(),
-    portfolio || side ? null : el("div", { class: "portfolio-chart-baseline", role: "img", "aria-disabled": "true",
-      "aria-label": "Balance history is unavailable for this wallet" }),
+    portfolio || side ? null : el("p", { class: "small muted" },
+      isMainnet() ? "History is off in private sessions." : "Balance history is available on Mainnet only."),
     el("div", { class: "overview-actions" },
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
@@ -618,7 +619,7 @@ function overviewApprovals(rows, sol) {
       el("h2", { id: "approvals-title" }, "Approvals"),
       el("button", { class: "btn ghost sm overview-all-approvals", type: "button",
         "aria-label": "View all approvals", onclick: openWalletSection("approvals") },
-      "View all", icon("chevronRight"))),
+      "View all approvals", icon("chevronRight"))),
     overviewApprovalSummary(rows, sol));
 }
 
@@ -628,7 +629,7 @@ function overviewTransactions(solAvailable) {
       el("h2", { id: "transactions-title" }, "Recent activity"),
       el("button", { class: "btn ghost sm overview-all-activity", type: "button",
         "aria-label": "View all activity", onclick: openWalletSection("activity") },
-      "View all", icon("chevronRight"))),
+      "View all activity", icon("chevronRight"))),
     recentTransactions(solAvailable));
 }
 
@@ -657,7 +658,8 @@ function overviewApprovalSummary(rows, sol) {
 
 function recentTransactions(solAvailable) {
   const pick = solAvailable ? "all" : "zec";
-  const list = activity(solAvailable).slice(0, 5);
+  const records = activity(solAvailable);
+  const list = records.slice(0, 5);
   const { proposals, receipts } = zcashHistoryLimits(pick);
   if (!list.length) {
     const busy = proposals || receipts || solModuleUnread(pick) || solReading(pick)
@@ -674,6 +676,8 @@ function recentTransactions(solAvailable) {
     : activityRows(list, pick);
   return el("section", { class: "dashboard-rail-body recent-transactions", "aria-label": "Latest activity" },
     historyNote(proposals), rows,
+    records.length > list.length ? el("p", { class: "small muted" },
+      "Showing the latest 5 of " + records.length + " loaded records for this wallet.") : null,
     receivedNote(list), historyNote(receipts), activityNote(pick));
 }
 
@@ -982,11 +986,11 @@ const SOL_NOTE = {
   resync: "The wallet still shows the last balance while it syncs.",
   unsynced: "The balance updates after the wallet’s required checks finish.",
   setup: "The private account is still setting up.",
-  stopped: "The private account stopped.",
+  stopped: "Private Solana setup stopped. Check setup before sending or receiving funds.",
   loading: "The private account is loading.",
   idle: "The private account has not loaded yet.",
   none: "This wallet does not have a private account set up.",
-  unavailable: "The private account is unavailable.",
+  unavailable: "Private Solana setup is unavailable for this wallet here.",
   differs: "The devices do not agree on the account key.",
 };
 // SOL_EXPOSURE (privacy-language.js) names Devnet. A mainnet wallet that is not plain says what its
@@ -1031,7 +1035,7 @@ function confidentialAsset(id) {
     resync: "Syncing · saved balance" }[row?.state];
   const network = isMainnet() ? "" : "Solana Devnet";
   const why = !supported ? "This wallet has no available private account for this asset."
-    : row?.state === "failed" ? "The private balance could not be read." : SOL_NOTE[row?.state];
+    : row?.state === "failed" ? "Solana did not load. Check your connection before retrying." : SOL_NOTE[row?.state];
   const moves = supported ? rowMove(id) : {};
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-" + id },
     el("div", { class: "asset-row-main" },
@@ -1067,8 +1071,10 @@ function confidentialAsset(id) {
             openSendPage(isSol ? "sol" : "usdc"); render();
           } }, icon("send"), checkingProposal() ? "Check ZEC request"
             : isSol ? "Send Private SOL" : "Send Private USDC")) : null,
-      isSol && supported && hasSolanaSection() ? openSolanaButton() : null,
       why ? el("p", {}, why) : null,
+      row?.state === "failed" && canRetrySolLoad()
+        ? el("button", { class: "btn sm", type: "button", onclick: solRetry }, "Retry Solana")
+        : supported && (isSol || !exact) && hasSolanaSection() ? openSolanaButton() : null,
       el("p", { class: "asset-helius-credit" }, heliusSwapCredit("Helius Rings")),
       supported ? el("p", {}, solExposure()) : null,
       supported && !isSol ? el("p", {},
@@ -1535,7 +1541,9 @@ function approvalThresholdBadge() {
     el("span", { class: "approval-ring-avatars", "aria-hidden": "true" },
       seats.slice(0, 4).map((i) => el("span", { class: "approval-ring-dot" },
         String(named(i) || i).trim().slice(0, 1).toUpperCase()))),
-    el("span", {}, req + " of " + seats.length + " required"));
+    seats.length > 4 ? el("span", { "aria-hidden": "true" }, "+" + (seats.length - 4)) : null,
+    el("span", {}, req + " of " + seats.length + " required"),
+    el("span", { class: "sr-only" }, "Devices: " + seats.map(named).join(", ")));
 }
 
 // Proposal amounts and recipients are labelled as such. No per-payment approval count is
