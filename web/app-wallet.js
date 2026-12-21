@@ -42,7 +42,7 @@ import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestore
 import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
 import { focusAfter, react, render, renderReceive } from "./app-loop.js";
 import { openCommandMenu } from "./app-command-menu.js";
-import { checkingProposal, openSendPage, sendWorkspace } from "./app-send.js";
+import { checkingProposal, openSendPage, receiveAfterSetup, sendWorkspace } from "./app-send.js";
 import { pendingP2shSendCard } from "./app-p2sh-send.js";
 import { groupTaddress } from "./app-taddress.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
@@ -249,7 +249,7 @@ export function walletSections() {
   return sections;
 }
 
-const canOpenSolanaTools = () =>
+export const canOpenSolanaTools = () =>
   (!globalThis.zigsPrivateSession || !!globalThis.zigsPrivateSession.solana)
   && (solTabOn() || plainShown());
 
@@ -269,7 +269,7 @@ const BODIES = {
   solana: () => el("div", { class: "sol-wallet-presentation" },
     el("div", { class: "wallet-sol-identity" }, walletMark(state.g, 96),
       el("span", { class: "small muted" }, "Shared wallet · " + solNetwork())),
-    plainShown() ? plainTab() : solTab()),
+    receiveAfterSetup(), plainShown() ? plainTab() : solTab()),
 };
 
 // The small line above the title of a section; the others read "This wallet".

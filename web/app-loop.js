@@ -48,8 +48,8 @@ import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
 import {
-  closeReceive, dismissSendDialog, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
-  receiveDialog, sendDialog, sendWorkspace,
+  closeReceive, dismissSendDialog, focusReceiveCopy, scopePaymentActions, pendingZecApprovalHandoff, preserveReceiveScroll,
+  receiveDialog, returnToRecipient, sendDialog, sendWorkspace,
 } from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
 import { presentPrivacyStatus } from "./network-privacy-popup.js";
@@ -440,7 +440,7 @@ function pageView() {
     if (state.cid || state.contact != null) return chatsWorkspace();
     if (ui.tab === "portfolio") return portfolioAnalyticsView();
     if (ui.tab === "earn") return earnView();
-    if (ui.tab === "recipients") return recipientsView();
+    if (ui.tab === "recipients") return recipientsView(returnToRecipient());
     if (ui.tab === "send" && !state.gid) return sendWorkspace();
     if (ui.tab === "swap") return swapWorkspace();
     if (ui.tab === "chats") return chatsWorkspace();
@@ -548,7 +548,7 @@ export function draw() {
   if (lockedVault || ui.tab !== "earn") closeEarnQuotes();
   scopeSupport(lockedVault);
   keepRequestReviewScoped();
-  keepBatchDiscardScoped();
+  scopePaymentActions();
   markRead();
   const settleSide = renderSide();
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id)
@@ -753,6 +753,8 @@ export function saveFormState(app) {
     // Business editors retain values in their scoped form model. Restoring old DOM values
     // here would overwrite a CSV import or another member's newly loaded permissions.
     if (i.closest?.(".business-workspace")) continue;
+    // Receive owns the amount by wallet, asset, privacy side and destination.
+    if (i.id.startsWith("receive-req-")) continue;
     if (i.type === "file" || !accountViewIsCurrent(i)) continue;
     if (walletRequestField(i.id) && !currentRequestField(i.id)) continue;
     if (i.id.startsWith("chat-text-") || walletRequestField(i.id)) {

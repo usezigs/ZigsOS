@@ -57,6 +57,22 @@ async function receiveLink() {
   assert.equal(await amount.getAttribute("aria-invalid"), "false");
   const link = await receive.locator(".receive-request-link").innerText();
   assert.equal(link, "solana:" + receiver + "?amount=89.125007&asset=USDC");
+  assert.ok(await receive.getByText(/link requests 89\.125007 USDC/).isVisible());
+  const switchTo = asset => receive.getByRole("tab", { name: asset, exact: true }).click();
+  await switchTo("SOL");
+  await switchTo("USDC");
+  assert.equal(await amount.inputValue(), "");
+  assert.equal(await receive.getByRole("button", { name: "Copy link" }).count(), 0);
+  await receive.getByRole("button", { name: /Reuse previous amount/ }).press("Enter");
+  assert.equal(await receive.locator(".receive-request-link").innerText(), link);
+  await switchTo("SOL");
+  await switchTo("USDC");
+  await receive.getByRole("button", { name: "Clear amount" }).press("Enter");
+  assert.equal(await amount.inputValue(), "");
+  assert.ok(await amount.evaluate(field => field === document.activeElement));
+  await switchTo("SOL");
+  await switchTo("USDC");
+  assert.equal(await receive.getByRole("button", { name: /previous amount/ }).count(), 0);
   await receive.getByRole("button", { name: "Close", exact: true }).click();
   return link;
 }

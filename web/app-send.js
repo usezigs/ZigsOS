@@ -31,7 +31,7 @@ import { nameOf, recentNote, registry, resolveRecipient, zecName } from "./zns.j
 import { focusAfter, render } from "./app-loop.js";
 import { guidedRecord } from "./app-guided-setup.js";
 import {
-  movedNote, openSolanaControl, plainStays, receiveWhat,
+  canOpenSolanaTools, movedNote, openSolanaControl, plainStays, receiveWhat,
   SOL_STAYS,
 } from "./app-wallet.js";
 import {
@@ -58,6 +58,7 @@ const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
 let receiveGeneration = 0;
 const receiveLayers = new WeakMap();
 let receiveQrTarget = null;
+let setupReturn = null;
 let firstReceiveWallet = null;
 let acknowledgedPayment = null;
 
@@ -117,6 +118,7 @@ const dialogTitle = (id, text, net = "Zcash " + curNet().label) =>
     el("span", { class: "badge plain" }, net));
 
 export function closeReceive() {
+  setupReturn = null;
   receiveGeneration++;
   receiveQrTarget = null;
   firstReceiveWallet = null;
@@ -260,8 +262,8 @@ function receivePublicZecAsset({ network, address }) {
     receiveQrTarget = { scope, asset: "zec-public" };
     focusAfter("receive-qr-zec-public", true); render();
   };
-  const copy = copyBtn(address, "Copy public ZEC address", "btn primary", () => {}, icon,
-    (button) => button.isConnected && active() ? (copied) => !copied || active() : null);
+  const { copy, manual } = receiveCopyControls("zec-public", network, address,
+    { copyLabel: "Copy public ZEC address" }, active);
   const qrPanel = el("div", { id: "receive-code-zec-public", class: "receive-asset-code",
     hidden: !shown },
   shown ? qrBox(address, network + " public receive address QR code", 168) : null,
@@ -269,6 +271,7 @@ function receivePublicZecAsset({ network, address }) {
   const details = el("div", { class: "receive-asset-details" },
     receiveAssetHeading("zec", "Public ZEC address", network),
     el("code", { class: "receive-full-address", "data-receive-address": "zec-public" }, address),
+    manual,
     el("div", { class: "receive-asset-actions", "data-receive-copy-actions": "zec-public" },
       copy,
       el("button", { class: "btn receive-qr-toggle", type: "button",
@@ -524,6 +527,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
+    address && !first ? receiveLearnMore(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : shortPreview || el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : receiveUnavailable(unavailable, scope),
@@ -535,7 +539,6 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
         "aria-controls": "receive-code-" + asset, onclick: toggle },
       qrLabel(shown, asset.toUpperCase()))) : null);
   const foot = address && !first ? el("div", { class: "receive-asset-foot" },
-    receiveLearnMore(asset, scope),
     receiveRequestAmount(asset, address, "private", active)) : null;
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-" + asset + "-title" },
@@ -547,12 +550,15 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
 
 function receiveRequestAmount(asset, address, side, active) {
   const ticker = asset.toUpperCase();
-  const reqKey = asset + ":" + side + ":" + address;
-  const saved = (ui.receiveReqAmt || {})[reqKey] || "";
+  const reqKey = [state.gid, asset, side, address].join(":");
+  const scope = receiveScope();
+  const draft = ui.receiveReqAmt?.[reqKey];
+  const resume = draft && draft.scope !== scope;
+  const saved = resume ? "" : draft?.value || "";
   const uriOf = (v) => asset === "zec" ? zecReceiveRequestUri(address, v)
     : sol?.paymentRequests?.privateSolanaRequestUri(asset, address, v) ?? "";
   let currentUri = uriOf(saved);
-  const inputId = "receive-req-" + asset + "-" + side;
+  const inputId = "receive-req-" + asset + "-" + side + "-" + receiveGeneration;
   const feedback = el("p", { id: inputId + "-hint", role: "status", class: "small muted" });
   const updateHint = (value) => {
     const invalid = Boolean(value && !currentUri);
@@ -560,20 +566,36 @@ function receiveRequestAmount(asset, address, side, active) {
     const places = { zec: 8, sol: 9, usdc: 6 }[asset];
     feedback.textContent = invalid
       ? "Enter a supported amount above zero with up to " + places + " decimal places."
-      : currentUri ? "The link includes the amount. The address QR stays the same." : "";
+      : currentUri ? "The link requests " + value.replace(",", ".") + " " + ticker
+        + ". The QR code and Copy address share only the address." : "";
     feedback.hidden = !value;
   };
   const linkOut = el("code", { class: "receive-request-link", hidden: !currentUri }, currentUri);
-  const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm", null, icon,
-    (button) => button.isConnected && active() ? (copied) => !copied || active() : null);
+  const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm", null, icon, button => {
+    if (!button.isConnected || !active() || !currentUri) return null;
+    const requested = currentUri;
+    return () => active() && requested === currentUri;
+  });
   copyLink.hidden = !currentUri;
+  const setAmount = value => {
+    amtInput.value = value;
+    amtInput.dispatchEvent(new Event("input", { bubbles: true }));
+    amtInput.focus();
+  };
+  const reuse = el("button", { type: "button", class: "btn sm", hidden: !resume,
+    onclick: () => setAmount(draft.value) }, resume && uriOf(draft.value)
+    ? "Reuse previous amount · " + draft.value + " " + ticker : "Edit previous amount");
+  const clear = el("button", { type: "button", class: "btn ghost sm", hidden: !draft?.value,
+    onclick: () => setAmount("") }, "Clear amount");
   const amtInput = el("input", {
     class: "input mono", id: inputId, type: "text", "aria-describedby": feedback.id,
     inputmode: "decimal", placeholder: "0.00 " + ticker,
     "aria-label": "Request amount in " + ticker, value: saved,
     oninput: (ev) => {
       const v = ev.target.value.trim();
-      ui.receiveReqAmt = { ...(ui.receiveReqAmt || {}), [reqKey]: v };
+      reuse.hidden = true;
+      clear.hidden = !v;
+      ui.receiveReqAmt = { ...ui.receiveReqAmt, [reqKey]: v ? { scope, value: v } : null };
       currentUri = uriOf(v);
       updateHint(v);
       linkOut.textContent = currentUri;
@@ -582,9 +604,10 @@ function receiveRequestAmount(asset, address, side, active) {
     },
   });
   updateHint(saved);
-  return el("details", { class: "receive-request-amount", open: !!saved },
+  return el("details", { class: "receive-request-amount", open: !!draft?.value,
+    "data-disclosure-key": inputId },
     el("summary", {}, "Request an amount"),
-    el("div", { class: "receive-request-body" }, amtInput, feedback, linkOut, copyLink));
+    el("div", { class: "receive-request-body" }, amtInput, reuse, clear, feedback, linkOut, copyLink));
 }
 
 function zecReceiveRequestUri(address, amount) {
@@ -596,9 +619,12 @@ function receiveLearnMore(asset, scope) {
   const key = "receive-learn-" + asset;
   return el("div", { class: "receive-compatibility" },
     el("p", { class: "receive-only" }, "Only send " + ticker + " to this address."),
+    el("p", { class: "small muted receive-compatibility-note" }, zec
+      ? "Requires Orchard support. A transparent sender reveals their address and amount."
+      : "Requires shielded Solana support. Owner keys and fee addresses are public."),
     el("details", { class: "receive-wallets receive-privacy",
       "data-disclosure-key": key + ":" + scope },
-    el("summary", { "data-key": key }, "Learn more"),
+    el("summary", { "data-key": key }, "Who can see my address and amount?"),
     el("p", { class: "small muted" }, zec
       ? "Use an Orchard-compatible wallet. Shielded transfers hide the recipient and amount on chain; transparent senders expose their address and amount."
       : "Use a wallet that supports shielded Solana. The amount is hidden on chain; the recipient’s owner key and paying fee addresses are public.")));
@@ -609,6 +635,8 @@ function receiveUnavailable(unavailable, scope) {
   if (typeof unavailable !== "function") {
     return el("p", { class: "small muted receive-missing", role: "status" }, unavailable);
   }
+  if (!canOpenSolanaTools()) return el("p", { class: "small muted receive-missing", role: "status" },
+    "Solana setup is unavailable here. Open this wallet on a device with Solana enabled.");
   return el("div", { class: "receive-asset-actions receive-setup" },
     el("button", { class: "btn", type: "button", "data-key": "receive-setup-solana",
       onclick: () => { if (ui.receive && receiveScope() === scope) unavailable(); } },
@@ -616,10 +644,36 @@ function receiveUnavailable(unavailable, scope) {
 }
 
 function openSolanaSetup() {
+  if (!canOpenSolanaTools()) return;
+  const asset = ui.receiveTab;
   closeReceive();
+  setupReturn = { asset, gid: state.gid, network: netName(state.g) };
   ui.tab = "solana";
   focusAfter("panel-solana", true);
   render();
+}
+
+function currentSetupReturn(target) {
+  return target && target === setupReturn && !lockedVault && !ui.receive && ui.tab === "solana"
+    && state.gid === target.gid && firstReceiveScopeValid() && netName(state.g) === target.network
+    && !plainOn();
+}
+
+export function receiveAfterSetup() {
+  const target = setupReturn;
+  if (!currentSetupReturn(target)) return null;
+  const { asset } = target;
+  const address = shieldedReceiveDestination(asset).address;
+  if (!address) return el("p", { class: "small muted", role: "status" },
+    "Finish Solana setup to receive private " + asset.toUpperCase() + " in this wallet.");
+  return el("button", { class: "btn sm", type: "button", "data-key": "resume-receive",
+    onclick: () => {
+      if (!currentSetupReturn(target) || shieldedReceiveDestination(asset).address !== address) return;
+      setupReturn = null;
+      ui.receiveTab = asset;
+      ui.receive = true;
+      render();
+    } }, "Return to Receive · " + asset.toUpperCase());
 }
 
 export function focusReceiveCopy(layer, asset) {
@@ -629,7 +683,7 @@ export function focusReceiveCopy(layer, asset) {
 
 function receiveCopyControls(asset, network, address, first, active) {
   const key = ["receive-copy", asset, receiveScope(), network, address].join(":");
-  const ticker = asset.toUpperCase();
+  const ticker = asset === "zec-public" ? "public ZEC" : asset.toUpperCase();
   const copy = copyBtn(address, first?.copyLabel || "Copy " + ticker + " address", "btn primary", () => {
     if (!active()) return;
     const current = document.querySelector(`.receive-unified [data-receive-copy="${asset}"]`);
@@ -648,7 +702,8 @@ function receiveCopyControls(asset, network, address, first, active) {
       event.preventDefault();
       manual.open = false;
       focusReceiveCopy(manual.closest(".receive-unified"), asset);
-    } }, label),
+    } }, "Close manual copy"),
+    el("p", { class: "small muted" }, label + " · " + network),
     el("textarea", { class: "input", readonly: true, rows: "7", "data-key": key,
       "aria-label": label, spellcheck: "false" }, address));
   return { copy, manual };
@@ -908,6 +963,8 @@ function recipientInlineTools(to, r, number, chip) {
     class: "btn ghost sm pay-inline-tool", type: "button",
     title: "Open address book", "aria-label": "Open address book" + number,
     onclick: () => {
+      if (!to.isConnected || !currentZecBatch(state.gid, sendRun)) return;
+      recipientReturn = { gid: state.gid, run: sendRun, key: r.k };
       ui.tab = "recipients";
       focusAfter("panel-recipients", true, { scroll: true });
       render();
@@ -1114,13 +1171,25 @@ function readPayees(rows, found) {
   });
 }
 
+function listSummary(value) {
+  if (!value.trim()) return "";
+  const { rows, errors } = pastedList(value);
+  const issue = listProblem(rows, errors);
+  if (issue) return issue;
+  const memos = rows.filter(row => row.memo).length;
+  return counted(rows.length, "recipient") + " · " + counted(memos, "memo")
+    + ". Each memo goes with its own payment. This list replaces the current recipients.";
+}
+
 function pasteList(net) {
   const note = el("span", { class: "hint bad", id: "s-list-error" });
+  const preview = el("span", { class: "hint", role: "status" });
   const box = el("textarea", {
     class: "input mono", id: "s-list", rows: "5", spellcheck: "false",
     "aria-label": "Payment list", "aria-describedby": "s-list-error",
     placeholder: net.prefix + "…, 0.5, October rent\n" + net.prefix + "…, 1.25",
     oninput: (ev) => {
+      preview.textContent = listSummary(ev.target.value);
       if (ev.target.value === listFor) return;
       ui.listError = "";
       setNote(note, "", "hint bad");
@@ -1133,7 +1202,8 @@ function pasteList(net) {
     el("span", { class: "hint" },
       "One " + (znsOn() ? "address or ZNS name" : "address") + " and amount per line, then an "
       + "optional memo. A spreadsheet copy works. A payment request (zcash:) works too."),
-    note,
+    el("code", { class: "hint" }, net.prefix + "…, 0.5, October rent"),
+    preview, note,
     el("button", { class: "btn sm", type: "button", onclick: useList }, "Use this list"));
 }
 
@@ -1188,7 +1258,10 @@ export function keepDraft() {
   // The form of another wallet (a link changed the wallet) is no draft of this one.
   if (ui.after || ui.sendFor || ui.zecMakePublic || ui.draftGid !== gid || !key || !Z) return;
   ui.draftFailed = !saveDraft(gid, key);
-  const hasDraft = !!draftBook()[gid];
+  const saved = draftBook()[gid];
+  const hasDraft = !!saved;
+  const deadline = document.getElementById("send-draft-deadline");
+  if (deadline && saved && !ui.draftFailed) deadline.textContent = draftDeadline(saved.at);
   if (ui.draftFailed !== was || hasDraft !== hadDraft) render();
 }
 // False when the form does not fit (a memo too long): the last draft then stays. A form with
@@ -1222,14 +1295,21 @@ function freshForm() {
   if (d) lastDraft = draftText(state.gid, d);
   Object.assign(ui, { listError: "", draftFailed: false, draftGid: state.gid });
 }
+function draftDeadline(at) {
+  const expiry = new Date(at + DRAFT_MS);
+  return "Expires " + expiry.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    + " local time.";
+}
 function draftLine() {
   if (ui.after || ui.sendFor || ui.zecMakePublic) return null;
   if (ui.draftFailed) return el("p", { class: "small faint" }, "This draft could not be saved in "
     + "this browser. Keep this page open to retain what you typed.");
-  if (!readDraft(state.gid)) return null;
+  const draft = readDraft(state.gid);
+  if (!draft) return null;
   return el("p", { class: "small faint send-draft-status", role: "status" },
     el("span", { class: "send-draft-dot", "aria-hidden": "true" }),
     "Draft saved in this browser for 24 hours. ",
+    el("span", { id: "send-draft-deadline" }, draftDeadline(draft.at)),
     el("button", { class: "btn ghost sm", type: "button",
       onclick: (ev) => discardDraft(ev.currentTarget.form) }, "Discard draft"));
 }
@@ -1250,12 +1330,32 @@ function discardDraft(form) {
 // opens no review.
 let sendRun = 0;
 let batchDiscard = null;
+let recipientReturn = null;
+function returningRow() {
+  const target = recipientReturn;
+  if (!target || lockedVault || ui.tab !== "recipients" || state.gid !== target.gid
+    || !ui.sendPage || ui.sendPageGid !== target.gid || target.run !== sendRun) return -1;
+  return ui.pay?.findIndex(row => row.k === target.key) ?? -1;
+}
+export function returnToRecipient() {
+  const index = returningRow();
+  if (index < 0) return null;
+  const target = recipientReturn;
+  return el("button", { type: "button", class: "btn sm", onclick: event => {
+    if (!event.currentTarget.isConnected || target !== recipientReturn || returningRow() !== index) return;
+    ui.tab = "send";
+    focusAfter("INPUT:s-to-" + target.key + ":0", true, { scroll: true });
+    render();
+  } }, "Return to Send · Recipient " + (index + 1));
+}
 const currentZecBatch = (gid, run) => !lockedVault && ui.tab === "send" && ui.sendPage
   && state.gid === gid && ui.sendPageGid === gid && sendRun === run && (ui.sendAsset || "zec") === "zec";
 const currentBatchDiscard = (pending) => currentZecBatch(pending.gid, pending.run)
   && pending.rows.length === ui.pay?.length && pending.rows.every((row, index) => row === ui.pay[index]);
 
-export function keepBatchDiscardScoped() {
+export function scopePaymentActions() {
+  if (!currentSetupReturn(setupReturn)) setupReturn = null;
+  if (returningRow() < 0) recipientReturn = null;
   if (batchDiscard && !currentBatchDiscard(batchDiscard)) batchDiscard = null;
 }
 /** Drops the review and any build in flight: their Send closed, or their wallet closed. */
@@ -1317,6 +1417,20 @@ export function focusSendPage() {
   if (checkingProposal())
     focusAfter(REQUEST_APPROVALS_KEY, true, { fallback: "panel-send", scroll: true });
   else focusAfter("panel-send", true);
+}
+
+function batchRemovalSummary(rows) {
+  const amounts = rows.map(row => toZat(row.amt));
+  const total = amounts.reduce((sum, value) => sum + value, 0);
+  const value = amounts.includes(null) || !Number.isSafeInteger(total)
+    ? "Total unavailable. Check the amounts before removing these rows."
+    : fmtZec(total) + " before fees";
+  return el("div", { class: "send-removal-summary" },
+    el("strong", {}, counted(rows.length, "row") + " to remove · " + value),
+    rows.map((row, index) => el("p", { class: "small muted" },
+      "Recipient " + (index + 2) + " · ", el("bdi", {}, row.to || "No address"),
+      " · " + (amounts[index] ? fmtZec(amounts[index]) : "Check amount"),
+      row.memo ? " · Includes a memo" : "")));
 }
 
 function sendChoices() {
@@ -1397,6 +1511,7 @@ function sendChoices() {
           "Paying several recipients at once is part of Pro.")),
     pending && currentBatchDiscard(pending) ? el("div", { class: "send-discard-batch", role: "alert" },
       el("p", {}, "Keep only the first recipient? The other payments will be removed."),
+      batchRemovalSummary(pending.rows.slice(1)),
       el("div", { class: "row-actions" },
         choice("Keep batch", false, decideBatch(true), { "data-key": "send-batch-keep" }),
         choice("Use one recipient", false, decideBatch(false), { "data-key": "send-batch-discard" }))) : null);
@@ -1900,9 +2015,12 @@ function reviewDialog(inline = false) {
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
-const MOVE_REST = "One payment cannot spend every note of this wallet, so the rest stays here for "
-  + "now. Move it with the next payments. A rest that cannot pay the network fee stays here.";
-const moveLeaves = (bal) => !!bal && bal.spendable > bal.max_send + bal.max_fee;
+function moveRemainder(bal) {
+  if (!bal || !(bal.spendable > bal.max_send + bal.max_fee)) return "";
+  const rest = bal.spendable - bal.max_send - bal.max_fee;
+  return " After this move and its " + fmtZec(bal.max_fee) + " network fee, " + fmtZec(rest)
+    + " stays in this wallet. You can move the rest when it covers the fee for another payment.";
+}
 
 // The move: max_send goes to the wallet that replaces this one. The dialog shows who
 // can read the payment, as the review does, and proposes it with the button. The button proposes
@@ -1921,7 +2039,7 @@ function moveDialog() {
       "to " + groupName(to) + ", the wallet that replaces this one")),
   el("p", { class: "small muted" }, "This requests " + counted(state.g.t, "approval")
     + "; it does not move funds yet."
-    + (moveLeaves(curChain()?.bal) ? " " + MOVE_REST : "")
+    + moveRemainder(curChain()?.bal)
     + (solOn() ? " " + SOL_STAYS : plainStays())),
   securityExplanation("payment-review"),
   ...privacyNotes(true),

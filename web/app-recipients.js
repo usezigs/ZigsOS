@@ -21,7 +21,8 @@ const destinations = [
   ["USDC:mainnet:public", "Public USDC · Solana Mainnet"],
 ];
 const kindKey = (r) => [r.asset, r.network, r.type].join(":");
-const kindText = (r) => destinations.find(([key]) => key === kindKey(r))?.[1] || "Unavailable destination";
+const kindText = (r) => destinations.find(([key]) => key === kindKey(r))?.[1]
+  || (r.network ? "Unsupported asset or address type for this network" : "Destination network missing");
 const PIN_KEY = "zigs.recipients.pins";
 const loadPins = () => {
   try { return new Set(JSON.parse(localStorage.getItem(PIN_KEY) || "[]")); }
@@ -54,7 +55,7 @@ const beginEdit = (entry = null) => {
   render();
 };
 
-export function recipientsView() {
+export function recipientsView(returnAction = null) {
   const why = recipientsBlocked();
   const list = el("div", { class: "recipient-list" });
   const summary = el("span", { class: "sr-only", role: "status" });
@@ -95,6 +96,7 @@ export function recipientsView() {
     "aria-labelledby": "recipients-page-title" },
     el("div", { class: "section-heading" },
       el("h1", { id: "recipients-page-title" }, "Address book"),
+      returnAction,
       el("div", { class: "recipients-subrow" },
         el("p", { class: "small muted" },
           "Save payment recipients for all wallets in this browser. Chat contacts stay in Messages."),
@@ -160,6 +162,13 @@ function recipientRows(found, cues, pins, add, clear) {
   });
 }
 
+function savedRecipientStatus(previous) {
+  if (!previous) return "This new recipient is still a draft.";
+  const saved = recipients.entries.find(entry => entry.id === previous.id);
+  return saved ? "In this address book: " + saved.name + " · " + kindText(saved) + " · " + short(saved.address)
+    : "This entry is missing from the current address book. Check the list before trying again.";
+}
+
 function removeConfirmation(change, index) {
   const { previous, busy, error } = change;
   const { id, name } = previous;
@@ -169,7 +178,8 @@ function removeConfirmation(change, index) {
     el("p", { id: confirmId + "-question" }, "Remove “" + name + "” from this device?",
       el("strong", { class: "recipient-target" }, kindText(previous) + " · " + change.cue),
       "Existing payments and drafts stay as they are."),
-    error ? el("p", { class: "bad", role: "alert" }, error) : null,
+    error ? el("div", { class: "bad", role: "alert" },
+      el("p", {}, error), el("p", {}, savedRecipientStatus(previous))) : null,
     el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
       "data-key": "recipient-keep-" + id, "aria-disabled": busy ? "true" : null,
       "aria-describedby": confirmId + "-question", onclick: () => {
@@ -209,14 +219,29 @@ function editorForm() {
   const name = el("input", { class: "input", id: "recipient-name-" + draft.run,
     "data-key": "recipient-name-" + draft.run, required: true, maxlength: "80", value: draft.name,
     autocomplete: "off", disabled: draft.saving, oninput: (ev) => { draft.name = ev.target.value; } });
+  const feedback = el("p", { class: "small muted", role: "status", id: key + "-format" });
+  const checkFormat = () => {
+    const [asset, network, type] = draft.kind.split(":");
+    let error = "";
+    if (draft.address.trim()) {
+      try {
+        checkedRecipient({ name: "Format check", address: draft.address, asset, network, type },
+          value => Z.normalizeAddress(value));
+      } catch (e) { error = e.message; }
+    }
+    address.setAttribute("aria-invalid", String(!!error));
+    feedback.className = error ? "hint bad" : "small muted";
+    feedback.textContent = kindText({ asset, network, type }) + (error ? " · " + error : "");
+  };
   const kind = el("select", { class: "input", id: key + "-kind", value: draft.kind, disabled: draft.saving,
-    oninput: (ev) => { draft.kind = ev.target.value; } },
+    oninput: (ev) => { draft.kind = ev.target.value; checkFormat(); } },
   destinations.map(([value, label]) => el("option", { value, selected: draft.kind === value }, label)));
   const addressLabel = "Full payment address";
   const address = el("textarea", { class: "input mono", id: key + "-address", required: true,
     rows: "3", maxlength: "2048", spellcheck: "false", autocomplete: "off", disabled: draft.saving,
-    "aria-label": addressLabel, "aria-describedby": key + "-help",
-    oninput: (ev) => { draft.address = ev.target.value; } }, draft.address);
+    "aria-label": addressLabel, "aria-describedby": key + "-format " + key + "-help",
+    oninput: (ev) => { draft.address = ev.target.value; checkFormat(); } }, draft.address);
+  checkFormat();
   return el("form", { class: "recipient-editor surface-quiet", id: key + "-editor", "aria-busy": !!draft.saving,
     onsubmit: async (ev) => {
       ev.preventDefault();
@@ -235,15 +260,16 @@ function editorForm() {
         }
       } catch (e) {
         if (editor === draft) draft.error = e.message;
-        else if (bookOpen()) earlierError = "An earlier recipient save failed.";
+        else if (bookOpen()) earlierError = "Couldn’t save “" + draft.name + "”. Check the saved list before trying again.";
       }
       finally { draft.saving = false; render(); }
     } }, el("h3", {}, draft.previous ? "Edit recipient" : "New recipient"),
   field("Name on this device", name), field("Asset, network and destination type", kind),
-  field(addressLabel, address), el("p", { class: "small muted", id: key + "-help" },
+  field(addressLabel, address), feedback, el("p", { class: "small muted", id: key + "-help" },
     "Paste the complete address, not a ZNS name or payment request. For Solana, shielded addresses "
       + "and public withdrawal addresses are different. Saving checks the format; Send still validates and reviews every payment."),
-  draft.error ? el("p", { class: "callout bad", role: "alert" }, draft.error) : null,
+  draft.error ? el("div", { class: "callout bad", role: "alert" },
+    el("p", {}, draft.error), el("p", {}, savedRecipientStatus(draft.previous))) : null,
   el("div", { class: "row-actions ux-form-actions" },
     el("button", { class: "btn", type: "button", "aria-disabled": draft.saving ? "true" : null,
       onclick: () => {

@@ -71,6 +71,15 @@ try {
     await newDraft();
     await name.fill("First recipient");
     await address.fill(draftAddress);
+    if (!baseline) {
+      const kind = form.getByRole("combobox");
+      await kind.selectOption("ZEC:mainnet:shielded");
+      assert.equal(await address.getAttribute("aria-invalid"), "true");
+      assert.ok(await form.getByText(/Zcash Mainnet · Enter a shielded Zcash mainnet/).isVisible());
+      await kind.selectOption("ZEC:testnet:shielded");
+      assert.equal(await address.getAttribute("aria-invalid"), "false");
+      assert.equal(await address.inputValue(), draftAddress);
+    }
     await save.press("Enter");
     await form.getByRole("button", { name: "Saving…", exact: true }).waitFor();
     await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
@@ -118,7 +127,7 @@ try {
       await name.fill("Current draft");
       await address.fill("utest1" + "r".repeat(180));
       await page.evaluate(() => globalThis.recipientEditFixture.release(false));
-      await book.getByRole("alert").getByText("An earlier recipient save failed.", { exact: true }).waitFor();
+      await book.getByRole("alert").filter({ hasText: "Couldn’t save “Earlier failing draft”" }).waitFor();
       assert.equal(await page.locator("#banner").isVisible(), false);
       assert.equal(await name.inputValue(), "Current draft");
       assert.equal(await address.inputValue(), "utest1" + "r".repeat(180));
@@ -132,7 +141,7 @@ try {
       await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
       await page.evaluate(() => globalThis.recipientEditFixture.release(false));
       await form.getByRole("alert").waitFor();
-      assert.equal(await form.getByRole("alert").innerText(), "Synthetic address book save failure.");
+      assert.match(await form.getByRole("alert").innerText(), /Synthetic address book save failure.*still a draft/s);
       assert.equal(await address.inputValue(), draftAddress);
       assert.equal(await save.evaluate(node => node === document.activeElement), true);
       assert.equal(await book.locator(".recipient-card").count(), 1);
@@ -146,6 +155,7 @@ try {
       assert.equal(await page.evaluate(() => globalThis.recipientEditFixture.pending.length), 1);
       await page.evaluate(() => globalThis.recipientEditFixture.release(false));
       await card.getByRole("alert").getByText("Synthetic address book save failure.", { exact: true }).waitFor();
+      assert.match(await card.getByRole("alert").innerText(), /In this address book: First recipient · Private ZEC/);
       assert.equal(await card.getByRole("button", { name: "Remove recipient", exact: true })
         .evaluate(node => node === document.activeElement), true);
       await page.keyboard.press("Enter");

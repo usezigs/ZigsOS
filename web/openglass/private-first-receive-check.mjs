@@ -186,6 +186,9 @@ try {
     assert.equal(await manual.inputValue(), privateAddress);
     assert.deepEqual(await manual.evaluate((el) => [el === document.activeElement, el.selectionStart, el.selectionEnd]),
       [true, 0, privateAddress.length]);
+    await sol.getByText("Close manual copy", { exact: true }).press("Enter");
+    assert.ok(!await manual.isVisible());
+    assert.ok(await copy.evaluate(button => button === document.activeElement));
     await page.keyboard.press("Escape");
     await first.waitFor({ state: "detached" });
 

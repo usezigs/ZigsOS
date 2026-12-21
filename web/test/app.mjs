@@ -681,7 +681,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     await drop(pathX);
     // A payment that changed after an approval fails for everyone, and the nonce goes. With the
     // drawer on another payment, the banner names the payment that changed.
-    const mc = await propose("mc\n" + "x".repeat(60), 4);
+    const mc = await propose("mc\n" + "x".repeat(36) + "a\u0301" + "x".repeat(22), 4);
     t.closeSession();
     const pathC = `groups/${gid}/sessions/${mc.id}`;
     await approveAs(mc.id, [1, 2]);
@@ -693,7 +693,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(data.get(pathC).error, "The payment changed after a device approved it.");
     assert.equal((t.sec(gid, 1).nonces || {})[mc.id], undefined, "the nonce of seat 1 goes");
     assert.equal(data.has(pathC + "/shares/1"), false, "seat 1 signs nothing");
-    assert.equal(t.banner.text, "\"mc " + "x".repeat(37)
+    assert.equal(t.banner.text, "\"mc " + "x".repeat(36) + "a\u0301…"
       + "\": This payment changed after you approved it, so this browser did not sign it.");
     t.closeSession();
     await drop(pathC);
@@ -3826,7 +3826,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       assert.doesNotMatch(textOf(t.sendDialog()), /next payments/,
         "a move of every note leaves none");
       mc.bal = { ...balKept, spendable: 65001, max_fee: 15000 };
-      assert.match(textOf(t.sendDialog()), /the rest stays here for now\. Move it with the next/,
+      assert.match(textOf(t.sendDialog()), /0\.00015 ZEC network fee, 0\.00000001 ZEC stays in this wallet/,
         "a move that leaves notes says that the rest needs more payments");
       mc.bal = balKept;
       // The button is off with its reason while a proposal runs.

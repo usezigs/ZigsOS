@@ -27,8 +27,10 @@ async function checkFieldGeometry(panel) {
     check(await panel.locator(".pay-to-wrap").first().evaluate(row => {
       const field = row.querySelector("input").getBoundingClientRect();
       const tools = row.querySelector(".pay-to-tools").getBoundingClientRect();
-      return field.right + 3 <= tools.left && tools.right <= row.getBoundingClientRect().right;
-    }), width + ": recipient text ends before Paste and address book");
+      const wraps = row.clientWidth < 320;
+      return (wraps ? field.bottom <= tools.top : field.right + 3 <= tools.left)
+        && tools.right <= row.getBoundingClientRect().right;
+    }), width + ": recipient tools move below narrow fields without covering text");
     for (const scale of ["100%", "200%"]) {
       await page.evaluate(value => { document.documentElement.style.fontSize = value; }, scale);
       check(await page.locator(".tab-bar").evaluate(bar => {
@@ -144,7 +146,7 @@ try {
     asset + " identifies the destination and network");
     check(await receive.locator("[data-receive-address]").count() === 1,
       "Only the selected address is present");
-    const more = region.getByText("Learn more", { exact: true });
+    const more = region.getByText("Who can see my address and amount?", { exact: true });
     check(!await region.getByText(explanation).isVisible(), "Privacy details start collapsed");
     await more.press("Enter");
     check(await region.getByText(explanation).isVisible(), asset + " describes public information");
@@ -292,9 +294,34 @@ try {
   "Missing verified SOL destinations offer Solana setup without a QR, substitute address or dead end");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 }); await settle();
-    check(await receive.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${width}px: full receive addresses wrap without clipping`);
+    check(await receive.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${width}px: receive setup fits`);
     await capture(`receive-${width}-unavailable`);
   }
+  await assetTab("USDC").click();
+  await receive.getByRole("button", { name: "Set up Solana" }).press("Enter");
+  await page.getByText(/Finish Solana setup to receive private USDC/).waitFor({ timeout: 5000 });
+  const resume = page.getByRole("button", { name: "Return to Receive · USDC" });
+  check(!await resume.count(), "Receive waits for a verified address");
+  await page.evaluate(async () => {
+    (await import("/app-sol.js")).sol.receiveInfo = () => ({ address: "01".repeat(99), network: "Solana Mainnet" });
+    (await import("/app-loop.js")).draw();
+  });
+  check(!await resume.count(), "Another network cannot resume Receive");
+  await page.evaluate(async () => {
+    (await import("/app-sol.js")).sol.receiveInfo = () => ({ address: "01".repeat(99), network: "Solana Devnet" });
+    (await import("/app-loop.js")).draw();
+  });
+  await resume.press("Enter", { timeout: 5000 });
+  await receive.waitFor();
+  check(await assetTab("USDC").getAttribute("aria-selected") === "true", "Setup returns to the requested asset");
+  for (const scale of ["100%", "200%"]) {
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, scale);
+    await settle();
+    check(await receive.evaluate(node => node.scrollWidth <= node.clientWidth + 1
+      && [...node.querySelectorAll('[role="tab"], .receive-only, .receive-asset-actions button, .receive-asset summary')]
+        .every(child => child.scrollWidth <= child.clientWidth + 1)), scale + ": Receive labels wrap at 320px");
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
   await page.keyboard.press("Escape");
   await context.route("**/portfolio/prices", route => route.fulfill({ json: { source: "kraken",
     prices: { zec: { usd: 50, at: Date.now() }, sol: { usd: 100, at: Date.now() }, usdc: { usd: 1, at: Date.now() } } } }));

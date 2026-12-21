@@ -112,11 +112,19 @@ async function packageStands(gid, sid, d) {
   return (await partNow(gid, part)) !== "no";
 }
 
+const titleSegments = Intl.Segmenter && new Intl.Segmenter();
+function errorTitle(ss) {
+  const title = payTitle(ss).replace(/\p{Cc}+/gu, " ");
+  if (!titleSegments) return title;
+  const parts = Array.from(titleSegments.segment(title), part => part.segment);
+  return parts.length > 40 ? parts.slice(0, 40).join("") + "…" : title;
+}
+
 // A step of a payment whose drawer is not open names that payment in its error. The title is the
 // proposer's text, so it is quoted, on one line and short.
 const step = (key, ss, fn) => once(key, () => fn().catch((e) => {
   if (ss.id === state.sid) throw e;
-  const title = payTitle(ss).replace(/\p{Cc}+/gu, " ").slice(0, 40);
+  const title = errorTitle(ss);
   throw new Error("\"" + title + "\": " + said(e));
 }));
 

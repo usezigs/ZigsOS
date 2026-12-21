@@ -114,7 +114,21 @@ try {
       await chooseWallet(0, "Everyday wallet");
       await openSend();
       await page.evaluate(() => globalThis.batchDiscardFixture.seed(0));
+      await rows.nth(1).getByRole("button", { name: /Open address book/ }).press("Enter");
+      await page.getByRole("button", { name: "Return to Send · Recipient 2" }).press("Enter");
+      await rows.nth(1).locator('input[id^="s-to-"]:focus').waitFor();
+      assert.deepEqual(await stored(0), ["0.3", "0.4"]);
+      await send.getByText("Paste a list", { exact: true }).click();
+      const list = send.getByRole("textbox", { name: "Payment list" });
+      await list.fill("fixture-a, 0.25, first memo\nfixture-b, 0.1");
+      assert.ok(await send.getByText(/2 recipients · 1 memo\./).isVisible());
+      assert.ok(await send.getByText(/…, 0.5, October rent/).isVisible());
+      await list.fill("");
+      await send.getByText("Paste a list", { exact: true }).click();
+      assert.match(await send.locator("#send-draft-deadline").innerText(), /Expires .+ local time/);
       await confirm();
+      assert.match(await send.locator(".send-removal-summary").innerText(),
+        /1 row to remove · 0.40 ZEC before fees.*Recipient 2 · Invalid fixture recipient 1 · 0.40 ZEC/s);
       assert.ok(await focused(keep), "Keep is the initial keyboard choice");
       await page.evaluate(() => globalThis.batchDiscardFixture.draw());
       assert.ok(await focused(keep), "A same-wallet redraw preserves this decision and keyboard focus");

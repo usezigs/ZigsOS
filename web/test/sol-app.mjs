@@ -211,8 +211,9 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     t.ui.receiveTab = "zec";
     assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
       "an unavailable private SOL destination has no QR action");
-    assert.ok(button(unavailableReceive, "Set up Solana"),
-      "an unavailable private SOL destination offers the Solana setup route");
+    assert.equal(button(unavailableReceive, "Set up Solana"), undefined,
+      "Receive avoids a setup route which would redirect this ineligible wallet to Overview");
+    assert.match(text(unavailableReceive), /Solana setup is unavailable here/);
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable/,
       "an ineligible confidential asset shows no balance");
