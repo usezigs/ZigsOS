@@ -370,11 +370,12 @@ function requestAmount(kind, amount) {
 export function requestForm(o) {
   const choices = o.request.choices(), why = o.request.why(), sending = busy.has(o.key);
   const instance = ui.requestInstance || 0;
+  const draft = o.kind + "-" + instance;
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label),
     input, el("span", { class: "hint", id: input.id + "-hint" }, hint));
   const text = (id, extra) => el("input", {
-    class: "input", id: id + o.kind, type: "text", autocomplete: "off",
-    "aria-describedby": id + o.kind + "-hint", ...extra,
+    class: "input", id: id + draft, type: "text", autocomplete: "off",
+    "aria-describedby": id + draft + "-hint", ...extra,
   });
   const baseDisabled = !Z || !!why || !choices.length || sending;
   const submitBtn = el("button", {
@@ -392,7 +393,6 @@ export function requestForm(o) {
   why ? el("p", { class: "hint bad" }, why) : null,
   why && o.request.addressCheck?.() ? el("button", { class: "btn sm", type: "button",
     onclick: () => {
-      closeRequestForm();
       ui.settingsNavOpen = true;
       ui.tab = "recovery";
       focusAfter("security-signers", true, { fallback: "guided-setup", scroll: true });
@@ -401,11 +401,11 @@ export function requestForm(o) {
   ...receivingWallet(o.kind, choices, submitBtn, baseDisabled),
   el("p", { class: "small muted" }, "The payer reviews "
     + "the details before deciding to pay."),
-  requestAmount(o.kind, amount),
+  requestAmount(draft, amount),
   field("Amount in ZEC", amount, "Choose who sets the amount above."),
   field("Memo (optional)", text("req-memo-", { name: "memo", "aria-label": "Memo (optional)" }),
     "The payer can send this memo with the payment."),
-  el("div", { class: "composer-row" }, seatPicker(o, "req-as-" + o.kind),
+  el("div", { class: "composer-row" }, seatPicker(o, "req-as-" + draft),
     el("button", {
       class: "btn", type: "button", onclick: () => {
         closeRequestForm();

@@ -720,6 +720,11 @@ export function clearMessageDraft(id, text, scope = null) {
 const accountViewIsCurrent = (node) => !/^(chat-text-oc-|log-oc-)/.test(node.id)
   || node.getAttribute?.("data-account-scope") === messagingAccountScope();
 
+// A wallet request can detour to address checks. Only its current form instance
+// can recover these fields. The destination always comes from receivingWallet.
+const walletRequestField = id => /^req-(amt|memo|mode|as)-wallet-/.test(id);
+const currentRequestField = id => ui.request && id.endsWith("-" + ui.request + "-" + ui.requestInstance);
+
 function rememberDraft(node) {
   messageDrafts.delete(node.id);
   if (!node.value) return;
@@ -740,13 +745,17 @@ const openKey = (summary) => (summary.parentElement.dataset.disclosureKey
 export function saveFormState(app) {
   messagingAccountScope();
   if (lockedVault) clearMessagingPresentation();
+  for (const id of messageDrafts.keys()) {
+    if (walletRequestField(id) && !currentRequestField(id)) messageDrafts.delete(id);
+  }
   const values = {};
   for (const i of app.querySelectorAll("input[id], select[id], textarea[id]")) {
     // Business editors retain values in their scoped form model. Restoring old DOM values
     // here would overwrite a CSV import or another member's newly loaded permissions.
     if (i.closest?.(".business-workspace")) continue;
     if (i.type === "file" || !accountViewIsCurrent(i)) continue;
-    if (i.id.startsWith("chat-text-")) {
+    if (walletRequestField(i.id) && !currentRequestField(i.id)) continue;
+    if (i.id.startsWith("chat-text-") || walletRequestField(i.id)) {
       if (lockedVault) continue;
       rememberDraft(i);
     }

@@ -92,10 +92,36 @@ async function requestChecks() {
   }
   await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await page.setViewportSize({ width: 320, height: 568 });
+  const memo = form.locator('input[name=memo]');
+  await memo.fill('Keep this request');
+  await memo.blur();
+  await page.evaluate(() => {
+    const { keys, gid, paint } = globalThis.__messagingFixture;
+    keys.sec(gid, 1).checkedWallet = null;
+    paint();
+  });
+  await form.getByRole('button', { name: 'Review address checks' }).click();
+  await form.waitFor({ state: 'detached' });
+  await page.evaluate(() => {
+    const { keys, gid, state, ui, paint } = globalThis.__messagingFixture;
+    if (ui.tab !== 'recovery') throw new Error('Expected address checks');
+    keys.sec(gid, 1).checkedWallet = JSON.stringify(state.wallet);
+    ui.tab = 'messages';
+    paint();
+  });
+  await settle();
+  check(await form.isVisible(), 'returning from address checks reopens the pending request');
+  check(await amount.inputValue() === '0.25' && await memo.inputValue() === 'Keep this request',
+    'request terms survive address checks');
+  check(await submit.isDisabled(), 'rechecking the wallet still requires selecting the destination');
   await form.getByRole('button', { name: 'Cancel' }).click();
   await settle();
   check(await draft.inputValue() === 'Keep this message', 'request cancellation preserves message');
   check(await actions.evaluate(n => n === document.activeElement), 'return to conversation actions');
+  await actions.click();
+  await page.getByRole('button', { name: 'Request a payment', exact: true }).click();
+  check(await memo.inputValue() === '' && await amount.inputValue() === '', 'cancel clears the draft');
+  await form.getByRole('button', { name: 'Cancel' }).click();
   await draft.fill('');
 }
 async function matrix(scene) {
