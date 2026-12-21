@@ -959,7 +959,8 @@ function recipientInlineTools(to, r, number, chip) {
     class: "btn ghost sm pay-inline-tool", type: "button",
     title: "Paste address", "aria-label": "Paste address" + number, onclick: paste,
   }, "Paste");
-  const bookBtn = el("button", {
+  // Dialogs use the saved-recipient picker. Only the Send page can survive a tab change.
+  const bookBtn = currentZecBatch(state.gid, sendRun) ? el("button", {
     class: "btn ghost sm pay-inline-tool", type: "button",
     title: "Open address book", "aria-label": "Open address book" + number,
     onclick: () => {
@@ -969,7 +970,7 @@ function recipientInlineTools(to, r, number, chip) {
       focusAfter("panel-recipients", true, { scroll: true });
       render();
     },
-  }, icon("people"));
+  }, icon("people")) : null;
   return { syncChip, guidance, tools: el("span", { class: "pay-to-tools" }, pasteBtn, bookBtn) };
 }
 

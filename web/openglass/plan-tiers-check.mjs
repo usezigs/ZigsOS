@@ -76,6 +76,14 @@ try {
   const now = Date.now();
   await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "manual-batch");
   check(await batch.getByRole("button", { name: "Prepare manual batch" }).isVisible(), "Active Pro can prepare a batch");
+  await batch.getByRole("button", { name: "Prepare manual batch" }).press("Enter", { timeout: 5000 });
+  const manual = page.getByRole("dialog").filter({ has: page.locator(".pay-recipient-field") });
+  await manual.waitFor({ timeout: 5000 });
+  check(await manual.getByRole("button", { name: /^Paste address/ }).count() > 0
+    && !await manual.getByRole("button", { name: /^Open address book/ }).count(),
+  "Manual batches keep Paste without a dead Address book navigation button");
+  await page.keyboard.press("Escape");
+  await manual.waitFor({ state: "hidden" });
   await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "feature-plans");
   check(await plans.locator('[data-plan-tier="pro"] .plan-chip-current').isVisible(), "Active Pro is the current plan");
   check(await plans.getByText(/^Pro is active\. Renews /).isVisible(), "Active Pro shows its renewal date");
