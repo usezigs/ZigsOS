@@ -101,7 +101,9 @@ enum Cmd {
         #[arg(long)]
         session: String,
     },
-    /// Run the whole ceremony end to end with N simulated participants.
+    /// Run the whole ceremony with simulated participants. For a private inspection,
+    /// the full viewing key is in public/wallet.json under the working directory.
+    /// Anyone with that key can read this wallet's activity.
     Demo {
         #[arg(long, value_delimiter = ',', default_value = "alice,bob,carol")]
         names: Vec<String>,
@@ -117,14 +119,17 @@ fn main() -> Result<()> {
         Cmd::Init { names, threshold } => {
             let cfg = dkg::init(&store, names, threshold)?;
             println!("group: {}-of-{} {:?}", cfg.min_signers, cfg.max_signers, cfg.names);
+            println!("Each participant now runs dkg-round1 --id with their own number.");
         }
         Cmd::DkgRound1 { id } => {
             dkg::round1(&store, id)?;
             println!("participant {id}: round 1 commitment published");
+            println!("Once everyone has published round 1, run dkg-round2 --id {id}.");
         }
         Cmd::DkgRound2 { id } => {
             dkg::round2(&store, id)?;
             println!("participant {id}: round 2 shares sent");
+            println!("Once you have a round 2 share from every other participant, run dkg-finish --id {id}.");
         }
         Cmd::DkgFinish { id } => {
             let p = dkg::finish(&store, id)?;
@@ -132,6 +137,8 @@ fn main() -> Result<()> {
                 "participant {id}: key share ready, group key {}",
                 hex::encode(dkg::group_vk_bytes(&p)?)
             );
+            println!("After everyone finishes, the coordinator runs wallet-create.");
+            println!("Once the wallet is published, run wallet-verify --id {id}.");
         }
         Cmd::WalletCreate { network } => {
             dkg::publish_group_key(&store)?;
@@ -141,6 +148,8 @@ fn main() -> Result<()> {
         Cmd::WalletVerify { id } => {
             wallet::verify_as_participant(&store, id)?;
             println!("participant {id}: wallet verified");
+            println!("The published address comes from the wallet viewing key.");
+            println!("Its spending authority matches the group key you computed.");
         }
         Cmd::TxDemoCreate {
             session,
@@ -192,7 +201,8 @@ fn demo(store: &Store, names: Vec<String>, threshold: u16) -> Result<()> {
         wallet::verify_as_participant(store, id)?;
     }
     println!("   address (testnet): {}", w.address);
-    println!("   UFVK: {}", w.ufvk);
+    println!("   Every participant checked this address and its link to the group key.");
+    println!("   Keep public/wallet.json private. Its viewing key reveals wallet activity.");
     println!("   every participant verified ak == their DKG group key");
 
     // The *last* `threshold` participants sign, to show any quorum works.

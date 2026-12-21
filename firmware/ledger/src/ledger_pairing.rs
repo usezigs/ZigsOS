@@ -67,8 +67,8 @@ pub fn confirm(
     let allowed = NbglReview::new()
         .titles(
             "Pair a test device",
-            "Compare the code in Zigs.",
-            "Confirm pairing",
+            "Match the pairing code on your desktop to verify this Ledger.",
+            "Pair until restart",
         )
         .show(
             comm,

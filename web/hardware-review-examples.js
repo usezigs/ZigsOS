@@ -14,7 +14,8 @@ const payments = {
     address: "example-solana-devnet-token-recipient" },
   "private-sol": { label: "Private SOL", network: "Solana Devnet",
     amount: "0.008900000 SOL", kind: "Private payment",
-    fee: null, address: "example-solana-devnet-private-recipient" },
+    fee: null, path: "private-solana",
+    address: "aa".repeat(33) + "bc".repeat(33) + "de".repeat(33) },
 };
 
 const signingPairExamples = [

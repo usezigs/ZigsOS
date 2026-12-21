@@ -349,6 +349,7 @@ for (const seat of [1, 2]) {
     "Review Solana payment",
     "Solana Devnet",
     "Ledger 3 + software " + seat,
+    "Sign public SOL",
     "1.500000000 SOL",
     "0.000010000 SOL",
   ]);
@@ -367,7 +368,11 @@ assertShown(observedScreen, [
   "Ledger 3 + software 1",
   "2.500000 USDC",
   "0.000010000 SOL",
+  "If account needed, up to",
   "0.001488440 SOL",
+  "Fee payer total, up to",
+  "0.001498440 SOL",
+  "Sign public USDC",
 ]);
 console.log("Public USDC pair [1, 3] signed on Flex:", usdcRes.signature.slice(0, 16) + "...");
 
@@ -395,7 +400,9 @@ assertShown(observedScreen, [
   "Ledger 3 + software 1",
   "0.00100000 ZEC",
   "0.00010000 ZEC",
+  "Returned to this wallet",
   "0.00890000 ZEC",
+  "Sign shielded ZEC",
   "None",
 ]);
 console.log("Live Shielded Zcash pair [1, 3] signed on Flex.");
@@ -415,6 +422,12 @@ for (const seat of [1, 2]) {
     "Review private SOL",
     "Solana Devnet",
     "Ledger 3 + software " + seat,
+    "Recipient, part 1 of 3",
+    "Recipient, part 2 of 3",
+    "Recipient, part 3 of 3",
+    "Recipient gets",
+    "Sign private SOL",
+    "Returned to this wallet",
     "0.002000000 SOL",
     "0.003000000 SOL",
   ]);

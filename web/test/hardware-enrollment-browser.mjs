@@ -175,6 +175,7 @@ async function pair(page) {
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
   await button(page, "Start pairing").click();
+  await page.getByText(/Restarting the Ledger ends this pairing/).waitFor();
   const code = await page.getByLabel("Ledger pairing code").textContent();
   assert.match(code, /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
   await button(page, "Show code on Ledger").click();

@@ -486,14 +486,16 @@ function stageContent(setup) {
       return el("p", { class: "muted" }, "Zigs Test " + setup.appVersion
         + " is compatible with this preview. Start pairing to verify the Ledger’s identity.");
     case "pair":
-      return [el("p", { class: "muted" }, "Compare this code with the Ledger screen before confirming."),
+      return [el("p", { class: "muted" }, "Match the pairing code on your Ledger to verify its identity. "
+        + "Restarting the Ledger ends this pairing."),
         codeToCompare(setup.pair.code, "Ledger pairing code")];
     case "waiting-roster":
       return el("p", { class: "muted" },
         "Your phone joined. Keep this page open while you pair the Ledger on your desktop.");
     case "roster":
       return [el("p", { class: "muted" },
-        "Ledger identity verified. Confirm only if all three screens show this roster code."),
+        "Ledger identity verified. Compare the roster code on desktop, phone and Ledger. "
+        + "Confirm these three signing devices only if all codes match."),
         codeToCompare(setup.code, "Signing roster code")];
     case "waiting-consent":
       return el("p", { class: "muted" }, setup.role === "desktop"

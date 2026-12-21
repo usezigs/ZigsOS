@@ -17,6 +17,7 @@ const paymentMarkup = heading => `
       <span id="recipient-name"></span>
       <details data-key="hardware-review-address">
         <summary id="show-address" data-key="hardware-review-show-address"></summary>
+        <div id="recipient-parts" hidden></div>
         <code id="recipient-address" class="hw-review-address"></code>
         <button id="copy-address" class="hw-review-button" type="button"
           data-key="hardware-review-copy-address"></button>
@@ -75,6 +76,23 @@ function showStatus(panel, prefix, status) {
   write(`${prefix}-status-note`, status.note);
 }
 
+// Flex shows a private SOL recipient as three 33-byte hexadecimal fields.
+// Keep the original address separate for exact selection and clipboard access.
+function showRecipientParts(container, payment) {
+  container.replaceChildren();
+  container.hidden = payment.path !== "private-solana" || !/^[a-f0-9]{198}$/i.test(payment.address);
+  if (container.hidden) return;
+  for (let part = 0; part < 3; part++) {
+    const label = document.createElement("span");
+    label.textContent = "Recipient, part " + (part + 1) + " of 3";
+    const value = document.createElement("code");
+    value.className = "hw-review-address";
+    value.textContent = payment.address.slice(part * 66, (part + 1) * 66);
+    container.append(label, value);
+  }
+  container.append("Full address");
+}
+
 // Render the caller's presentation data. These views never derive a payment or wallet state.
 export function hardwarePaymentView({ nested = false } = {}) {
   const panel = staticPanel(paymentMarkup(nested ? "h3" : "h2"));
@@ -97,6 +115,7 @@ export function hardwarePaymentView({ nested = false } = {}) {
     write("payment-visibility", payment.kind);
     write("recipient-name", payment.recipient);
     write("show-address", payment.addressLabel);
+    showRecipientParts(find("recipient-parts"), payment);
     write("recipient-address", payment.address);
     write("copy-address", payment.copyLabel);
     write("copy-status", "");

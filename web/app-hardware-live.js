@@ -49,6 +49,7 @@ function defaultPaymentView(payment, pair) {
     recipient: payment.recipient,
     addressLabel: "Show full address",
     address: payment.address,
+    path: payment.path,
     copyLabel: "Copy address",
     copied: "Address copied.",
     copyFailed: "Copy failed.",

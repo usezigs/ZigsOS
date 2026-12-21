@@ -84,9 +84,19 @@ async function checkPayment(page) {
   assert.equal(await text(page, "payment-amount"), "12.340000 USDC");
   assert.ok(await page.locator("#fee-payer-row").isVisible());
   await payment.selectOption("private-sol");
+  const parts = page.locator("#recipient-parts code");
+  const segments = await parts.allTextContents();
+  assert.deepEqual(segments.map(part => part.length), [66, 66, 66]);
+  assert.equal(segments.join(""), await address.textContent());
+  assert.ok(await parts.first().isVisible());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("button", { name: "Copy sample address" }).click();
+  await page.getByText("Sample address copied.", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedSampleAddress), segments.join(""));
   assert.equal(await text(page, "payment-fee"), "Unavailable in this example");
   assert.ok(!await page.locator("#fee-payer-row").isVisible());
   await payment.selectOption("zcash");
+  assert.equal(await parts.count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 

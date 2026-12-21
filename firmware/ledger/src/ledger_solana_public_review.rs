@@ -45,6 +45,8 @@ pub(crate) fn confirm_review(
     let amount = units(review.amount, review.asset);
     let fee = units(review.fee, Asset::Sol);
     let rent = units(review.account_rent_max, Asset::Sol);
+    // The separate fee payer covers the network fee and any new token account.
+    let maximum = units(review.fee + review.account_rent_max, Asset::Sol);
     let pair = signing_pair.map(crate::ledger_zcash_review::pair_label);
     let pair_str = pair
         .as_ref()
@@ -76,12 +78,16 @@ pub(crate) fn confirm_review(
             value: &fee,
         },
         Field {
-            name: "Account creation, up to",
+            name: "If account needed, up to",
             value: &rent,
+        },
+        Field {
+            name: "Fee payer total, up to",
+            value: &maximum,
         },
     ];
     let first = usize::from(pair.is_none());
-    let last = fields.len() - usize::from(review.account_rent_max == 0);
+    let last = fields.len() - 2 * usize::from(review.account_rent_max == 0);
     NbglReview::new()
         .titles(titles[0], titles[1], titles[2])
         .show(comm, &fields[first..last])

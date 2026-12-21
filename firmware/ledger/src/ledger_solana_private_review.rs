@@ -67,11 +67,11 @@ pub(crate) fn confirm_review(
             value: last,
         },
         Field {
-            name: "Amount",
+            name: "Recipient gets",
             value: &amount,
         },
         Field {
-            name: "Change to this wallet",
+            name: "Returned to this wallet",
             value: &change,
         },
     ];

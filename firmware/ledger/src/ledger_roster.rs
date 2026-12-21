@@ -94,8 +94,8 @@ impl Enrollment {
         let accepted = NbglReview::new()
             .titles(
                 "Check the roster",
-                "Compare the roster code in Zigs.",
-                "Confirm roster",
+                "Match the roster code on desktop and phone to confirm all three devices.",
+                "Confirm 3 devices",
             )
             .show(
                 comm,

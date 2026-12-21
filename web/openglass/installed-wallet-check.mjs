@@ -7,9 +7,51 @@ import { seedConnectedWallet, websiteTransferVector } from "./connected-wallet-f
 export async function verifyInstalledWallet(context, options, siteOrigin, registerProvider, output) {
   await options.reload();
   await options.waitForFunction(() => document.getElementById("origin").value !== "");
-  await options.getByRole("textbox", { name: "Zigs wallet origin" }).fill(OVERVIEW_ORIGIN);
-  await options.getByRole("button", { name: "Save wallet origin" }).click();
-  await options.getByText(/Wallet origin saved\./).waitFor();
+  const field = options.getByRole("textbox", { name: "Zigs wallet website" });
+  const saved = await field.inputValue();
+  await field.fill(OVERVIEW_ORIGIN);
+  await options.getByRole("button", { name: "Save wallet website" }).click();
+  const review = options.locator("#review");
+  await review.waitFor({ timeout: 3000 });
+  assert.equal(await review.locator("#saved").textContent(), saved);
+  assert.equal(await review.locator("#proposed").textContent(), OVERVIEW_ORIGIN);
+  assert.match(await review.innerText(), /disconnects all websites/);
+  const cancel = review.getByRole("button", { name: "Keep current website" });
+  assert.ok(await cancel.evaluate(node => node === document.activeElement));
+  await cancel.press("Enter");
+  assert.equal(await field.inputValue(), saved);
+  assert.equal(await options.evaluate(async () =>
+    (await globalThis.chrome.storage.local.get("walletOrigin")).walletOrigin), saved);
+  await options.setViewportSize({ width: 320, height: 568 });
+  await options.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  await field.fill(OVERVIEW_ORIGIN);
+  await field.press("Enter");
+  assert.ok(await options.evaluate(async () => {
+    const faces = await document.fonts.load('600 1rem "IBM Plex Sans"');
+    return faces.length > 0 && faces.every(face => face.status === "loaded");
+  }), "The packaged font loads under the extension content policy");
+  const backgrounds = new Set();
+  for (const colorScheme of ["dark", "light"]) {
+    await options.emulateMedia({ colorScheme });
+    backgrounds.add(await options.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
+    assert.ok(await review.evaluate(node => node.scrollWidth <= node.clientWidth + 1
+      && document.documentElement.scrollWidth <= innerWidth
+      && getComputedStyle(node).fontFamily.includes("IBM Plex Sans")));
+  }
+  assert.equal(backgrounds.size, 2);
+  await options.emulateMedia({ forcedColors: "active" });
+  await options.keyboard.press("Tab");
+  const confirm = review.getByRole("button", { name: "Change wallet website" });
+  assert.ok(await confirm.evaluate(node => node === document.activeElement
+    && parseFloat(getComputedStyle(node).outlineWidth) >= 2));
+  const changed = "https://another-wallet.example";
+  await options.evaluate(walletOrigin => globalThis.chrome.storage.local.set({ walletOrigin }), changed);
+  await confirm.press("Enter");
+  await options.getByText(/saved website changed/).waitFor();
+  assert.equal(await review.locator("#saved").textContent(), changed);
+  assert.ok(await cancel.evaluate(node => node === document.activeElement));
+  await confirm.press("Enter");
+  await options.getByText(/Wallet website saved\./).waitFor();
 
   const wallet = await context.newPage();
   const site = await context.newPage();

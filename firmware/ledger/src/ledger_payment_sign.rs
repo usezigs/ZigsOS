@@ -371,7 +371,7 @@ fn open(
                 [
                     "Review Zcash payment",
                     "Check recipient and amounts.",
-                    "Sign payment",
+                    "Sign shielded ZEC",
                 ],
                 Some((seat, peer)),
             ) {
@@ -407,7 +407,10 @@ fn open(
                 [
                     "Review Solana payment",
                     "Check recipient and amounts.",
-                    "Sign payment",
+                    match payment.asset {
+                        solana_public::Asset::Sol => "Sign public SOL",
+                        solana_public::Asset::Usdc => "Sign public USDC",
+                    },
                 ],
                 Some((seat, peer)),
             ) {
@@ -443,7 +446,7 @@ fn open(
                 [
                     "Review private SOL",
                     "Check recipient and amounts.",
-                    "Sign payment",
+                    "Sign private SOL",
                 ],
                 Some((seat, peer)),
             ) {

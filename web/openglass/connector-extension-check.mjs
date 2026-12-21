@@ -83,18 +83,18 @@ try {
   });
   const options = await context.newPage();
   await options.goto(extensionOrigin + "/options.html");
-  const field = options.getByRole("textbox", { name: "Zigs wallet origin" });
+  const field = options.getByRole("textbox", { name: "Zigs wallet website" });
   await field.fill(walletOrigin + "/example");
   await field.press("Enter");
-  await options.getByText(/Enter only the wallet origin/).waitFor();
+  await options.getByText(/Enter only the wallet website/).waitFor();
   assert.equal(await field.getAttribute("aria-invalid"), "true");
   await field.fill(walletOrigin);
   assert.equal(await options.getByRole("status").textContent(), "");
-  await options.getByRole("button", { name: "Save wallet origin" }).click();
-  await options.getByText(/Wallet origin saved\./).waitFor();
+  await options.getByRole("button", { name: "Save wallet website" }).click();
+  await options.getByText(/Wallet website saved\./).waitFor();
   await options.screenshot({ path: resolve(output, "options-local-wallet.png") });
   await field.press("Enter");
-  await options.getByText("This wallet origin is already saved.").waitFor();
+  await options.getByText("This wallet website is already saved.").waitFor();
 
   const wallet = await context.newPage();
   await wallet.goto(walletOrigin);
