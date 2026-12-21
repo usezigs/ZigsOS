@@ -260,6 +260,18 @@ async function verifyGuideText() {
     });
     assert.ok(stepVisible, "Next reveals the new step at doubled text size");
     await capture(page, "journey-enlarged-320");
+    await dialog.locator('[data-key="hw-view-reference"]').click();
+    const chapters = dialog.locator(".hw-chapters summary");
+    await chapters.waitFor();
+    await dialog.locator(".home-how-content").evaluate(node => {
+      node.scrollTop = node.scrollHeight / 2;
+    });
+    assert.ok(await chapters.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }), "Complete guide chapter picker remains clickable when scrolled at double text");
+    await chapters.click();
+    await dialog.locator(".hw-chapters[open] .hw-tabs").waitFor();
     cases++;
   } finally { await context.close(); }
 }
