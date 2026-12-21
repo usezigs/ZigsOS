@@ -32,14 +32,16 @@ function ui(page) {
     { hasText: new RegExp(`^${name}$`) }).locator("xpath=following-sibling::dd[1]");
   async function choose(tab) {
     await page.locator('[data-sidebar-nav="overview"]').waitFor({ state: "attached" });
-    const menu = page.locator("#wallet-menu");
+    const direct = page.locator(`[data-tab-bar-nav="${tab}"]`);
+    if (await direct.isVisible()) return direct.click();
+    const menu = page.locator("#wallet-menu:visible, #tabbar-more:visible");
     if (await menu.isVisible() && await menu.getAttribute("aria-expanded") !== "true") {
       await menu.click();
-      await page.locator('#wallet-menu[aria-expanded="true"]').waitFor();
+      await page.locator('.side.menu-open').waitFor();
     }
     await page.locator(`[data-sidebar-nav="${tab}"]`).click();
   }
-  return { button, heading, term, choose, enter: () => choose("feature-personal-cards") };
+  return { button, heading, term, choose, enter: () => choose("feature-spend") };
 }
 
 async function capture(page, name) {
@@ -55,7 +57,9 @@ async function capturePilotBaseline({ width, height, theme }) {
     try {
       const prior = await baseline.newPage();
       await overviewFixture(baseline, prior);
+      await prior.route("**/api/cards/config", route => route.fulfill({ status: 404 }));
       await ui(prior).enter();
+      await prior.locator('[data-key="spend-cards"]').click();
       await ui(prior).heading("Cards are not available yet").waitFor();
       await capture(prior, `default-off-${width}`);
     } finally { await baseline.close(); }
@@ -83,6 +87,14 @@ async function approveInterrupted({ context, page, address, errors, button, term
 
 const maskedCard = "•••• •••• •••• 4242";
 
+async function checkSpendEntry(page) {
+  await ui(page).heading("Check card eligibility").waitFor();
+  assert.equal(await page.locator('[data-sidebar-nav="feature-spend"]').getAttribute(
+    "aria-current"), "page");
+  assert.equal(await page.locator('[data-key="spend-cards"]').getAttribute(
+    "aria-pressed"), "true");
+}
+
 async function check(url, { width, height, theme, interrupted }) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce",
     hasTouch: interrupted });
@@ -107,9 +119,7 @@ async function check(url, { width, height, theme, interrupted }) {
     assert.equal(await page.locator(".cards-preview").count(), 0,
       "Cards starts from the actual wallet sidebar");
     await enter();
-    await heading("Check card eligibility").waitFor();
-    assert.equal(await page.locator('[data-sidebar-nav="feature-personal-cards"]').getAttribute(
-      "aria-current"), "page");
+    await checkSpendEntry(page);
     await capture(page, `entry-${width}`);
     await button("Use in the U.S.").click();
     if (interrupted) {

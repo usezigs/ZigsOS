@@ -28,6 +28,7 @@
   gap:14px;
   overflow-wrap:anywhere;
 }
+#spend-content { min-width:0; }
 .spend-options {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
@@ -224,7 +225,7 @@
 .spend-assets { display:flex; flex-wrap:wrap; gap:6px; }
 .spend-markets {
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(44px,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
   gap:6px;
 }
 .spend-assets > span,.spend-page .spend-markets .btn {
@@ -238,10 +239,12 @@
   border-radius:var(--r-control);
 }
 .spend-assets .symbol,.spend-assets svg { width:20px; height:20px; }
-.spend-page .spend-markets .btn { justify-content:center; min-width:44px; }
+.spend-page .spend-markets .btn {
+  justify-content:center; min-width:0; min-height:44px; white-space:normal; overflow-wrap:anywhere;
+}
 .spend-page :is(.spend-markets .btn,.spend-brand)[aria-pressed=true] { border-color:var(--text); }
 .spend-search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
-.spend-page .spend-results h2 { font:500 18px/1.4 var(--sans); }
+.spend-page .spend-results h2 { font:500 1.125rem/1.4 var(--sans); }
 .spend-brands {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
@@ -271,9 +274,6 @@
   color:var(--text);
   background:color-mix(in srgb,#eea471 18%,var(--panel));
 }
-@container spend (max-width:395px) {
-  .spend-markets { grid-template-columns:repeat(4,minmax(0,1fr)); }
-}
 @container spend (max-width:760px) {
   .spend-page .spend-stage,.spend-page .card:has(> .spend-sample) {
     grid-template-columns:minmax(0,1fr);
@@ -292,8 +292,12 @@
     top:10px;
     right:9px;
   }
-  .spend-label > .small { display:none; }
+  .spend-label > .small { font-size:.8125rem; line-height:1.3; }
   .spend-token { width:48px; }
+}
+@container spend (max-width:20rem) {
+  .spend-options,.spend-search { grid-template-columns:minmax(0,1fr); }
+  .spend-page .spend-choice { flex-direction:row; text-align:left; padding-inline:10px; }
 }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
   .spend-face { transition:background-color 180ms ease-out; }

@@ -5,7 +5,10 @@ import { isSiteAddress } from "./site-codec.js";
 import { state, ui } from "./app-state.js";
 import { reviewingPrivateSolana } from "./app-sol.js";
 
-const COUNTRIES = ["US", "ES", "GB", "DE", "FR", "CA", "NL"];
+const COUNTRIES = {
+  US: "United States", ES: "Spain", GB: "United Kingdom", DE: "Germany",
+  FR: "France", CA: "Canada", NL: "Netherlands",
+};
 // Keep each order in the wallet that requested it, in memory only.
 const sessions = new Map();
 const catalog = () => ({
@@ -226,9 +229,26 @@ function redemptionDetails(red) {
     el("p", { class: "small muted" }, "Keep these details private. Anyone with them may use this card."),
     red.code ? el("p", {}, el("strong", {}, "Code: "), red.code) : null,
     red.pin ? el("p", {}, el("strong", {}, "PIN: "), red.pin) : null,
-    red.link ? el("p", {}, el("strong", {}, "Redemption link: "), red.link) : null,
+    red.link ? redemptionLink(red.link) : null,
     red.instructions ? el("p", { class: "small muted" }, red.instructions) : null,
   ].filter(Boolean);
+}
+
+function redemptionLink(link) {
+  let url;
+  try { url = new URL(link); } catch { /* Invalid provider response. */ }
+  if (url?.protocol !== "https:" || url.username || url.password) {
+    return el("p", {}, "Redemption link unavailable. Check delivery again.");
+  }
+  const value = el("p", { class: "mono small", tabindex: "0" }, link);
+  const select = () => {
+    if (!value.isConnected) return;
+    value.focus();
+    window.getSelection()?.selectAllChildren(value);
+  };
+  return el("div", {},
+    el("p", {}, "Redemption site · " + url.host + ". Check the site before using this private link."),
+    value, copyBtn(link, "Copy redemption link", "btn sm", select));
 }
 
 function hideCodes() {
@@ -291,7 +311,7 @@ function selectedPanel(gc) {
     if (!pkgs.length || gc.packageId) createOrder(gc);
   } },
     el("h2", {}, p.name),
-    el("p", { class: "small muted" }, "Redemption country · " + gc.country),
+    el("p", { class: "small muted" }, "Redemption country · " + COUNTRIES[gc.country]),
     pkgs.length
       ? el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin:8px 0" },
         ...pkgs.map((pkg) => el("button", {
@@ -352,13 +372,13 @@ export function giftCardsView() {
     el("div", { class: "spend-illustration spend-giftcards", "aria-hidden": "true" }),
     el("div", { class: "spend-copy" },
       el("h2", { id: "spend-giftcards-title" }, "Gift cards"),
-      el("p", { class: "small muted" }, "Search up to 24 brands in the country where the card will be used."),
+      el("p", { class: "small muted" }, "Choose where the card will be redeemed. Cards may only work in that country. Search shows up to 24 brands."),
       el("div", { class: "spend-markets", role: "group", "aria-label": "Country" },
-        ...COUNTRIES.map(c => el("button", {
+        ...Object.entries(COUNTRIES).map(([c, name]) => el("button", {
           class: "btn sm ghost", type: "button", "data-key": "gift-country-" + c,
           "aria-pressed": String(gc.country === c), disabled: !!gc.busy,
           onclick: () => { gc.country = c; fetchCatalog(gc); },
-        }, c))),
+        }, name))),
       el("form", { class: "spend-search", role: "search", onsubmit: e => {
         e.preventDefault();
         if (!gc.busy) fetchCatalog(gc);
@@ -378,14 +398,13 @@ export function giftCardsView() {
   !gc.busy && !gc.invoice && !gc.selected && !gc.error && !gc.products.length
     ? el("p", { role: "status" }, "No brands found. Try another name or country.") : null,
   !gc.busy && !gc.invoice && !gc.selected && !gc.error && gc.products.length ? el("div", { class: "spend-results" },
-    el("h2", {}, `Available brands (${gc.country})`),
+    el("h2", {}, "Available brands · " + COUNTRIES[gc.country]),
     el("div", { class: "spend-brands" },
       ...gc.products.map(p => el("button", {
         class: "spend-brand", type: "button", disabled: p.inStock === false,
         onclick: () => {
           resetProduct(gc);
           gc.selected = p;
-          gc.packageId = p.packages?.[0]?.id || "";
           render();
         },
       }, el("span", { class: "spend-initial", "aria-hidden": "true" },

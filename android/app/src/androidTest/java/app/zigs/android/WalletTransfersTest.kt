@@ -5407,8 +5407,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(displayed.value, null, wallet) {} } }
         }
-        if (activity.resources.configuration.screenWidthDp < 720) press("More")
-        selectWalletOption(activity, "Cards")
+        selectWalletOption(activity, "Spend")
         waitFor("Cards are not available yet")
         waitUntilHidden("Sign in to Cards")
         test.runOnMainSync { displayed.value = source.copy(cards = CardsPage(CardsAvailability.Enabled)) }
@@ -5417,6 +5416,7 @@ class WalletTransfersTest {
         waitFor("Sign in to Cards", AccessibilityNodeInfo.ACTION_CLICK)
         press("Restore card wallet")
         revealOnHome(activity, "Choose encrypted backup")
+        revealOnHome(activity, "Backup passphrase")
         waitFor("Backup passphrase", AccessibilityNodeInfo.ACTION_SET_TEXT)
         capture(activity, "cards-restore")
         val account = CardsAccount(null, issuerConnected = false, order = null)
@@ -5431,9 +5431,11 @@ class WalletTransfersTest {
             order = CardsOrderSummary(5_000, CardOrderState.Uncertain, "synthetic-card-order"))
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(
             account = connected.copy(issuerConnected = false))) }
-        waitFor("Connect to Laso", AccessibilityNodeInfo.ACTION_CLICK)
+        revealOnHome(activity, "Activate card account")
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(account = connected)) }
         revealOnHome(activity, "Payment outcome unknown")
+        revealOnHome(activity, "synthetic-card-order")
+        revealOnHome(activity, "Check order status")
         assertFalse(has("Approve & pay USDC"))
         capture(activity, "cards-connected")
     }
@@ -5456,6 +5458,8 @@ class WalletTransfersTest {
         val actions = CardsActions({}, { renewed.value = it }, { approval.value = it }, {}, {}, {}, {}, {}, {},
             { readCard.value = it }, { fundSelection.value = it }, {})
         show(activity) { CardsOrderScreen(displayed.value, actions) }
+        revealBySwiping(activity, "50 USDC")
+        revealBySwiping(activity, "10.000001 USDC")
         revealBySwiping(activity, "39.999999 USDC")
         revealBySwiping(activity, "Send public USDC")
         press("Send public USDC")

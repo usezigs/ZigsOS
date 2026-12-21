@@ -227,29 +227,40 @@ private struct SpendCardsPanel: View {
             } label: {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        Text("ZIGS VIRTUAL CARD")
+                        Text("EXAMPLE · ZIGS VIRTUAL CARD")
                             .font(.caption.weight(.semibold))
                             .tracking(1.1)
                             .foregroundStyle(Color.signal)
                         Spacer()
-                        Image(systemName: flipped ? "eye.slash" : "creditcard.fill")
+                        Image(systemName: flipped ? "arrow.uturn.backward" : "creditcard.fill")
                             .foregroundStyle(Color.inkMuted)
+                            .accessibilityHidden(true)
                     }
-                    Text(flipped ? "Tap to return to card front" : "••••  ••••  ••••  4821")
+                    Text(flipped ? "U.S. prepaid card" : "••••  ••••  ••••  4821")
                         .font(.title3.monospacedDigit().weight(.semibold))
-                    Text("Funded privately from Shielded ZEC or Solana USDC · US prepaid program")
+                    Text("Ordering unavailable here")
                         .font(.caption)
                         .foregroundStyle(Color.inkMuted)
+                    if flipped {
+                        Text("Funding and payment are separate approvals. The card account uses public USDC on Solana.")
+                            .font(.subheadline)
+                    }
+                    Text(flipped ? "Show example front" : "Show how funding works")
+                        .font(.subheadline.weight(.medium))
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(SatinSurface())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(flipped ? "Show example front" : "Show how funding works")
+            .accessibilityValue(flipped
+                ? "Example back. Ordering unavailable here. Funding and payment are separate approvals using public USDC on Solana."
+                : "Example front. Ordering unavailable here.")
 
             VStack(alignment: .leading, spacing: 8) {
-                SectionLabel(text: "Non-custodial prepaid cards")
-                Text("Issue single-use or reloadable prepaid cards without linking your primary vault or bank account. Manage full card ordering from Zigs Web or Android while native iOS checkout completes.")
+                SectionLabel(text: "Where to order")
+                Text("Check Cards in Zigs on the web or Android for availability. Confirm the merchant processes payments in the U.S. before ordering.")
                     .font(.subheadline)
                     .foregroundStyle(Color.inkMuted)
             }
@@ -264,7 +275,7 @@ private struct SpendFlexaPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Flexa · ZEC, SOL & USDC")
-            Text("In-store checkout is unavailable here. Use a supported Android device for a Flexa code.")
+            Text("For in-store checkout, use Zigs on Android or Seeker with Flexa enabled.")
             Text("Have the required signing devices ready before checkout expires.")
             Text("ZEC payments reveal the amount and Flexa’s transparent address on chain. Public SOL and USDC transfers also show the sending address.")
                 .font(.subheadline)
@@ -278,6 +289,9 @@ private struct SpendFlexaPanel: View {
 
 private struct SpendGiftCardsPanel: View {
     private let countries = ["US", "ES", "GB", "DE", "FR", "CA", "NL"]
+    private func regionName(_ code: String) -> String {
+        Locale.current.localizedString(forRegionCode: code) ?? code
+    }
     private let baseURL = "https://app.zigs.app"
 
     @State private var country = "US"
@@ -300,15 +314,21 @@ private struct SpendGiftCardsPanel: View {
             if invoice == nil {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLabel(text: "Gift cards · USDC on Solana")
+                    Text("Choose where the card will be redeemed. Cards may only work in that country.")
+                        .font(.subheadline)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(countries, id: \.self) { code in
-                                Button(code) {
+                                Button(regionName(code)) {
+                                    guard country != code else { return }
                                     ZigsHaptics.tick()
+                                    selected = nil
+                                    products = []
                                     country = code
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(country == code ? Color.signal : Color.inkMuted)
+                                .accessibilityAddTraits(country == code ? .isSelected : [])
                             }
                         }
                     }
@@ -350,6 +370,7 @@ private struct SpendGiftCardsPanel: View {
             if invoice == nil, let product = selected {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLabel(text: product.name)
+                    Text("Redemption country · \(regionName(country))").font(.subheadline)
                     if !product.packages.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -361,6 +382,7 @@ private struct SpendGiftCardsPanel: View {
                                     }
                                     .buttonStyle(.bordered)
                                     .tint(selectedPackageId == pkg.id ? Color.signal : Color.inkMuted)
+                                    .accessibilityAddTraits(selectedPackageId == pkg.id ? .isSelected : [])
                                 }
                             }
                         }
@@ -378,7 +400,7 @@ private struct SpendGiftCardsPanel: View {
                         }
                     }
                     Text("Bitrefill receives your selection. Creating an invoice sends no money.").font(.caption)
-                    Button("Create invoice") {
+                    Button(invoiceButtonLabel(for: product)) {
                         ZigsHaptics.select()
                         Task { await createInvoice(for: product) }
                     }
@@ -456,13 +478,13 @@ private struct SpendGiftCardsPanel: View {
 
             if invoice == nil && !products.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(text: "Available brands (\(country))")
+                    SectionLabel(text: "Available brands · \(regionName(country))")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                         ForEach(products) { item in
                             Button(item.inStock == false ? item.name + " · Sold out" : item.name) {
                                 ZigsHaptics.tick()
                                 selected = item
-                                selectedPackageId = item.packages.first?.id
+                                selectedPackageId = nil
                                 customAmount = ""
                                 error = nil
                             }
@@ -485,8 +507,16 @@ private struct SpendGiftCardsPanel: View {
         }
     }
 
+    private func invoiceButtonLabel(for product: GiftCardProductItem) -> String {
+        let amount = product.packages.first { $0.id == selectedPackageId }?.value ?? customAmount
+        guard validAmount else { return "Create invoice" }
+        return "Create invoice · \(amount) \(product.currency) · \(regionName(country))"
+    }
+
     private var validAmount: Bool {
-        if let selectedPackageId { return !selectedPackageId.isEmpty }
+        if let selected, !selected.packages.isEmpty {
+            return selected.packages.contains { $0.id == selectedPackageId && !$0.id.isEmpty && !$0.value.isEmpty }
+        }
         guard customAmount.range(of: "^[0-9]+([.][0-9]+)?$", options: .regularExpression) != nil,
               let value = Decimal(string: customAmount), value > 0,
               let number = Double(customAmount), number.isFinite,
@@ -496,13 +526,22 @@ private struct SpendGiftCardsPanel: View {
 
     @ViewBuilder
     private func redemptionDetails(_ red: GiftCardRedemptionInfo) -> some View {
-        Text("Keep these details private. Anyone with them may use this card.").font(.caption)
+        Text("Anyone with these details may use this card. Other apps may read the clipboard before the copy expires in two minutes.").font(.caption)
         if let code = red.code {
             Text("Code: \(code)").font(.subheadline.monospaced().weight(.semibold))
             CopyButton(text: code, label: "Copy gift card code", sensitive: true)
         }
         if let pin = red.pin { Text("PIN: \(pin)").font(.caption.monospaced()) }
-        if let link = red.link { Text("Link: \(link)").font(.caption) }
+        if let link = red.link {
+            if let url = URL(string: link), url.scheme?.lowercased() == "https",
+               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil {
+                Text("Redemption site · \(host)").font(.subheadline)
+                Text(verbatim: link).font(.caption).textSelection(.enabled)
+                CopyButton(text: link, label: "Copy redemption link", sensitive: true)
+            } else {
+                Text("Redemption link unavailable. Check delivery again.").font(.caption)
+            }
+        }
         if let info = red.instructions { Text(info).font(.caption) }
     }
 

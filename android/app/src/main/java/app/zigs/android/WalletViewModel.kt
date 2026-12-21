@@ -414,7 +414,7 @@ internal class WalletViewModel(
                 null
             }
         } else null
-        if (identity != null && account != null) updateCards(identity, account, previous.funding)
+        if (identity != null && account != null) updateCards(identity, account)
         else state.value = state.value.copy(cards = CardsPage(availability, account, identity?.backupVerified == true))
     }
 
@@ -442,7 +442,7 @@ internal class WalletViewModel(
         val restored = readCardsBackup(uri, passphrase)
         val existing = library.cardsIdentity()
         require(existing == null || existing.payer == restored.payer) {
-            "This device already holds the key to a different card wallet."
+            "Funding paused. Choose the backup for the card wallet already on this device."
         }
         library.saveCardsIdentity(restored)
         updateCards(restored, cardsClient.signIn(restored))
@@ -475,6 +475,7 @@ internal class WalletViewModel(
         require(page.pending == null && (page.account?.order?.state?.canStartAnother != false)) {
             "Check the existing card order before starting another."
         }
+        setCards(page.copy(funding = null))
         val quote = cardsClient.quote(identity, cents)
         require(page.account != null)
         setCards(page.copy(account = page.account.copy(order = quote.order), funding = quote.funding,
@@ -579,7 +580,7 @@ internal class WalletViewModel(
         setCards(page.copy(balance = cardsClient.balance(identity, orderId)))
     }
 
-    private fun updateCards(identity: CardsIdentity, account: CardsAccount?, funding: CardsFunding? = null) {
+    private fun updateCards(identity: CardsIdentity, account: CardsAccount?) {
         var pending = library.cardsPending(identity.payer)
         val order = account?.order
         val tracked = if (pending != null && account?.payer == identity.payer && order?.id != pending.orderId) {
@@ -593,7 +594,7 @@ internal class WalletViewModel(
             pending = null
         }
         setCards(CardsPage(CardsAvailability.Enabled, account?.copy(order = tracked), identity.backupVerified,
-            funding = funding.takeIf { tracked == null && pending == null }, pending = pending))
+            pending = pending))
         if (account?.payer == identity.payer) refreshCardInventory(identity)
     }
 

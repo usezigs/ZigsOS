@@ -28,6 +28,7 @@ const LABELS = {
   issuing: 'Payment confirmed · issuance pending',
   ready: 'Card issued',
   credit: 'Provider credit recorded',
+  failed: 'Order stopped',
   cancelled: 'Order canceled',
 };
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -35,7 +36,7 @@ const dollars = (cents) => currency.format(cents / 100);
 
 function cardSummary(card) {
   if (card?.status !== 'ready') return 'Card details pending. Check again before using this card.';
-  const name = 'Card ending in ' + card.lastFour + ' · Expires ' + card.expiry;
+  const name = 'Card ending in ' + card.lastFour + ' · Card number expiry ' + card.expiry;
   if (card.displayState === 'expired') return name + ' · Expired';
   if (card.displayState === 'depleted') return name + ' · Balance spent';
   if (card.displayState !== 'ready' || !Number.isSafeInteger(card.balanceCents)) return name + ' · Balance unavailable';
@@ -137,30 +138,29 @@ function renderSeedPhraseBox(words, onConfirm, busy) {
   return wrap;
 }
 
-function renderRestoreDisclosure(onRestorePhrase, onRestoreFile, busy) {
-  const box = el('details', '', { class: 'stack' });
+function renderRestoreDisclosure(onRestorePhrase, onRestoreFile, busy, retry) {
+  const box = el('details', '', { class: 'stack', open: !!retry });
   box.append(el('summary', 'Restore existing card wallet'));
+  box.append(el('p', 'Use the recovery phrase for your card account. If you saved an older encrypted card backup, use the file and its passphrase below.'));
   const phrase = el('textarea', '', {
     class: 'input', rows: '3', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': 'Card recovery phrase',
     placeholder: 'Paste your 12-word (or 24-word) card recovery phrase',
   });
   const submit = el('button', 'Restore & sign in', { class: 'btn', type: 'button' });
   submit.disabled = busy;
   submit.addEventListener('click', () => onRestorePhrase(phrase.value));
-  const legacy = el('details', '', { class: 'stack' });
+  const legacy = el('details', '', { class: 'stack', open: retry === 'Encrypted card backup' });
   legacy.append(el('summary', 'Restore from legacy encrypted backup file (.json)'));
-  const fileInput = el('input', '', { class: 'input', type: 'file', accept: '.json' });
+  const fileInput = el('input', '', { class: 'input', type: 'file', accept: '.json',
+    'aria-label': 'Encrypted card backup file' });
   const pass = el('input', '', {
     class: 'input', type: 'password', autocomplete: 'current-password',
-    placeholder: 'Backup passphrase',
+    placeholder: 'Backup passphrase', 'aria-label': 'Backup passphrase',
   });
   const legacyBtn = el('button', 'Restore backup file', { class: 'btn', type: 'button' });
   legacyBtn.disabled = busy;
-  legacyBtn.addEventListener('click', async () => {
-    const file = fileInput.files?.[0];
-    const text = file ? await file.text() : '';
-    onRestoreFile(text, pass.value);
-  });
+  legacyBtn.addEventListener('click', () => onRestoreFile(fileInput.files?.[0], pass.value));
   legacy.append(fileInput, pass, legacyBtn);
   box.append(phrase, submit, legacy);
   return box;
@@ -189,8 +189,13 @@ function renderShortfallSection(shortfall, payWithHost, { onRecheck, busy, signa
   const section = el('section', '', { class: 'cards-pay-with', 'aria-label': 'Pay with' });
   section.append(
     el('h3', 'Pay with'),
-    el('p', `Card account: ${usdc(shortfall.availableUsdcAtomic)}`
-      + ` · Still needed: ${usdc(shortfall.shortfallUsdcAtomic)}`, { class: 'small muted' }),
+    el('p', `Card payment · ${usdc(shortfall.paymentUsdcAtomic)}`
+      + ` · In card account · ${usdc(shortfall.availableUsdcAtomic)}`),
+    el('strong', `Still needed · ${usdc(shortfall.shortfallUsdcAtomic)}`),
+    el('p', 'Balance checked on this device · ' + new Date(shortfall.checkedAt).toLocaleString(),
+      { class: 'small muted' }),
+    el('p', 'Funding is public on Solana. Review transfer or swap fees in the sending wallet. '
+      + 'Once the USDC arrives, you’ll approve the card payment separately.', { class: 'small muted' }),
   );
   const payer = shortfall.receive?.payer || '';
   const sources = payWithHost?.listSources?.(shortfall.shortfallUsdcAtomic) ?? [];
@@ -201,12 +206,15 @@ function renderShortfallSection(shortfall, payWithHost, { onRecheck, busy, signa
     });
     for (const opt of sources) list.append(renderPayWithRow(opt, choose, busy, signal));
     section.append(list);
+  } else {
+    section.append(el('p', 'No wallet funding options shown. Check the active wallet and its public USDC balance, then check again.', { class: 'small muted' }));
   }
   const ext = el('div', '', { class: 'cards-pay-with-row', 'data-pay-with': 'external-usdc' });
   const extCopy = el('div', '', { class: 'cards-pay-with-copy' });
   extCopy.append(
     el('strong', 'Another wallet'),
-    el('span', `Send Solana Mainnet USDC to: ${payer}`, { class: 'mono small' }),
+    el('span', `Send ${usdc(shortfall.shortfallUsdcAtomic)} on Solana Mainnet to`),
+    el('span', payer, { class: 'mono small' }),
   );
   const recheck = el('button', 'Check balance again', { class: 'btn', type: 'button' });
   recheck.disabled = busy;
@@ -247,6 +255,8 @@ export function mountLiveCards(root, {
   let selectedCard = null;
   let inventoryFailed = false;
   let submissionUnknown = false;
+  let lastCheck = null;
+  let restoreStep = null;
   let reviewTimer;
   let creatingNew = false;
   let busy = false;
@@ -294,14 +304,19 @@ export function mountLiveCards(root, {
     return b;
   }
 
-  async function run(action, label) {
+  async function run(action, label, recovery = null) {
     if (busy) return;
+    restoreStep = recovery;
+    const origin = document.activeElement;
+    const restoreFocus = work.contains(origin);
+    if (action === requestOrder) shortfall = null;
     busy = true;
     errLine.textContent = '';
     notice.textContent = `${label}…`;
     render();
     try {
       await action();
+      restoreStep = null;
       notice.textContent = action === checkStatus ? 'Status checked.' : '';
     } catch (e) {
       if (e?.code === 'sign_in') {
@@ -313,11 +328,18 @@ export function mountLiveCards(root, {
       if (e?.code === 'issuer_connection_required' && session) {
         session = { ...session, issuerConnected: false };
       }
-      errLine.textContent = e?.message || 'Cards request failed.';
+      const message = e?.message || 'Cards request failed.';
+      errLine.textContent = restoreStep ? restoreStep + ' · ' + message : message;
       notice.textContent = '';
     } finally {
       busy = false;
       render();
+      if (restoreFocus && document.activeElement === document.body && !ac.signal.aborted) {
+        const matching = [...work.querySelectorAll('button')].filter(b => b.textContent === origin.textContent);
+        const target = matching.length === 1 ? matching[0] : work.querySelector('h2');
+        if (target?.tagName === 'H2') target.tabIndex = -1;
+        target?.focus();
+      }
     }
   }
 
@@ -359,6 +381,7 @@ export function mountLiveCards(root, {
 
   async function loadSession() {
     session = await client.bootstrap();
+    lastCheck = null;
     try { await ensureIdentity(); } catch { /* identity optional when only reading */ }
     const latest = session.order ?? null;
     const keepNewForm = creatingNew && (!latest || TERMINAL_STATES.has(latest.state));
@@ -386,15 +409,19 @@ export function mountLiveCards(root, {
   async function restoreAndSignIn(phrase) {
     identity = await restoreCardRecoveryPhrase(phrase, { indexedDB });
     recoveryWords = [];
-    await signInOwnerSession(identity, { fetchFn, origin });
-    await loadSession();
+    restoreStep = 'Card wallet restored. Sign in to check your orders';
+    await signIn();
   }
 
-  async function restoreLegacyAndSignIn(fileText, passphrase) {
+  async function restoreLegacyAndSignIn(file, passphrase) {
+    if (!file) throw new Error('Choose your encrypted card backup file.');
+    let fileText;
+    try { fileText = await file.text(); }
+    catch { throw new Error('Couldn’t read the file. Choose a readable copy of the card backup.'); }
     identity = await restoreCardIdentityBackup(fileText, passphrase, { indexedDB });
     recoveryWords = [];
-    await signInOwnerSession(identity, { fetchFn, origin });
-    await loadSession();
+    restoreStep = 'Card wallet restored. Sign in to check your orders';
+    await signIn();
   }
 
   async function linkAccount() {
@@ -421,19 +448,28 @@ export function mountLiveCards(root, {
     const faceCents = parseCardCents(chosenUsd, CARD_LIMITS);
     if (!faceCents) throw new Error('Choose a card value between $5 and $1,000.');
     creatingNew = false;
-    const res = await client.quoteOrder(faceCents);
+    const res = await client.quoteOrder(faceCents, { payer: session.payer });
     if (res.state === 'needsUsdc') {
-      shortfall = res;
+      shortfall = { ...res, checkedAt: now() };
       order = null;
     } else {
       shortfall = null;
+      if (res.order?.payer !== session.payer || res.order.faceCents !== faceCents) {
+        throw new Error('The quote doesn’t match this card account and value. Reopen Cards to check the order.');
+      }
       order = res.order;
     }
   }
 
   async function reviewCurrent() {
-    currentReview = await client.reviewOrder(order.id);
-    order = currentReview.order;
+    currentReview = null;
+    const review = await client.reviewOrder(order.id);
+    if (review.order.payer !== order.payer || review.order.faceCents !== order.faceCents
+      || review.order.paymentUsdcAtomic !== order.paymentUsdcAtomic) {
+      throw new Error('The quote doesn’t match this order. Reopen Cards to check the payment.');
+    }
+    currentReview = review;
+    order = review.order;
   }
 
   async function submitCurrent() {
@@ -461,6 +497,7 @@ export function mountLiveCards(root, {
     }
     order = res.order;
     submissionUnknown = false;
+    lastCheck = { id: order.id, state: order.state, at: now() };
     if (order.state === 'ready') {
       await refreshIssuedCard();
       await refreshInventory();
@@ -480,14 +517,13 @@ export function mountLiveCards(root, {
       copy.append(
         el('h2', 'Zigs U.S. Prepaid'),
         el('p', 'Solana Mainnet USDC', { class: 'small muted' }),
-        el('p', 'Use this device or restore a card wallet with your recovery phrase.'),
+        el('p', 'Sign in to use this device’s card wallet or create one. Already have a card wallet on another device? Restore it to reach the same balance and orders.'),
         btn('Sign in to Cards', signIn, true),
         renderRestoreDisclosure(
-          (phrase) => void run(() => restoreAndSignIn(phrase), 'Restoring card wallet'),
-          (text, pass) => void run(
-            () => restoreLegacyAndSignIn(text, pass), 'Restoring encrypted backup',
-          ),
-          busy,
+          (phrase) => void run(() => restoreAndSignIn(phrase), 'Restoring card wallet', 'Card recovery phrase'),
+          (file, pass) => void run(() => restoreLegacyAndSignIn(file, pass),
+            'Restoring encrypted backup', 'Encrypted card backup'),
+          busy, restoreStep,
         ),
       );
       return true;
@@ -535,8 +571,17 @@ export function mountLiveCards(root, {
     );
     if (state === 'ready') {
       work.append(el('p', maskedCard ? cardSummary(maskedCard) : 'Card details unavailable. Check order status to refresh.'));
+    } else if (state === 'failed') {
+      work.append(el('p', 'Check the sending wallet and card account for a debit or return. Contact the issuer with the order reference before retrying.'));
+    } else if (state === 'credit') {
+      work.append(el('p', 'The issuer recorded credit for this payment. No issued card is confirmed for this order. '
+        + 'Check with the issuer about using the credit before starting a separate purchase.'));
     } else if (state === 'uncertain' || state === 'dispatching') {
-      work.append(el('p', 'This payment may have settled. Check this order before making another payment.'));
+      work.append(el('p', 'This payment may have settled. Check this order before making another payment. '
+        + 'Checking status does not send a payment.'));
+    }
+    if (lastCheck?.id === order.id && lastCheck.state === state) {
+      work.append(el('p', 'Status checked on this device · ' + new Date(lastCheck.at).toLocaleString(), { class: 'small muted' }));
     }
     const actions = el('div', '', { class: 'row' });
     if (terms && remaining <= 0) heading.textContent = 'Quote expired';
@@ -571,6 +616,8 @@ export function mountLiveCards(root, {
       actions.append(btn('Check order status', checkStatus, state !== 'ready'));
     }
     if (['funded', 'paymentReview'].includes(state)) {
+      work.append(el('p', 'Canceling ends this order. Changing the value requires a new quote. '
+        + 'Any USDC already transferred stays in the card account.', { class: 'small muted' }));
       actions.append(btn('Cancel order', cancelCurrent));
     }
     work.append(actions);
@@ -587,7 +634,7 @@ export function mountLiveCards(root, {
     for (const item of issuedCards) {
       const row = el('div', '', { class: 'row' });
       row.append(
-        el('span', `•••• ${item.lastFour} · ${dollars(item.faceCents)} · Exp ${item.expiry}`),
+        el('span', `•••• ${item.lastFour} · ${dollars(item.faceCents)} · Card number expiry ${item.expiry}`),
         btn('Check balance', () => inspectCard(item)),
       );
       section.append(row);
@@ -606,13 +653,20 @@ export function mountLiveCards(root, {
     work.setAttribute('aria-busy', String(busy));
     if (renderOnboarding()) return;
     if (order) { renderOrder(); renderInventory(); return; }
-    work.append(el('h2', 'Issue a U.S. prepaid card'));
+    work.append(el('h2', 'Issue a U.S. prepaid card'),
+      el('p', 'For eligible U.S. merchants. When shopping online, check where the merchant processes payments.'),
+      el('p', 'Check the price and your card account balance first. You’ll review the payment before approval.'));
     const presets = el('div', '', { class: 'row' });
     for (const usd of PRESETS_USD) {
-      const b = btn(`$${usd}`, async () => { chosenUsd = String(usd); }, chosenUsd === String(usd));
+      const selected = chosenUsd === String(usd);
+      const b = btn(`$${usd}`, async () => {
+        if (!selected) shortfall = null;
+        chosenUsd = String(usd);
+      }, selected);
+      b.setAttribute('aria-pressed', String(selected));
       presets.append(b);
     }
-    work.append(presets, btn(`Continue with $${chosenUsd}`, requestOrder, true));
+    work.append(presets, btn(`Check price for $${chosenUsd}`, requestOrder, true));
     if (shortfall) {
       work.append(renderShortfallSection(shortfall, payWithHost, {
         onRecheck: () => void run(requestOrder, 'Checking card account balance'),

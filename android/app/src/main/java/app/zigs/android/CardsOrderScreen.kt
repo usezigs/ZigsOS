@@ -67,7 +67,7 @@ private fun CardsOrderForm(funding: CardsFunding?, page: WalletPage, actions: Ca
                     primary = chosen, contentPadding = cardsCompactButton) { selected = value }
             }
         }
-        WalletAction("Continue with $${selected / 100}", enabled = !page.busy) { actions.quote(selected) }
+        WalletAction("Check price for $${selected / 100}", enabled = !page.busy) { actions.quote(selected) }
     }
     funding?.takeIf { it.valueCents == selected }?.let { CardsFundingPanel(it, page, actions) }
 }
@@ -75,8 +75,10 @@ private fun CardsOrderForm(funding: CardsFunding?, page: WalletPage, actions: Ca
 @Composable
 private fun CardsFundingPanel(funding: CardsFunding, page: WalletPage, actions: CardsActions) {
     SettingsPanel("Pay with") {
+        WalletFact("Card payment", cardsUsdc(funding.valueCents * 10_000))
         WalletFact("Card account balance", cardsUsdc(funding.available))
         WalletFact("Still needed", cardsUsdc(funding.shortfall))
+        QuietText("Funding is public on Solana. Review fees in the sending wallet. Approve the card payment separately after funding.")
         val public = page.publicSolanaBalance?.usdc?.toBigDecimalOrNull()
         val mainnet = page.rules.network == WalletNetwork.Mainnet
         if (mainnet && page.publicSolana?.identity != null && public?.signum() == 1) {
@@ -110,8 +112,13 @@ private fun CardsOrderPanel(cards: CardsPage, busy: Boolean, actions: CardsActio
         val cents = pending?.valueCents ?: checkNotNull(order).valueCents
         WalletFact("Prepaid card", cardsDollars(cents))
         WalletFact("Card payment", cardsUsdc(cents * 10_000))
+        WalletFact("Order reference", pending?.orderId ?: checkNotNull(order).id)
         if (!cards.submitting && (pending != null || order?.state == CardOrderState.Uncertain)) {
-            QuietText("The payment may have settled. Check this order before making another payment.")
+            QuietText("The payment may have settled. Checking this order does not send another payment.")
+        } else if (order?.state == CardOrderState.Credit) {
+            QuietText("The issuer recorded credit. Card issuance is unconfirmed. Ask the issuer about this order before paying again.")
+        } else if (order?.state == CardOrderState.Issuing) {
+            QuietText("Check status for the issued card. If it stays pending, give the issuer the order reference.")
         }
         if (observation != null) {
             Text("Payment confirmed on Solana", style = MaterialTheme.typography.titleMedium)
@@ -148,6 +155,7 @@ private fun CardPaymentReview(review: CardsReview, busy: Boolean, wide: Boolean,
         expanded = true, trailing = wide, footer = {
             if (expired) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusText("This payment quote expired.")
+                QuietText("Check the new deadline and payment addresses. Refreshing does not pay the issuer.")
                 WalletAction("Get a fresh quote", enabled = !busy) { actions.review(review.order) }
             } else WalletAction("Approve & pay USDC", enabled = !busy) { actions.pay(review) }
         }) {
@@ -177,7 +185,7 @@ private fun CardsInventoryPanel(cards: CardsPage, busy: Boolean, actions: CardsA
     inventory.items.forEach { item ->
         SettingsPanel("Card ending in ${item.lastFour}") {
             WalletFact("Prepaid value", cardsDollars(item.valueCents))
-            WalletFact("Expires", item.expiry)
+            WalletFact("Card number expiry", item.expiry)
             cards.balance?.takeIf { it.orderId == item.orderId }?.let { balance ->
                 val value = balance.valueCents
                 if (value == null) StatusText("Card status pending")

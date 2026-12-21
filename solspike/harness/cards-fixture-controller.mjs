@@ -327,6 +327,14 @@ function initialFixtureBalances(scenario, zecOnly, noShieldedSource) {
     zec: zecOnly ? MOCK_ZEC_BALANCE : 0n };
 }
 
+function fundingBarrier(source, balance, publicFeeBalance) {
+  const fee = BigInt(source.networkFeeAtomic);
+  const amount = BigInt(source.amountAtomic);
+  if (source.asset === 'ZEC') return balance < amount + fee ? 'balance' : null;
+  if (publicFeeBalance < fee) return 'fee';
+  return balance < amount ? 'balance' : null;
+}
+
 function createFundingReviewOps(env) {
   const { now, scenario, entryState, publicOnly, update, commit, usdcBalance, safeOrder,
     shieldedUsdcBalance, shieldedZecBalance, sourceBalance, feeBalance, emit, snapshot } = env;
@@ -377,20 +385,20 @@ function createFundingReviewOps(env) {
       { id: 'shielded-zec', balance: shieldedZecBalance() },
     ];
     const options = [];
+    const unavailable = [];
     for (const { id, balance: sourceBalanceAtomic } of sources) {
       const source = reviewedFundingSource(id, balance.shortfallUsdcAtomic);
-      const fee = BigInt(source.networkFeeAtomic);
-      const enough = source.asset === 'ZEC'
-        ? sourceBalanceAtomic >= BigInt(source.amountAtomic) + fee
-        : sourceBalanceAtomic >= BigInt(source.amountAtomic) && feeBalance() >= fee;
-      if (enough) options.push({ id, available: true, asset: source.asset,
-        decimals: source.decimals,
-        balanceAtomic: String(sourceBalanceAtomic) });
+      const reason = fundingBarrier(source, sourceBalanceAtomic, feeBalance());
+      if (!reason) options.push({ id, available: true, asset: source.asset,
+        decimals: source.decimals, amountAtomic: source.amountAtomic,
+        networkFeeAtomic: source.networkFeeAtomic, networkFeeAsset: source.networkFeeAsset,
+        feeDecimals: source.feeDecimals, balanceAtomic: String(sourceBalanceAtomic) });
+      else if (!publicOnly) unavailable.push({ id, reason });
     }
     const selected = options.length ? {} : { selected: 'receive-usdc' };
     options.push({ id: 'receive-usdc', available: true, fallback: true });
     env.fundingPlan = { faceCents, paymentUsdcAtomic, ...balance,
-      tokenAccount: publicOnly ? null : TOKEN_ACCOUNT, options, ...selected };
+      tokenAccount: publicOnly ? null : TOKEN_ACCOUNT, options, unavailable, ...selected };
     emit();
     return snapshot().fundingPlan;
   }

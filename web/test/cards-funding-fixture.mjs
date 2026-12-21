@@ -37,8 +37,10 @@ test('plans for the shortfall using only eligible wallet balances and keeps edit
   assert.equal(plan.availableUsdcAtomic, '10000000');
   assert.equal(plan.shortfallUsdcAtomic, '15000000');
   assert.deepEqual(plan.options, [
-    { id: 'shielded-usdc', available: true, asset: 'USDC', decimals: 6, balanceAtomic: '1000000000' },
-    { id: 'shielded-sol', available: true, asset: 'SOL', decimals: 9, balanceAtomic: '10000000000' },
+    { id: 'shielded-usdc', available: true, asset: 'USDC', decimals: 6, balanceAtomic: '1000000000',
+      amountAtomic: '15000000', networkFeeAtomic: '5000', networkFeeAsset: 'SOL', feeDecimals: 9 },
+    { id: 'shielded-sol', available: true, asset: 'SOL', decimals: 9, balanceAtomic: '10000000000',
+      amountAtomic: '93750000', networkFeeAtomic: '5000', networkFeeAsset: 'SOL', feeDecimals: 9 },
     { id: 'receive-usdc', available: true, fallback: true },
   ]);
   await assert.rejects(controller.selectFunding('shielded-zec'), /cannot cover/);
@@ -122,7 +124,8 @@ test('private ZEC requires the withdrawal and matching simulated swap payout bef
   let controller = reload();
   const plan = await controller.quote('25');
   assert.deepEqual(plan.options, [
-    { id: 'shielded-zec', available: true, asset: 'ZEC', decimals: 8, balanceAtomic: '100000000' },
+    { id: 'shielded-zec', available: true, asset: 'ZEC', decimals: 8, balanceAtomic: '100000000',
+      amountAtomic: '30000000', networkFeeAtomic: '10000', networkFeeAsset: 'ZEC', feeDecimals: 8 },
     { id: 'receive-usdc', available: true, fallback: true },
   ]);
   const review = await controller.selectFunding('shielded-zec');
