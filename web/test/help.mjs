@@ -76,6 +76,13 @@ assert.match(swap, /same wallet and browser.*Resume tracking under Saved swaps/)
 assert.match(swap, /Older saved records can offer Check current status/);
 assert.match(swap, /Hide tracking closes the view while the swap can still run/);
 assert.match(swap, /Confirm a reported payout in the destination wallet/);
+assert.match(swap, /Deposit · .*source transaction/);
+assert.match(swap, /Payout · .*destination transaction/);
+assert.match(swap, /Refund · .*refund address/);
+const cancellation = HELP.find(([question]) => question.includes("release hold"))[1];
+assert.match(cancellation, /Waiting for approvals .*before enough devices sign/);
+assert.match(cancellation, /Signing started .*cannot revoke signed data/);
+assert.match(cancellation, /Sent or unsure .*cannot reverse a submitted payment/);
 console.log("ok  the answers");
 
 assert.equal(diagnosticsText([["Browser online", true], ["Devices joined", 3]]),

@@ -177,8 +177,8 @@ export const chapters = [
     sections: [
       section("Audit status", "Zigs has not undergone an independent security audit. Software defects, compromised devices or failures in its dependencies can put funds at risk."),
       table("What a guarantee depends on", ["Property", "Necessary assumption / limit"], [
-        ["Fewer than t seats cannot spend", "The signing implementation is correct and an attacker does not control enough distinct shares. Quantum-recovery caveats are separate."],
-        ["The relay cannot read sealed content", "Wallet and conversation secrets stay confidential; trusted device code performs encryption."],
+        ["A 2 of 3 wallet needs two distinct shares", "Device A alone cannot make an ordinary payment. It needs B or C. This assumes correct signing software and fewer than two compromised shares. Quantum recovery has separate limits."],
+        ["The relay cannot read sealed content", "With trusted device software and private wallet and conversation secrets, a message stays encrypted. The relay can still see the connection, delivery time and approximate message size."],
         ["An approval covers the shown transaction", "An honest device decodes and checks the actual transaction and preserves the approved digest."],
         ["A message is verified", "Its signature matches a pinned key. Initial key trust and the human's real identity still need checking."],
         ["A backup restores access", "The file, correct passphrase and compatible wallet data are available. Enough distinct seats must remain recoverable."],

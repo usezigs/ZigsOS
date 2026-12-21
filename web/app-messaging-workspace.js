@@ -94,7 +94,7 @@ function relayRows() {
       title: contactName(cid), sub: contactOf(cid) ? preview(cid) : "Invite your contact",
       selected: state.cid === cid, unread: unreadIn(cid), open: () => {
         openChat(cid); focusAfter("messages-thread-title", true);
-      } })) : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching contacts." : "Start a direct chat with a private link."),
+      } })) : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching contacts." : "Choose New chat to invite one person with a private link."),
   ].flat();
 }
 

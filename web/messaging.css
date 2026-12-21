@@ -115,10 +115,21 @@
 .messages-workspace .msg.outgoing>.msg-body { grid-column:1; grid-row:1;
   background:color-mix(in srgb,var(--messages-hover) 92%,var(--accent));
   border-color:color-mix(in srgb,var(--line) 80%,var(--accent)); border-radius:16px 4px 16px 16px; }
-.messages-workspace .msg-head { gap:2px 9px; color:var(--muted); font:400 .8125rem/1.0625rem var(--sans); }
+.messages-workspace .msg-head { gap:2px 9px; color:var(--muted); font:400 .8125rem/1.35 var(--sans);
+  flex-wrap:wrap; overflow-wrap:anywhere; }
 .messages-workspace .msg-head b { color:var(--text); font:500 .8125rem/1.0625rem var(--sans); }
-.messages-workspace .msg-text { font:var(--font-body); }
-.messages-workspace .vmark { font-size:.8125rem; }
+.messages-workspace .msg-text { font:var(--font-body); overflow-wrap:anywhere; }
+.messages-transaction { min-width:0; font:400 .8125rem/1.5 var(--sans); overflow-wrap:anywhere; }
+.messages-transaction :is(summary,a) { display:flex; align-items:center; gap:6px; cursor:pointer;
+  min-height:44px; text-decoration:underline; text-underline-offset:3px; }
+.messages-transaction .hex { user-select:text; white-space:normal; overflow-wrap:anywhere; }
+.messages-transaction .btn { max-width:100%; white-space:normal; height:auto; }
+.messages-transaction p { margin-block:8px; }
+.messages-chat-invite { overflow-wrap:anywhere; }
+.messages-link-warning { font:400 .9375rem/1.5 var(--sans); color:var(--text); }
+.messages-link-warning strong { display:block; font-weight:500; }
+.messages-chat-invite .row-actions .btn { white-space:normal; height:auto; max-width:100%; }
+.messages-workspace .vmark { font-size:.8125rem; line-height:1.4; white-space:normal; }
 .messages-workspace .msg-event { min-height:48px; border-style:dashed; background:transparent;
   font:400 13px/18px var(--sans); }
 .messages-workspace .memo-msg { max-width:100%; }
@@ -175,12 +186,12 @@
 .messages-details>summary { cursor:pointer; display:flex; align-items:center; gap:8px; color:var(--text); }
 .messages-details[open]>summary { margin-bottom:14px; }
 .messages-details p+p { margin-top:10px; }
-.messages-details .small { font-size:13px; line-height:19px; }
+.messages-details .small { font-size:.8125rem; line-height:1.5; overflow-wrap:anywhere; }
 .messages-thread-tools .messages-details { position:relative; }
 .messages-thread-tools .messages-details[open]>:not(summary) { max-width:50ch; }
 .messages-details-body { display:grid; gap:10px; padding:0 0 16px; max-height:260px;
   overflow:auto; overscroll-behavior:contain; }
-.messages-details-body h3 { color:var(--text); font:500 13px/18px var(--sans); }
+.messages-details-body h3 { color:var(--text); font:500 .8125rem/1.4 var(--sans); }
 .messages-details-body p+p { margin-top:0; }
 .messages-offline { flex:none; display:flex; align-items:flex-start; gap:10px; margin:12px 24px 0;
   padding:12px 14px; border:1px solid var(--line-2); border-radius:var(--r-md);
@@ -219,7 +230,7 @@
 .messages-cost-review details { min-width:0; }
 .messages-cost-review details summary { min-height:48px; display:flex; align-items:center; cursor:pointer; }
 .messages-cost-review details p { max-height:180px; overflow:auto; overflow-wrap:anywhere; margin:12px 0 0;
-  padding:12px; background:var(--sunk); border:1px solid var(--line); border-radius:var(--r-control); font-size:13px; line-height:20px; }
+  padding:12px; background:var(--sunk); border:1px solid var(--line); border-radius:var(--r-control); font-size:.8125rem; line-height:1.55; }
 .messages-account-setup { display:grid; align-content:start; min-width:0; gap:20px; padding:28px; }
 .messages-account-setup h2 { font:500 1.5rem/1.9375rem var(--sans); letter-spacing:-.035em; }
 .messages-account-setup>p { max-width:64ch; color:var(--muted); font:400 14px/23px var(--sans); }
@@ -294,22 +305,22 @@
 /* The guide is a true modal using the app's existing focus trap, scrim and inert background. */
 .dialog.messages-tutorial { width:min(640px,calc(100% - 40px)); gap:24px; padding:24px;
   background:var(--sheet); overflow-x:hidden; }
-.messages-tutorial>.card-head { padding:0 0 18px; border-bottom:1px solid var(--line); }
+.dialog.messages-tutorial>.messages-tutorial-head { position:static; flex-wrap:wrap;
+  gap:8px; padding:0 0 12px; border-bottom:1px solid var(--line); }
+.messages-tutorial-head>div { flex:1 1 10rem; min-width:0; }
+.messages-tutorial-head .btn { font-size:.875rem; flex:none; white-space:nowrap; }
 .messages-tutorial-head .label { font-size:.8125rem; }
 .messages-tutorial-head p { margin-top:5px; font-size:.8125rem; }
 .messages-tutorial-copy { display:grid; gap:12px; min-width:0; }
-.messages-tutorial-eyebrow { color:var(--muted); font-size:13px; }
+.messages-tutorial-eyebrow { color:var(--muted); font-size:.8125rem; }
 .messages-tutorial-copy h2 { font:500 1.75rem/1.18 var(--sans); max-width:22ch; letter-spacing:-.04em; }
 .messages-tutorial-copy h2:focus { outline:none; }
-.messages-tutorial-copy>p { font:var(--font-body); color:var(--text); }
+#messages-tutorial-copy { display:grid; gap:12px; color:var(--text); }
+#messages-tutorial-copy p { font:400 .9375rem/1.5 var(--sans); }
 .messages-tutorial-copy>p.messages-tutorial-note { padding-left:12px; border-left:2px solid var(--line-2);
   font:400 .8125rem/1.1875rem var(--sans); color:var(--muted); }
 .messages-tutorial-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:18px; }
 .messages-tutorial-actions .btn { flex:0 0 auto; min-width:72px; padding:10px 16px; font-size:.8125rem; }
-.messages-tutorial-dots { display:flex; align-items:center; gap:6px; margin-right:auto; min-height:48px; }
-.messages-tutorial-dots>span { display:block; width:5px; height:5px; border:1px solid var(--muted);
-  border-radius:50%; }
-.messages-tutorial-dots>span.active { width:18px; border-radius:4px; background:var(--text); border-color:var(--text); }
 .messages-education-art { min-height:220px; position:relative; display:grid; align-content:center;
   padding:24px; gap:18px; overflow:hidden; border:1px solid var(--line); border-radius:var(--r);
   background:linear-gradient(135deg,var(--sunk),var(--panel)); box-shadow:inset 0 1px 0 var(--edge); }
@@ -472,9 +483,10 @@
   .messages-conversation-title h2 { font-size:1rem; line-height:1.375rem; word-break:normal; }
   .messages-conversation-title p { font-size:.8125rem; line-height:1rem; }
   .messages-conversation-head>.badge { grid-column:3; grid-row:2; justify-self:start; max-width:100%;
-    font-size:13px; padding:3px 5px; margin-left:0; white-space:normal; }
+    font-size:.8125rem; line-height:1.35; padding:3px 5px; margin-left:0; white-space:normal;
+    height:auto; overflow-wrap:anywhere; }
   .messages-conversation-head>.messages-funding-link,
-  .messages-conversation-head>button:not(.messages-mobile-back) { grid-column:1 / 3; grid-row:2;
+  .messages-conversation-head>button:not(.messages-mobile-back) { grid-column:1 / -1; grid-row:3;
     width:100%; min-height:48px; min-width:0; padding:6px; white-space:normal;
     font-size:.8125rem; line-height:.9375rem; }
   .messages-conversation-details { padding-inline:12px; }
@@ -490,7 +502,7 @@
   .messages-workspace .msg-head b { font-size:.8125rem; }
   .messages-workspace .msg-event { flex-wrap:wrap; gap:4px 8px; }
   .messages-composer { position:static; padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px)); }
-  .messages-workspace .composer textarea { min-height:60px; max-height:120px; resize:none; font-size:16px; line-height:22px;
+  .messages-workspace .composer textarea { min-height:60px; max-height:120px; resize:none; font-size:1rem; line-height:1.375;
     padding:12px; }
   .messages-workspace .composer-row { gap:6px; }
   .messages-workspace .composer-row>.btn { flex:0 1 auto; min-height:48px; padding:9px 12px; }
@@ -501,11 +513,17 @@
   .messages-account-setup h2 { font-size:1.3125rem; line-height:1.75rem; }
   .dialog.messages-cost-review { width:100%; padding:20px 20px 0; border-radius:var(--r-sheet) 24px 0 0; }
   .messages-cost-summary { padding-inline:12px; }
-  .messages-cost-row { font-size:.8125rem; grid-template-columns:minmax(94px,.7fr) minmax(0,1fr); gap:8px; }
+  .messages-cost-row { font-size:.875rem; grid-template-columns:minmax(0,1fr); gap:4px; }
+  .messages-cost-row dd { text-align:left; }
   .dialog.messages-tutorial { width:100%; gap:20px; padding:20px 20px 0; border-radius:var(--r-sheet) 24px 0 0;
     max-height:calc(var(--visual-height,100dvh) - 16px); }
+  .dialog.messages-tutorial .messages-tutorial-head { display:grid;
+    grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  .messages-tutorial-head>div { display:contents; }
+  .messages-tutorial-head .icon-btn { grid-column:2; grid-row:1; justify-self:end; }
+  .messages-tutorial-head .btn { justify-self:end; }
   .messages-tutorial-copy h2 { font-size:1.5625rem; }
-  .messages-tutorial-copy>p { font-size:.875rem; line-height:1.375rem; }
+  .messages-tutorial-copy,.messages-tutorial-head { overflow-wrap:anywhere; }
   .messages-tutorial-copy>p.messages-tutorial-note { font-size:.8125rem; line-height:1.125rem; }
   .messages-education-art { min-height:190px; padding:18px 14px; }
   .messages-education-art--routes { padding-block:14px; gap:10px; }
@@ -516,9 +534,11 @@
   .messages-art-node strong { font-size:13px; }
   .messages-art-node>span:not(.messages-art-symbol) { font-size:13px; }
   .messages-art-layers { padding-inline:4px; }
-  .messages-tutorial .messages-tutorial-actions { gap:6px; padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px)); }
+  .dialog.messages-tutorial .messages-tutorial-actions { position:static; display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
+    gap:8px; padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px)); }
   .messages-tutorial-actions .btn { min-width:58px; padding:10px 12px; }
-  .messages-tutorial-dots { gap:4px; }
+  .dialog.messages-tutorial .messages-tutorial-actions .btn.primary { order:0; }
 }
 @media(max-width:360px) {
   .messages-tutorial-actions .btn { min-width:50px; padding-inline:9px; }
@@ -537,7 +557,7 @@
   .messages-art-symbol,.messages-art-memo,.messages-art-reply-card,.messages-art-current-layer {
     background:Canvas; color:CanvasText; box-shadow:none; border-color:CanvasText; }
   .messages-conversation-row.active,.messages-tabs>button.active { outline:2px solid Highlight; outline-offset:-3px; }
-  .messages-art-rail,.messages-art-packet::before,.messages-tutorial-dots>span.active { background:CanvasText; }
+  .messages-art-rail,.messages-art-packet::before { background:CanvasText; }
   .messages-workspace :is(button,input,select,textarea,summary,a):focus-visible,
   .messages-tutorial :is(button,a,[tabindex]):focus-visible { outline-color:Highlight; }
 }
@@ -579,9 +599,9 @@
   :root[data-tab-bar] .main:has(.messages-workspace.has-conversation) { padding-bottom:0; }
   .messages-workspace.has-conversation .messages-thread-header { padding-block:6px; }
   .messages-workspace.has-conversation .composer textarea {
-    min-height:48px; height:52px; padding-block:10px;
+    min-height:max(52px,calc(1.375em + 24px)); height:52px; padding-block:10px;
   }
-  .messages-workspace.has-conversation .chat-log { min-height:88px; max-height:88px; }
+  .messages-workspace.has-conversation .chat-log { min-height:5.5rem; max-height:5.5rem; }
   .messages-workspace.has-conversation .messages-thread-body > .chat { padding-block-start:6px; }
 }
 

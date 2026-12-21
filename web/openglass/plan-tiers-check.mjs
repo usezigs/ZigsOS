@@ -160,6 +160,37 @@ try {
   await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "settings");
   check(await tor.first().isVisible() && await page.locator('[data-pro-notice="connection.tor"]').count() === 0,
     "Pro wallets are offered the Tor wallet link");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const privacy = page.locator('[data-key="network-privacy-settings"]').first();
+  await privacy.press("Enter");
+  const panel = page.locator("#network-privacy-panel");
+  await panel.waitFor();
+  check(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1
+    && /Standard connection.*Payment visibility.*Website host.*Gateway.*Wallet services/s.test(node.innerText)),
+  "At double text, Settings separates the current connection, payment visibility and Tor observers");
+  await panel.getByRole("button", { name: "Close Privacy & Network" }).press("Enter");
+  await panel.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "network-privacy-settings");
+  await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+  await page.evaluate(async () => {
+    const demo = await import("/network-privacy-popup.js");
+    demo.installPrivacyPopup({ showStatus: false });
+    (await import("/app-loop.js")).draw();
+  });
+  const demo = page.locator('[data-key="tor-demo"]').first();
+  await demo.locator("xpath=ancestor::details/summary").click();
+  await demo.press("Enter");
+  const popup = page.locator("#privacy-demo-popup");
+  await popup.waitFor();
+  check(await popup.evaluate(node => {
+    node.scrollTop = node.scrollHeight;
+    const badge = node.querySelector(".pp-preview-label").getBoundingClientRect();
+    return badge.top >= node.getBoundingClientRect().top && badge.bottom <= innerHeight;
+  }), "The optional preview stays labelled even at the bottom of a short screen");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "tor-demo");
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await setPlan(null, "send");
   const many = page.locator('[data-key="send-batch-yes"]');
   if (await many.count()) {

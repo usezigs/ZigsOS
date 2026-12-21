@@ -373,11 +373,12 @@ function chatCard(cid) {
 
 export function chatInviteCard(cid) {
   const link = chatLink(cid);
-  return el("section", { class: "card card-pad hero-card" },
+  return el("section", { class: "card card-pad hero-card messages-chat-invite" },
     el("div", { class: "card-head" }, el("h2", {}, "Invite your contact")),
-    el("p", { class: "small muted" }, "Send this link to one person through a private channel. "
-      + "Until they open it, anyone who has the link can join the chat. "
-      + senderNote("your contact")),
+    el("p", { class: "small muted" }, senderNote("your contact")),
+    el("p", { class: "messages-link-warning" },
+      el("strong", {}, "Send this link privately to one person. "),
+      "Anyone with the link can join before your contact and may be able to read your messages."),
     el("div", { class: "row-actions" }, copyBtn(link, "Copy chat link", "btn sm primary"),
       copyBtn(chatMessage(link), "Copy invitation", "btn sm")),
     secretQr(link, "chat", true));

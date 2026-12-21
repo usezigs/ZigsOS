@@ -124,6 +124,88 @@ async function requestChecks() {
   await form.getByRole('button', { name: 'Cancel' }).click();
   await draft.fill('');
 }
+async function checkGuide() {
+  const opener = page.getByRole('button', { name: 'How it works', exact: true }).first();
+  await opener.press('Enter');
+  const guide = page.locator('.messages-tutorial');
+  await guide.waitFor();
+  const eyebrow = guide.locator('.messages-tutorial-eyebrow');
+  const size = () => eyebrow.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+  const initial = await size();
+  check(await guide.locator('.messages-tutorial-actions .btn.primary').evaluate(button =>
+    button.clientHeight >= 42 && button.clientHeight <= 64), 'Next fits a single control row');
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await settle();
+  await capture('tutorial-320-large');
+  check(await size() >= initial * 1.9, 'Guide labels follow the text preference');
+  for (let step = 1; step <= 4; step++) {
+    await guide.getByText(new RegExp(step + ' of 4')).waitFor();
+    await settle();
+    check(await guide.evaluate(node => {
+      const title = node.querySelector('h2');
+      const box = title.getBoundingClientRect();
+      const skip = node.querySelector('.messages-tutorial-head .btn');
+      return document.activeElement === title && box.top >= node.getBoundingClientRect().top - 1
+        && box.bottom <= innerHeight + 1 && node.scrollWidth <= node.clientWidth + 1
+        && skip.clientHeight <= parseFloat(getComputedStyle(skip).fontSize) * 2.5
+        && [...node.querySelectorAll('button,.messages-tutorial-copy,.messages-education-art')]
+          .every(item => item.scrollWidth <= item.clientWidth + 1);
+    }), 'Guide step ' + step + ' exposes its heading and fits enlarged text');
+    await guide.getByRole('button', { name: step === 4 ? 'Done' : 'Next', exact: true }).press('Enter');
+  }
+  await guide.waitFor({ state: 'hidden' });
+  await settle();
+  check(await opener.evaluate(node => node === document.activeElement), 'Guide returns to Messages');
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+}
+async function enlargedThread(scene) {
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await settle();
+  await capture(scene + '-large');
+  const issues = await page.locator('.messages-thread').first().evaluate(thread => {
+    const selector = ['.messages-thread-header', '.messages-thread-title', '.messages-link-warning',
+      '.messages-chat-invite', '.msg-head', '.msg-text', '.composer-row', '.badge', '.btn'];
+    return [...thread.querySelectorAll(selector.join())].filter(node =>
+      node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.className);
+  });
+  check(!issues.length, scene + ' fits at double text size: ' + issues.join(', '));
+  if (scene === 'contact') {
+    const details = page.locator('.messages-transaction').first();
+    await details.locator('summary').press('Enter');
+    const id = await details.locator('.hex').innerText();
+    check(id === '12'.repeat(32) && await details.evaluate(n =>
+      n.scrollWidth <= n.clientWidth + 1 && n.innerText.includes('testnet.zecblock.com')
+      && n.innerText.includes('IP address') && n.querySelector('a').target === '_blank'),
+    'Transaction terms and exact ID fit beside the external action');
+    await page.evaluate(() => {
+      globalThis.zigsPrivateSession = { online: () => true };
+      globalThis.__messagingFixture.paint();
+    });
+    await settle();
+    check(await details.evaluate(n => !n.querySelector('a') && n.open
+      && n.innerText.includes('private session blocks') && n.innerText.includes('testnet.zecblock.com')
+      && n.querySelector('button').innerText.includes('Copy transaction ID')),
+    'Private mode retains the local ID and names the blocked destination');
+    await page.evaluate(() => {
+      delete globalThis.zigsPrivateSession;
+      globalThis.__messagingFixture.paint();
+    });
+    await settle();
+    const draft = page.locator('#chat-text-oc-1');
+    await draft.fill('Please review this example.');
+    await page.getByRole('button', { name: 'Send on chain', exact: true }).click();
+    const review = page.getByRole('dialog', { name: 'Review message cost' });
+    await review.waitFor();
+    check(await review.evaluate(node => node.scrollWidth <= node.clientWidth + 1
+      && [...node.querySelectorAll('dd')].every(value =>
+        value.getBoundingClientRect().top >= value.previousElementSibling.getBoundingClientRect().bottom)
+      && node.innerText.includes('Personal messaging account') && node.innerText.includes('Total debit')),
+    'The full funding source and debit stack at double text size');
+    await review.getByRole('button', { name: 'Keep editing' }).click();
+    check(await draft.inputValue() === 'Please review this example.', 'Cost review preserves the draft');
+  }
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+}
 async function matrix(scene) {
   await page.goto(OVERVIEW_ORIGIN);
   await openBrowserWallet(page);
@@ -188,6 +270,8 @@ async function matrix(scene) {
       check(fits, width + 'px Network messages fits at double text size');
     }
   }
+  if (scene === 'inbox') await checkGuide();
+  if (['direct', 'invite', 'contact', 'team'].includes(scene)) await enlargedThread(scene);
   if (scene === 'team') await requestChecks();
   if (['team', 'direct', 'contact'].includes(scene)) {
     await page.setViewportSize({ width: 1366, height: 600 }); await settle();

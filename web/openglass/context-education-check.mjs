@@ -176,7 +176,17 @@ try {
     await button(page, "Close").click();
 
     await seedPayment(page, false);
+    const reviewState = () => page.evaluate(async () => {
+      const { state, ui } = await import("/app-state.js");
+      const { payees, t, gid } = ui.sendReview.prep;
+      return { gid, payees, t, note: ui.sendReview.note, sessions: state.sessions.length };
+    });
+    const beforeExample = await reviewState();
     await openExample(page, "send-review-zec", "Transparent recipient", "send-" + suffix);
+    const privacySummary = disclosure(page, "send-review-zec").locator(":scope > summary");
+    await privacySummary.press("Space");
+    assert.ok(await focused(privacySummary));
+    assert.deepEqual(await reviewState(), beforeExample, "Exiting the example preserves the reviewed payment");
     assert.ok(await button(page, "Request approvals").isEnabled());
     await page.evaluate(async () => {
       (await import("/app-state.js")).ui.sendReview.prep.at = 0;

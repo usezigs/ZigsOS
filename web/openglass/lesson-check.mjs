@@ -113,10 +113,11 @@ async function verifyLesson(page, dialog, kind, width, theme) {
   const outcome = lesson.locator(".hw-lesson-outcome");
   assert.match(await outcome.innerText(), kind === "privacy" ? /address[\s\S]*amount|amount[\s\S]*address/i : /same|one distinct/i);
   if (kind === "recovery") {
+    assert.match(await outcome.innerText(), /1 of 2 required/);
     await page.keyboard.press("ArrowRight");
     assert.equal(await selection(lesson).innerText(), topic.choices[2]);
     assert.match(await outcome.innerText(), /passphrase/i);
-    assert.match(await outcome.innerText(), /two|2/i);
+    assert.match(await outcome.innerText(), /2 of 2 required/);
   } else {
     assert.match(await outcome.innerText(), /memo/i);
   }
@@ -226,6 +227,43 @@ async function verifyScrollAway() {
   } finally { await context.close(); }
 }
 
+async function verifyGuideText() {
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+  try {
+    const page = await context.newPage();
+    await mount(context, page, "dark", topics.privacy.tab);
+    await page.evaluate(async () => (await import("/app-how-zigs-works.js")).openHowZigsWorks());
+    const dialog = page.getByRole("dialog", { name: "How Zigs works" });
+    await dialog.locator(".hw-journey-figure").waitFor();
+    const measure = () => dialog.evaluate(root => {
+      const selectors = [".home-how-heading h2", ".hw-view-choices button", ".hw-journey-heading h3",
+        ".hw-toolbar .hw-reduced-label", "#hw-journey-picker", ".hw-step-copy h4", ".hw-journey-caption"];
+      return {
+        sizes: selectors.map(selector => parseFloat(getComputedStyle(root.querySelector(selector)).fontSize)),
+        clipped: [...root.querySelectorAll(".home-how-content, .hw-toolbar, .hw-toolbar button, .hw-step-choice, .hw-journey-panel, .hw-step-pagination")]
+          .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className),
+      };
+    });
+    const initial = await measure();
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    const enlarged = await measure();
+    assert.deepEqual(enlarged.clipped, []);
+    assert.ok(enlarged.sizes.every((size, i) => size >= initial.sizes[i] * 1.9), JSON.stringify({ initial, enlarged }));
+    assert.ok(await dialog.locator(".hw-toolbar .hw-reduced-label").isVisible());
+    assert.match(await dialog.locator(".hw-journey-caption").innerText(), /Illustration/);
+    await dialog.locator('[data-key="hw-step-next"]').press("Enter");
+    assert.equal(await dialog.locator(".hw-step-copy h4:focus").innerText(), "Verify");
+    const stepVisible = await dialog.locator(".hw-step-copy h4").evaluate(node => {
+      const content = node.closest(".home-how-content").getBoundingClientRect();
+      const title = node.getBoundingClientRect();
+      return title.top >= content.top && title.bottom <= content.bottom;
+    });
+    assert.ok(stepVisible, "Next reveals the new step at doubled text size");
+    await capture(page, "journey-enlarged-320");
+    cases++;
+  } finally { await context.close(); }
+}
+
 async function verifyStaticFallback() {
   const preferences = browserName === "chromium" ? { forcedColors: "active" } : { reducedMotion: "reduce" };
   const context = await browser.newContext({ viewport: { width: 320, height: 568 }, ...preferences });
@@ -267,6 +305,7 @@ async function verifyContextualReplays() {
 }
 
 try {
+  if (!baseline) await verifyGuideText();
   for (const [width, height] of sizes) {
     for (const theme of themes) {
       const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });

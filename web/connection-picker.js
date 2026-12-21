@@ -75,13 +75,13 @@ export function startPrivateEntry(gateway, diagnostic) {
   }
   function privateRoute() {
     screen("Read-only Tor check", "Check a Tor exit, the Zcash testnet height and a public Solana devnet balance. The gateway and this site can see your network address.",
-      validGateway(gateway) ? "This tab keeps wallet sync and signing paused. After checking the route you can look up a public devnet account."
+      validGateway(gateway) ? "Only this reader uses the test route. You can look up a public devnet account here. Sync and payments require a separate wallet session."
         : "This deployment has no configured Tor gateway. Tor Browser can use its own routing when you open the standard wallet.",
       button("Back", pick), ...(validGateway(gateway) ? [button("Connect and check", start, true)] : []));
   }
   function fail(message) {
     stop();
-    screen("Tor check stopped", message, "Wallet sync is still paused.", button("Back", pick), button("Try again", start, true));
+    screen("Tor check stopped", message, "Wallet sync is still paused. Retrying checks only this reader’s route.", button("Back", pick), button("Try again", start, true));
   }
   function start() {
     stop();
@@ -135,7 +135,7 @@ export function startPrivateEntry(gateway, diagnostic) {
         const time = new Date().toLocaleTimeString();
         screen("Tor read-only session", "Zcash testnet height " + height.toLocaleString() +
           ". Solana devnet balance " + balance.toLocaleString() + " lamports.",
-          "Last verified at " + time + ". Only the entered public address is shared with the devnet RPC. Signing and wallet sync stay paused.");
+          "Last verified at " + time + ". The devnet service sees the public address you enter. Signing and wallet sync stay paused. Other tabs keep their own connections.");
         const label = make("label", "Public Solana devnet address", { className: "field tor-account-field" });
         const input = make("input", "", { className: "input", value: account, autocomplete: "off",
           spellcheck: false, maxLength: 44 });

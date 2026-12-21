@@ -59,11 +59,11 @@ function countable(gid, list = chat[gid] || []) {
 export const unreadIn = (gid, thread) => markId(gid)
   ? countUnread(countable(gid), mineIn(gid), readMarks, markId(gid), thread) : 0;
 export const NO_SIGNING = "This browser cannot sign messages. "
-  + "Use a current Chrome, Edge, Firefox or Safari.";
-const ROOM_CHANGED = "The message room of this wallet changed. Messages are paused. "
-  + "Ask the other people who use this wallet.";
-const ROOM_MISSING = "The message room of this wallet is missing. Messages are paused. "
-  + "Ask the other people who use this wallet.";
+  + "Open a current Chrome, Edge, Firefox or Safari on a device already in this conversation.";
+const ROOM_PAUSED = "Wallet and payment chats for this wallet are paused. "
+  + "Check with the other wallet members through a trusted channel. Direct chats are separate.";
+const ROOM_CHANGED = "The message room of this wallet changed. " + ROOM_PAUSED;
+const ROOM_MISSING = "The message room of this wallet is missing. " + ROOM_PAUSED;
 const ROOM_WARN = { changed: ROOM_CHANGED, missing: ROOM_MISSING };
 
 // The reactor runs often, and each failed write counts against the server's rate limit.
@@ -206,8 +206,8 @@ export function chatWhy() {
   if (sendSeats().length) return null;
   const making = localSeats().some((i) => !validPk(state.seats[i].signPk));
   return making ? "The signing key of this device is being created."
-    : "This browser has no signing key for this device, so it cannot send messages. "
-      + "A backup file from before messages does not hold this key.";
+    : "This browser lacks the message signing key for this device. Send from a browser "
+      + "already enrolled for this wallet’s chat. Older backups may lack this key.";
 }
 
 export async function sendMessage(thread, text, seat) {

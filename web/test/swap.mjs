@@ -660,6 +660,7 @@ try {
   press(dialog, 'Continue'); look();
   press(dialog, 'Skip animation');
   assert.ok(look().includes(popup.TITLES.success), 'the preview ends with its final screen');
+  assert.match(text(dialog), /Preview complete.*connection hasn’t changed/s);
   for (const screen of screens) {
     assert.doesNotMatch(screen, /protected|route is ready|private route is|Standard connection/i,
       'no popup screen says protected or ready: ' + screen.slice(0, 60));
@@ -771,6 +772,20 @@ try {
   assert.equal(settings.hasNetworkPrivacy(), true, 'Settings opens the Privacy & Network panel');
   const panel = text(settings.networkPrivacyPanel());
   assert.match(panel, /Private connection · Tor/, 'the panel describes private wallet routing');
+  assert.match(panel, /Website host.*Gateway.*Wallet services.*Tor exit/s);
+  assert.match(panel, /Standard connection.*Payment visibility.*transparent recipient/s);
+  const previousTor = globalThis.zigsTorWallet;
+  const previousSession = globalThis.zigsPrivateSession;
+  try {
+    globalThis.zigsTorWallet = { network: "mainnet" };
+    globalThis.zigsPrivateSession = { online: () => false };
+    assert.match(text(settings.networkPrivacyPanel()), /Tor disconnected/);
+    globalThis.zigsPrivateSession = { online: () => true };
+    assert.match(text(settings.networkPrivacyPanel()), /wallet requests use Tor/);
+  } finally {
+    globalThis.zigsTorWallet = previousTor;
+    globalThis.zigsPrivateSession = previousSession;
+  }
   assert.match(text(labs), /Check Tor route/, 'the separate reader lives in diagnostics');
   assert.doesNotMatch(panel, /\/\?demo=privacy|design preview/i,
     'the panel has no dead preview link');

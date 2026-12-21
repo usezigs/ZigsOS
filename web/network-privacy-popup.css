@@ -24,7 +24,9 @@ body:has(#privacy-demo-popup[open]) { overflow:hidden; }
 .privacy-demo-popup h2,.privacy-demo-popup p { margin:0; }
 .privacy-demo-popup h2 { max-width:16ch; font-size:clamp(28px,4vw,36px); line-height:1.14;
   letter-spacing:-.045em; font-weight:450; outline:none; text-wrap:balance; }
-.pp-popup-top { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:28px; }
+.pp-popup-top { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:28px;
+  position:sticky; top:0; z-index:1; background:var(--sheet); }
+.privacy-demo-popup { scroll-padding-top:84px; }
 .pp-kicker { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .pp-eyebrow { font-size:13px; font-weight:500; color:var(--muted); }
 .pp-preview-label { border:1px solid var(--accent-edge); padding:3px 8px; border-radius:var(--r-pill);

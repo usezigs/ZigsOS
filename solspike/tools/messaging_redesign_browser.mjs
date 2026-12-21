@@ -136,7 +136,8 @@ async function verifyWorkspaceNavigation() {
   check(await tab("Zcash").evaluate((n) => n === document.activeElement),
     "arrow navigation moves keyboard focus with transport " + JSON.stringify(focus));
   check(await page.locator(".messages-section-label").allTextContents().then((xs) =>
-    xs.includes("On-chain contacts") && !xs.includes("Team")),
+    xs.includes("Network contacts") && !xs.includes("Wallet conversations")
+      && !xs.includes("Direct chats")),
       "Zcash filters out relay teams and chats");
   await tab("Relay").click();
   await settled();
@@ -391,8 +392,7 @@ async function verifyTutorial() {
   await page.getByRole("button", { name: "How it works", exact: true }).first().focus();
   await page.keyboard.press("Enter");
   await settled();
-  const titles = ["One inbox. Two ways to talk.", "A small account for on-chain messages.",
-    "Give each contact their reply address.", "Another layer. A future step."];
+  const titles = ["Two ways to chat", "Who pays the fee?", "Where replies go", "Who can read it?"];
   for (let i = 0; i < titles.length; i++) {
     await page.getByRole("heading", { name: titles[i], exact: true }).waitFor();
     check(await page.locator(".messages-tutorial").innerText().then((s) => s.includes((i +

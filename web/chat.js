@@ -220,7 +220,8 @@ export function membersToPin(members, pinned, mine) {
 // join lease that someone else holds.
 export function joinBlock(count, leased) {
   if (count > 1) return "This chat already has two people. Ask for a new contact link.";
-  if (!leased) return "Someone else is joining this chat. Try again in a moment.";
+  if (!leased) return "Someone else is joining this chat. Your place is unconfirmed. "
+    + "Wait a moment. Join chat checks for a free place again before adding you.";
   return count ? null : "This contact link does not open a chat. Ask for a new one.";
 }
 

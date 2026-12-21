@@ -7,14 +7,14 @@ export const PILL_TEXT = "Tor · Preview";
 export const DEMO_NOTE = "Preview only. No Tor connection is created; traffic stays direct.";
 export const TITLES = {
   offer: "See how a private route works.", connecting: "Establishing a private route.",
-  camouflage: "Blend into the network.", success: "A little more privacy.",
+  camouflage: "Blend into the network.", success: "Preview complete.",
 };
 const STEPS = ["Starting Tor", "Loading network state", "Establishing a private circuit",
   "Checking wallet services"];
 const STEP_DELAYS = [2200, 3000, 4200, 2600];
 const OFFER_LEAD = "Explore how Tor could help keep your direct IP away from wallet services.";
-const SUCCESS_LEAD = "You’ve seen how a private route could help you blend in. "
-  + "Tor routing isn’t available in this version, so your connection hasn’t changed.";
+const SUCCESS_LEAD = "Your connection hasn’t changed. Check Privacy & Network in Settings "
+  + "to see how your wallet connects.";
 // Match app-icons.js geometry without importing page modules into this standalone leaf.
 const SYMBOLS = Object.freeze({
   browser: "M3 4h18v16H3zM3 9h18M6 6.5h.01M9 6.5h.01",

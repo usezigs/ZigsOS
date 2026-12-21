@@ -27,24 +27,24 @@ const lessons = {
   },
   recovery: {
     heading: "What if you lose a device?",
-    intro: "This example wallet needs any 2 of 3 distinct signing shares: A, B, and C. Begin with B and C missing.",
+    intro: "This example needs 2 of 3 different device shares. Start with A and try to recover access.",
     label: "Device recovery examples",
     durations: [3100, 3200, 3700],
     steps: [
       {
         choice: "B and C missing",
-        result: "Only A is available",
-        detail: "1 distinct share. B and C are missing. Payments stop because the rule requires 2 distinct shares.",
+        result: "1 of 2 required · A",
+        detail: "Only A is available. Payments need one more share from B or C.",
       },
       {
         choice: "Copy A",
-        result: "A copy still counts as one share",
-        detail: "1 distinct share. The copy occupies the same signing place as A. B and C are still missing, so payments remain blocked.",
+        result: "1 of 2 required · A and its copy",
+        detail: "Both files restore the same share. A can only count once, even on two devices. You still need B or C.",
       },
       {
         choice: "Restore original B",
-        result: "A and B can meet the approval rule",
-        detail: "2 distinct shares after restoring and verifying B’s original share from a compatible encrypted recovery file with its separate passphrase. C is still missing.",
+        result: "2 of 2 required · A and B",
+        detail: "Restore B’s original share with its encrypted file and separate passphrase. Verify it belongs to this wallet. A and B can now approve together without C.",
       },
     ],
     facts: [
@@ -188,6 +188,7 @@ function revealHeading(event) {
   const scroller = heading.closest(".home-how-content");
   const toolbar = scroller?.querySelector(".hw-toolbar");
   if (!toolbar) return;
-  const top = scroller.getBoundingClientRect().top + toolbar.getBoundingClientRect().height + 12;
+  const offset = getComputedStyle(toolbar).position === "sticky" ? toolbar.getBoundingClientRect().height : 0;
+  const top = scroller.getBoundingClientRect().top + offset + 12;
   scroller.scrollTop += heading.getBoundingClientRect().top - top;
 }

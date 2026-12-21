@@ -254,9 +254,7 @@ export function otherMessages() {
     el("p", { class: "small muted" }, items.length + " in all. Anyone who knows an address of "
       + "this account can write to it."),
     el("div", { class: "chat-log" }, rows.map((r) =>
-      guard(receivedBubble, r, "Unknown sender", "Not verified", otherWhere(r.index)))),
-    el("p", { class: "small faint" },
-      explorerText(NETWORKS[personal.network], "View transaction")));
+      guard(receivedBubble, r, "Unknown sender", "Not verified", otherWhere(r.index)))));
 }
 
 export function contactsCard() {
@@ -389,8 +387,23 @@ function contactAddress(contact, name, scope) {
       qrBox(address, "Address for " + name)));
 }
 
-// A message with an explorer link: each received one, and each sent one that a block holds.
-const linked = (rows) => rows.some((r) => r.dir !== "out" || sentStateOf(r) === "chain");
+function messageTransaction({ txid, id }) {
+  const net = NETWORKS[personal.network];
+  const privateSession = globalThis.zigsPrivateSession;
+  const note = privateSession
+    ? "This private session blocks external links. Looking up this ID outside Zigs shares "
+      + "the transaction ID and your connection’s IP address with " + new URL(net.explorer).host + "."
+    : explorerText(net, "View transaction");
+  return el("details", { class: "messages-transaction",
+    "data-disclosure-key": messagingAccountScope() + ":transaction:" + id },
+    el("summary", {}, "Transaction details"),
+    el("p", { class: "hex" }, txid),
+    copyBtn(txid, "Copy transaction ID"),
+    el("p", { class: "small muted" }, note),
+    privateSession ? null : el("a", {
+      class: "small", href: net.explorer + txid, target: "_blank", rel: "noopener noreferrer",
+    }, "View transaction", icon("external")));
+}
 
 function contactMessages(contact, name, accountScope) {
   const rows = contactRows(contact), items = rows.map((r) => guard(onChainRow, r, name));
@@ -416,9 +429,7 @@ function contactMessages(contact, name, accountScope) {
       fine: ON_CHAIN_FINE, label: "Send on chain", key: "chat:personal:" + contact.index,
       send: (text) => reviewOrSend(contact, text), plan: (text) => messagePlan(text, splitParts),
       progress: acct ? acct.progress : "",
-    })),
-    linked(rows) ? el("p", { class: "small faint" },
-      explorerText(NETWORKS[personal.network], "View transaction")) : null);
+    })));
 }
 
 const reviewedCosts = messagingCostReview();
@@ -552,10 +563,7 @@ function receivedBubble(row, name, label, where) {
       body, where ? el("span", { class: "small faint" }, where) : null,
       row.parts > 1 ? el("span", { class: "small faint" }, "Joined from " + row.parts + " parts")
         : null,
-      el("a", {
-        class: "small", href: NETWORKS[personal.network].explorer + row.txid, target: "_blank",
-        rel: "noopener",
-      }, "View transaction", icon("external"))));
+      messageTransaction(row)));
 }
 
 function sentBubble(rec) {
@@ -570,8 +578,5 @@ function sentBubble(rec) {
       el("span", { class: "small faint" }, "Fee " + zatText(rec.fee) + " ZEC"
         + (rec.parts > 1 ? " · " + rec.parts + " parts" : "")),
       note ? el("span", { class: "small faint" }, note) : null,
-      st === "chain" ? el("a", {
-        class: "small", href: NETWORKS[personal.network].explorer + rec.txid, target: "_blank",
-        rel: "noopener",
-      }, "View transaction", icon("external")) : null));
+      st === "chain" ? messageTransaction(rec) : null));
 }

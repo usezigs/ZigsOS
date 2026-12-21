@@ -79,7 +79,8 @@ export const diagnostics = () =>
   diagnosticsText([...browserFacts(), ...stateFacts(), ...deviceFacts()]);
 
 function faqAnswer(question, answer) {
-  const disclosure = settingsDisclosure(question, null, el("p", { class: "small" }, answer));
+  const disclosure = settingsDisclosure(question, null,
+    ...answer.split("\n").map(paragraph => el("p", { class: "small" }, paragraph)));
   disclosure.setAttribute("data-faq-answer", "");
   return disclosure;
 }

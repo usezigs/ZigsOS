@@ -38,21 +38,28 @@ export const HELP = [
       " Alerts depend on browser permissions and delivery; check Approvals " +
       "directly if an alert does not arrive.")],
   ["What is the difference between cancel, release hold, and resend?",
-    ("Cancel payment asks the wallet’s devices to stop. It cannot revoke " +
-      "signed data held elsewhere. Release hold removes this browser’s " +
-      "protection against using the same funds again. It does not cancel a " +
-      "transaction. Resend transaction submits the same signed transaction " +
-      "again. A new proposal is a separate payment. Check Activity before " +
-      "making one when the previous outcome is unknown.")],
+    "Waiting for approvals · Cancel payment asks devices to stop. If they stop before"
+    + " enough devices sign, the payment cannot be sent.\n"
+    + "Signing started · Another device may already have enough signatures. Cancelling"
+    + " cannot revoke signed data held elsewhere.\n"
+    + "Sent or unsure · Check Activity for the original transaction. Cancelling cannot"
+    + " reverse a submitted payment. Release hold only removes this browser’s protection"
+    + " against using the funds again.\n"
+    + "Resend transaction submits the same signed transaction again. A new proposal is a"
+    + " separate payment. Wait until you know what happened before creating another."],
   ["How do I recover a swap after closing this page?",
     "Open Swap in the same wallet and browser. If the receipt saved, select Resume tracking " +
       "under Saved swaps. "
     + "Older saved records can offer Check current status. Hide tracking closes the view while " +
       "the swap can still run. "
-    + "Copy the recovery record before clearing browser data. Confirm a reported payout in the " +
-      "destination wallet. "
-    + "Check the source, payout, and refund transactions before paying again. A failed swap " +
-      "can still need a refund check."],
+    + "Copy the recovery record before clearing browser data.\n"
+    + "Deposit · Match the source transaction to the sending wallet’s history. Check the"
+    + " network, amount and deposit address before sending anything else.\n"
+    + "Payout · Confirm a reported payout in the destination wallet. Compare the"
+    + " destination transaction and received amount with tracking.\n"
+    + "Refund · A failed swap can still need a refund check. Find the refund address in"
+    + " the recovery record and check its history on the source network. "
+    + "If the payment or refund is missing, keep the record and check again before paying."],
   ["How do I replace devices?",
     ("Keep enough working devices to meet the current approval rule, or " +
       "restore their recovery files first. For Zcash, check the new wallet," +

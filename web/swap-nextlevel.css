@@ -150,14 +150,14 @@
   .swap-page .swap-max,.swap-page .swap-composer-tools .swap-details-open,
   .swap-page .swap-settings summary,.swap-page .swap-privacy-play,.swap-page .swap-privacy-more { min-height:48px; }
   .home-how-dialog .hw-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
-  .home-how-dialog .hw-view-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; width:100%; }
+  .home-how-dialog .hw-toolbar .hw-view-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,5rem),1fr)); min-width:0; width:100%; }
   .home-how-dialog .hw-toolbar .hw-view-choices>button { min-width:0; min-height:44px; padding:8px 4px;
-    font-size:13px; white-space:nowrap; }
+    font-size:.8125rem; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
   .home-how-dialog .hw-view-label { display:none; }
   .home-how-dialog .hw-view-label-compact { display:inline; }
-  .home-how-dialog .hw-toolbar-motion { justify-content:flex-end; }
+  .home-how-dialog .hw-toolbar-motion { justify-content:flex-start; height:auto; }
   .home-how-dialog .hw-toolbar .hw-toolbar-motion .hw-reduced-label { max-width:none;
-    font-size:.75rem; line-height:1.125rem; white-space:nowrap; }
+    font-size:.75rem; line-height:1.125rem; white-space:normal; }
 }
 @media(prefers-reduced-motion:reduce),(update:slow),(forced-colors:active) {
   .swap-page :is(.swap-primary,.swap-privacy-node,.swap-privacy-map)::after,

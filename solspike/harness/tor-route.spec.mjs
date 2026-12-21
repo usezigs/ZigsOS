@@ -42,6 +42,7 @@ try {
   await p.waitForURL(url => url.pathname.includes("file-setup") && url.hash === invite);
   assert.ok(!paths.includes("/shim.js") && !paths.includes("/app.js"));
   await p.goto(origin + "/?reader#tor-check");
+  await p.getByText(/Only this reader uses the test route/).waitFor();
   await b("Connect and check").click();
   const frame = p.frameLocator('iframe[sandbox="allow-scripts"]');
   await frame.locator("script[src*=tor-check]").waitFor({ state: "attached" });
