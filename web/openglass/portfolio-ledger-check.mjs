@@ -52,10 +52,72 @@ async function checkVaultLayout(page, vaults, width) {
   }
 }
 
+async function checkStakingQuote(page) {
+  await page.locator("#earn-tab-zigs-sol-yield").press("Enter");
+  const panel = page.locator(".earn-cockpit-pane");
+  const quoteId = "example-" + "q".repeat(82) + "-exact";
+  const depositAddress = "2".repeat(44);
+  const expiresAtMs = await page.evaluate(() => Date.now() + 10_000);
+  let response = { quoteId, depositAddress };
+  await page.route("**/earn/sol/route", route => {
+    const { strategyId, amountSol } = route.request().postDataJSON();
+    return route.fulfill({ json: { verified: true, strategyId, amountSol, expiresAtMs, ...response } });
+  });
+  await panel.getByRole("button", { name: "1 SOL", exact: true }).click();
+  const request = panel.getByRole("button", { name: /Request quote/ });
+  await request.click();
+  const save = panel.getByRole("button", { name: /Save stake draft/ });
+  await save.waitFor();
+  const summary = panel.locator(".earn-summary-list");
+  assert.ok((await summary.innerText()).includes(quoteId), "show the complete staking reference");
+  assert.ok((await summary.innerText()).includes(depositAddress));
+  assert.equal(await summary.locator("time").getAttribute("datetime"), new Date(expiresAtMs).toISOString());
+  assert.equal(await summary.locator("time").innerText(),
+    new Date(expiresAtMs).toISOString().replace("T", " ").replace("Z", " UTC"));
+  assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await save.focus();
+  await page.clock.fastForward(11_000);
+  await panel.getByRole("alert").filter({ hasText: /quote expired/ }).waitFor();
+  await panel.locator('[data-key="sol-stake-refresh"]:focus').waitFor();
+  assert.equal(await save.count(), 0);
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  const fresh = await page.evaluate(() => Date.now() + 60_000);
+  for (const [fields, problem] of [[{ depositAddress }, /reference/], [{ quoteId }, /destination/]]) {
+    response = { ...fields, expiresAtMs: fresh };
+    await request.click();
+    await panel.getByRole("alert").filter({ hasText: problem }).waitFor();
+    assert.equal(await save.count(), 0);
+    await panel.getByRole("button", { name: "Back", exact: true }).click();
+  }
+  response = { quoteId, depositAddress, expiresAtMs: fresh };
+  await request.click();
+  await save.waitFor();
+  const switchWallet = index => page.evaluate(async index => {
+    const { state } = await import("/app-state.js");
+    state.g = state.groups[index];
+    state.gid = state.g.id;
+    (await import("/app-loop.js")).draw();
+  }, index);
+  await switchWallet(1);
+  assert.equal(await save.count(), 0);
+  await switchWallet(0);
+  assert.equal(await save.count(), 0);
+  const held = Promise.withResolvers();
+  await page.route("**/earn/sol/route", held.resolve, { times: 1 });
+  await panel.getByRole("button", { name: "Request a new quote" }).click();
+  const pending = await held.promise;
+  await panel.getByRole("button", { name: "5 SOL", exact: true }).click();
+  await pending.fulfill({ json: { ...response, ...pending.request().postDataJSON(), verified: true } });
+  await settleOverview(page);
+  assert.equal(await save.count(), 0);
+  assert.equal(await panel.getByRole("alert").count(), 0);
+}
+
 async function check(width, height, theme) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme,
     reducedMotion: "reduce" });
   const page = await context.newPage();
+  await page.clock.install();
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.name));
   await overviewFixture(context, page, { messaging: true });
@@ -195,6 +257,9 @@ async function check(width, height, theme) {
   assert.equal(await refresh.getAttribute("aria-disabled"), "true");
   await draw();
   assert.equal(calls, 3);
+  await ledger.getByRole("button", { name: "Earn" }).press("Enter");
+  await checkStakingQuote(page);
+  await openPortfolio();
   await ledger.getByRole("button", { name: "Send" }).click();
   await page.locator("#panel-send").waitFor();
   await context.close();
@@ -205,7 +270,7 @@ try {
   await check(390, 844, "light");
   await check(320, 568, "dark");
   assert.deepEqual(errors, []);
-  console.log("Verified portfolio scope, prices, exact balances and Earn vault selection.");
+  console.log("Verified portfolio scope, prices, balances, vault selection and staking quote lifecycle.");
 } finally {
   await browser.close();
 }

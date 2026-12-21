@@ -90,7 +90,7 @@ export function validateSolVaultRoute({
     };
   }
   if (typeof route.quoteId !== "string" || !route.quoteId.trim()) {
-    return { ok: false, error: "Route quote identifier is missing." };
+    return { ok: false, error: "The quote is missing its reference. Request a new quote." };
   }
   if (route.strategyId !== strategyId) {
     return { ok: false, error: "Selected staking pool changed; verify a fresh route." };
@@ -98,11 +98,12 @@ export function validateSolVaultRoute({
   if (Number(route.amountZec ?? route.amountSol ?? route.amountUsd) !== Number(amountSol)) {
     return { ok: false, error: "Deposit amount changed; verify a fresh route." };
   }
-  if (!Number.isFinite(Number(route.expiresAtMs)) || Number(route.expiresAtMs) <= nowMs) {
-    return { ok: false, error: "Staking route quote expired; verify a fresh route." };
+  const expiresAtMs = Number(route.expiresAtMs);
+  if (!Number.isFinite(new Date(expiresAtMs).getTime()) || expiresAtMs <= nowMs) {
+    return { ok: false, error: "The quote deadline is invalid or has passed. Request a new quote." };
   }
   if (!isValidSolRouteAddress(route.depositAddress)) {
-    return { ok: false, error: "Verified Solana route address is invalid." };
+    return { ok: false, error: "The Solana destination is missing or invalid. Request a new quote." };
   }
   const num = Number(amountSol);
   if (!Number.isFinite(num) || num <= 0) {
@@ -117,7 +118,7 @@ export function validateSolVaultRoute({
     strategyId: route.strategyId,
     address: route.depositAddress.trim(),
     amountSol: num,
-    expiresAtMs: Number(route.expiresAtMs),
+    expiresAtMs,
   };
 }
 

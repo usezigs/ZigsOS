@@ -26,9 +26,9 @@ async function mount(context, page, theme) {
     const ask = (id, method, params) => send({ type: "request", id, method, params, origin, expiresAt: Date.now() + 120_000 });
     const fixture = globalThis.publishUncertain = {
       asks: 0, replies, ask, fast: false,
-      review(id) {
+      review(id, transaction = wire) {
         const account = replies.find(reply => reply.id === "synthetic-checked-connect").result.accounts[0].address;
-        ask(id, "signAndSendTransaction", { transaction: wire, account, chain: "solana:mainnet" });
+        ask(id, "signAndSendTransaction", { transaction, account, chain: "solana:mainnet" });
       },
     };
     window.addEventListener("message", event => {
@@ -93,6 +93,19 @@ try {
     }
 
     if (!baseline) {
+      await page.evaluate(() => globalThis.publishUncertain.review("synthetic-malformed", "AAAA"));
+      await request.getByRole("alert").filter({ hasText: /could not be decoded/ }).waitFor();
+      assert.equal(await request.locator(".site-origin-host").innerText(), new URL(origin).hostname);
+      assert.match(await request.innerText(), /SOL or USDC.*device approvals/);
+      assert.match(await request.innerText(), /ask the website to prepare/);
+      assert.equal(await publish.count(), 0);
+      const limits = request.getByText("Website transfer limits", { exact: true });
+      const restrictions = request.getByText(/Token spending permissions/);
+      assert.equal(await restrictions.isVisible(), false);
+      await limits.press("Enter");
+      await restrictions.waitFor();
+      await limits.press("Enter");
+      await close();
       await page.evaluate(reason => { globalThis.connectedWalletFixture.reviewFailure = reason; }, reviewRefusal);
       await review("synthetic-refused-before-review");
       await request.getByRole("alert").getByText(reviewRefusal, { exact: true }).waitFor();

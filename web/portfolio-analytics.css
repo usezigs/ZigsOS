@@ -491,6 +491,7 @@
   flex-wrap:wrap;
 }
 .earn-inline-route { display:grid; gap:10px; }
+.earn-sum-row > bdi { min-width:0; overflow-wrap:anywhere; user-select:text; }
 .earn-upcoming-stage {
   display:flex;
   flex-wrap:wrap;

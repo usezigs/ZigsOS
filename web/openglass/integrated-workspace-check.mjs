@@ -9,7 +9,8 @@ import { workspaceGroups } from "../workspace-pages.js";
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const browser = await launchTestBrowser(), output = browserOutput("integrated"), checks = [], errors = [], commands = [];
 const check = (value, label) => { assert.ok(value, label); checks.push(label); };
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce",
+  locale: "en-US", timezoneId: "America/New_York" });
 const page = await context.newPage(); page.setDefaultTimeout(8000);
 page.on("pageerror", error => errors.push(error.message));
 async function select(id) {
@@ -178,6 +179,10 @@ try {
           { ...batch.rows[1], status: "awaiting-wallet-proposal" },
           { ...batch.rows[2], status: "failed-final", failureConfirmed: true },
         ] } };
+      if (command.type === "operations.snapshot" && command.collection === "schedules") {
+        return { records: [{ id: "example-daily", status: "active", nextAt: Date.UTC(2030, 0, 1, 1, 15) },
+          { id: "example-paused", status: "paused", nextAt: null }] };
+      }
       if (command.type === "operations.snapshot") return command.collection === "batches"
         ? { records: [batch], recipients: [] }
         : { records: [], recipients: [] };
@@ -266,6 +271,15 @@ try {
   await page.screenshot({ path: resolve(output, "business-invitation-ready.png"), fullPage: true });
 
   await select("payouts");
+  await page.getByRole("button", { name: "Schedules", exact: true }).click();
+  const schedules = page.locator('[data-key="business-pane-schedules"]');
+  const reviewTime = await schedules.locator(".business-record").first().innerText();
+  check(reviewTime.includes("UTC") && reviewTime.includes("America/New_York")
+    && reviewTime.includes("2030") && reviewTime.includes("2029"),
+    "A review after UTC midnight shows the previous local calendar day and both zones");
+  check(await schedules.getByText("Next review time unavailable", { exact: true }).isVisible(),
+    "Missing review times never appear as the Unix epoch");
+  await page.getByRole("button", { name: "Batches", exact: true }).click();
   const openPayout = page.getByRole("button", { name: "Open details", exact: true });
   const payout = page.locator(".business-payout-detail");
   const payoutTitle = payout.locator('[data-key="business-payout-detail-title"]');

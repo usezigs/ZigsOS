@@ -81,7 +81,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
   const request = wallet.getByRole("region", { name: "Website request", exact: true });
   const pending = request.getByRole("status").filter({ hasText: "Waiting for device approvals and network submission" });
   const proposal = wallet.getByRole("button", { name: "Request device approvals", exact: true });
-  const wrongWarning = wallet.getByText("This transaction was not prepared by this wallet.", { exact: false });
+  const wrongWarning = wallet.getByText("Zigs couldn’t verify this transfer.", { exact: false });
   for (const [index, terminal] of ["sent", "chain", "failed"].entries()) {
     await begin("payment");
     await proposal.waitFor();

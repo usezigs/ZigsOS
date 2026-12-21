@@ -4,7 +4,7 @@
 import { el } from "./app-dom.js";
 import { showBanner, state } from "./app-state.js";
 import { icon } from "./app-icons.js";
-import { render } from "./app-loop.js";
+import { focusAfter, render } from "./app-loop.js";
 import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
@@ -52,8 +52,7 @@ const solState = {
   horizonId: "1y",
   amountSol: 10,
   confirmOpen: false,
-  requestingRoute: false,
-  boundRoute: null,
+  request: null,
   error: "",
 };
 
@@ -71,31 +70,59 @@ function activeStrategy(market) {
   return list.find((s) => s.id === solState.strategyId) || list[0];
 }
 
-async function requestShieldedSolRoute(strategy) {
-  if (solState.requestingRoute) return;
-  solState.requestingRoute = true;
-  solState.boundRoute = null;
+function clearQuote() {
+  clearTimeout(solState.request?.timer);
+  solState.request = null;
   solState.error = "";
+}
+
+function watchDeadline(request) {
+  const remaining = Number(request.route.expiresAtMs) - Date.now();
+  if (remaining > 0) {
+    request.timer = setTimeout(() => watchDeadline(request), Math.min(remaining, 2_147_483_647));
+    return;
+  }
+  if (request !== solState.request) return;
+  clearQuote();
+  solState.error = "This quote expired. Request a new quote to save a draft.";
+  if (document.activeElement?.dataset.key === "sol-stake-save") {
+    focusAfter("sol-stake-refresh", true, { scroll: true });
+  }
+  render();
+}
+
+async function requestShieldedSolRoute(strategy) {
+  if (solState.request?.pending) return;
+  clearQuote();
+  const request = { gid: state.gid, pending: true };
+  solState.request = request;
   render();
   const out = await requestSolRoute({
     strategyId: strategy.id,
     amountSol: solState.amountSol,
     network: "mainnet",
   });
-  if (out.ok) solState.boundRoute = out.route;
-  else solState.error = out.error;
-  solState.requestingRoute = false;
+  if (request !== solState.request) return;
+  request.pending = false;
+  if (request.gid !== state.gid) clearQuote();
+  else if (out.ok) {
+    request.route = out.route;
+    watchDeadline(request);
+  } else solState.error = out.error;
   render();
 }
 
-function submitSolYield(market, strategy, balanceSol) {
-  const check = validateSolVaultRoute({
-    route: solState.boundRoute,
-    strategyId: strategy.id,
-    amountSol: solState.amountSol,
-    balanceSol,
+function checkedQuote(strategy, balanceSol) {
+  return validateSolVaultRoute({
+    route: solState.request?.gid === state.gid ? solState.request?.route : null,
+    strategyId: strategy.id, amountSol: solState.amountSol, balanceSol,
   });
+}
+
+function submitSolYield(market, strategy, balanceSol) {
+  const check = checkedQuote(strategy, balanceSol);
   if (!check.ok) {
+    clearQuote();
     solState.error = check.error;
     render();
     return;
@@ -117,7 +144,7 @@ function submitSolYield(market, strategy, balanceSol) {
     return;
   }
   showBanner("ok", "Draft saved on this device. No funds moved.");
-  solState.boundRoute = null;
+  clearQuote();
   solState.confirmOpen = false;
   render();
 }
@@ -166,13 +193,33 @@ function solVisualizer(market, strategy) {
         el("strong", { class: "fig" }, "0 · Auto-Compounds"))));
 }
 
+function stakingSummary(strategy, quote) {
+  const deadline = new Date(quote.expiresAtMs).toISOString();
+  return el("div", { class: "earn-summary-list" },
+    el("div", { class: "earn-sum-row" },
+      el("span", { class: "muted" }, "Verified pool"),
+      el("strong", {}, strategy.label)),
+    el("div", { class: "earn-sum-row" },
+      el("span", { class: "muted" }, "Quote expires"),
+      el("time", { class: "fig", datetime: deadline }, deadline.replace("T", " ").replace("Z", " UTC"))),
+    el("div", { class: "earn-sum-row" },
+      el("span", { class: "muted" }, "Quote reference"),
+      el("bdi", { class: "mono", dir: "ltr" }, quote.quoteId)),
+    el("div", { class: "earn-sum-row" },
+      el("span", { class: "muted" }, "Solana destination"),
+      el("bdi", { class: "mono", dir: "ltr" }, quote.address)));
+}
+
 function solControls(market, strategy, balanceSol) {
   const list = market.metrics?.strategies?.length ? market.metrics.strategies : DEFAULT_SOL_STRATS;
+  if (solState.request && solState.request.gid !== state.gid) clearQuote();
+  const quote = solState.request?.route && checkedQuote(strategy, balanceSol);
+  const pending = !!solState.request?.pending;
+  const error = quote?.error || solState.error;
   const quantized = isQuantizedSolBucket(solState.amountSol);
   const setAmt = (v) => {
     solState.amountSol = Math.max(0, Number(v) || 0);
-    solState.boundRoute = null;
-    solState.error = "";
+    clearQuote();
     render();
   };
   return el("div", { class: "earn-cockpit-pane" },
@@ -188,8 +235,7 @@ function solControls(market, strategy, balanceSol) {
         onclick: () => {
           hapticTap(10);
           solState.strategyId = s.id;
-          solState.boundRoute = null;
-          solState.error = "";
+          clearQuote();
           render();
         },
       },
@@ -223,21 +269,14 @@ function solControls(market, strategy, balanceSol) {
         ? "Quantized privacy bucket · reduces amount-correlation across Ring exits."
         : "Custom amount · pick 1, 5, 10, or 25 SOL for stronger amount privacy."),
     solState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      solState.boundRoute ? el("div", { class: "earn-summary-list" },
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Verified pool"),
-          el("strong", {}, strategy.label)),
-        el("div", { class: "earn-sum-row" },
-          el("span", { class: "muted" }, "Bound route quote"),
-          el("strong", { class: "fig" }, "#" + solState.boundRoute.quoteId.slice(0, 10))))
-        : el("p", { class: "small muted" },
-          solState.requestingRoute
-            ? "Verifying Private Ring staking route and quote deadline…"
-            : "Every Ring-to-Ring stake requires a server-verified route bound to your pool."),
-      solState.error ? el("p", { class: "small earn-error", role: "alert" }, solState.error) : null,
+      quote?.ok ? stakingSummary(strategy, quote)
+        : pending ? el("p", { class: "small muted", role: "status" },
+          "Checking the staking pool, destination and quote deadline…") : null,
+      error ? el("p", { class: "small earn-error", role: "alert" }, error) : null,
       el("div", { class: "earn-drawer-actions" },
-        solState.boundRoute ? el("button", {
+        quote?.ok ? el("button", {
           class: "btn sm earn-cta-btn earn-cta-full",
+          "data-key": "sol-stake-save",
           type: "button",
           disabled: !state.g,
           onclick: () => submitSolYield(market, strategy, balanceSol),
@@ -245,16 +284,16 @@ function solControls(market, strategy, balanceSol) {
           : el("button", {
             class: "btn sm earn-cta-btn earn-cta-full",
             type: "button",
-            disabled: solState.requestingRoute,
+            "data-key": "sol-stake-refresh",
+            disabled: pending,
             onclick: () => requestShieldedSolRoute(strategy),
-          }, solState.requestingRoute ? "Verifying Route…" : "Verify Staking Route"),
+          }, pending ? "Checking quote…" : "Request a new quote"),
         el("button", {
           class: "btn sm",
           type: "button",
           onclick: () => {
             solState.confirmOpen = false;
-            solState.boundRoute = null;
-            solState.error = "";
+            clearQuote();
             render();
           },
         }, "Back")))

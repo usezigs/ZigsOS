@@ -535,6 +535,7 @@ function queueBatch(w, batch) {
 function batchDetail(w, batch) {
   const review = batch.review;
   const prepareAllowed = can(batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare");
+  const reviewAllowed = prepareAllowed || can("proposals.review");
   const preparing = ["draft", "reviewed"].includes(batch.status);
   const awaitingWallet = batch.rows.some((row) => row.status === "awaiting-wallet-proposal");
   const reserved = batch.rows.some((row) => row.status === "approval-pending");
@@ -556,6 +557,7 @@ function batchDetail(w, batch) {
       const failed = row.status === "failed-final" && row.failureConfirmed === true;
       const settledOn = settled ? when(row.settledAt) : "";
       const route = routeOptions.find(([key]) => key === row.route)?.[1] || row.route;
+      const reviewing = row.route === "sol-private" && row.intentId && w.privateReview === row.intentId;
       return el("div", { class: "business-record business-record-detail" },
         el("h4", {}, row.label || "Recipient " + row.id),
         el("div", { class: "business-payout-summary" },
@@ -570,16 +572,12 @@ function batchDetail(w, batch) {
             el("dd", { class: "hex" }, row.settlementId)] : null,
           row.status === "reversed" && row.reversalOf ? [el("dt", {}, "Original settlement reference"),
             el("dd", { class: "hex" }, row.reversalOf)] : null),
-        row.status === "awaiting-wallet-proposal" ? signingWalletRoutes.has(row.route) ? el("div", {},
+        reviewing && row.status === "awaiting-wallet-proposal" ? privateProposalReview(w, batch, row, reviewAllowed)
+        : row.status === "awaiting-wallet-proposal" ? signingWalletRoutes.has(row.route) ? el("div", {},
           note("An authorized signer can review this payment in the signing wallet and prepare its proposal."),
           button("Review in signing wallet", action(w, () => openBusinessPayment(w, batch, row), false),
-            { disabled: !prepareAllowed && !can("proposals.review") }))
+            { disabled: !reviewAllowed }))
           : note("This route is awaiting a supported signing adapter. The payment remains pending.") : null,
-        row.route === "sol-private" && w.privateReview === row.intentId && row.status === "awaiting-wallet-proposal"
-          ? el("div", { class: "business-private-proposal" }, privateReviewCosts(w, batch, row),
-            note("The payout still needs wallet approvals."),
-            button("Create private SOL proposal", action(w, () => createPrivatePayment(w, batch, row), false)),
-            button("Cancel", () => { w.privateReview = null; w.privateReviewCosts = null; render(); })) : null,
         row.privateClaim && row.status === "approval-pending"
           ? note("Look for the proposal in the signing wallet and check verified settlement before retrying.") : null,
         row.proposalId ? button(row.route === "sol-private" ? "Open Solana"
@@ -632,15 +630,20 @@ async function openBusinessPayment(w, batch, row) {
   if (privateSol) {
     if (!stillHere()) return;
     const wallet = privatePayoutWallet(batch, row);
+    if (authorized.row.status !== "awaiting-wallet-proposal" || authorized.row.privateClaim || authorized.row.proposalId)
+      throw new Error("This item already has a proposal. Refresh the batch and check its status.");
     if (authorized.row.amountAtomic !== row.amountAtomic || authorized.row.address !== row.address ||
-        authorized.row.route !== row.route) throw new Error("The payout terms changed. Reopen the current batch.");
+        authorized.row.route !== row.route || authorized.row.intentId !== row.intentId)
+      throw new Error("The payout terms changed. Reopen the current batch.");
     const controller = wallet.ctl, opened = controller.opened;
     const fees = await import("./sol/intent.js").catch(() => null);
     if (!stillHere() || sol !== wallet || wallet.ctl !== controller || controller.opened !== opened
       || controller.gid !== batch.walletId || controller.wallet?.cluster !== cluster || solanaReviewMode() !== "private") return;
-    w.privateReviewCosts = fees ? { intentId: row.intentId, opened, cluster,
+    w.privateReviewCosts = fees ? { row, controller, opened, cluster,
       baseFee: fees.BASE_FEE, executionFee: fees.EXECUTE_FEE } : null;
-    w.privateReview = row.intentId; render(); return;
+    w.privateReview = row.intentId;
+    focusAfter("business-private-review-" + row.id, true, { scroll: true });
+    render(); return;
   }
   if (await reopenIntentProposal(batch.walletId, authorized.proposalId, [{ to: row.address, amount: Number(row.amountAtomic) }])) return;
   closeSession(); const businessPayment = { businessId: currentBusinessSnapshot().business.id,
@@ -651,14 +654,32 @@ async function openBusinessPayment(w, batch, row) {
   openSend({ sendFor: batch.walletId, businessPayment }); render();
 }
 const planNetwork = () => document.documentElement.dataset.planNetwork === "devnet" ? "devnet" : "mainnet";
-function privateReviewCosts(w, batch, row) {
+function currentReviewCosts(w, batch, row) {
   const costs = w.privateReviewCosts, controller = sol?.ctl;
-  if (!costs || !controller || costs.intentId !== row.intentId || controller.opened !== costs.opened
+  if (!costs || !controller || costs.controller !== controller || costs.row !== row
+    || controller.opened !== costs.opened
     || state.gid !== batch.walletId || controller.gid !== batch.walletId || solanaReviewMode() !== "private"
-    || planNetwork() !== costs.cluster || controller.wallet?.cluster !== costs.cluster) {
-    return note("Proposal costs are unavailable for this review. Reopen the payout review to check the active wallet.");
-  }
-  return solProposalCosts(el, { chain: controller.chain, baseFee: costs.baseFee, executionFee: costs.executionFee });
+    || planNetwork() !== costs.cluster || controller.wallet?.cluster !== costs.cluster) return null;
+  return costs;
+}
+
+function privateProposalReview(w, batch, row, reviewAllowed) {
+  const costs = currentReviewCosts(w, batch, row);
+  const disabled = w.loading || !reviewAllowed;
+  const refresh = action(w, () => {
+    w.privateReviewCosts = null;
+    return openBusinessPayment(w, batch, row);
+  }, false);
+  return el("div", { class: "business-private-proposal", tabindex: "-1",
+    "data-key": "business-private-review-" + row.id, role: "group", "aria-label": "Private SOL payout review" },
+    costs ? solProposalCosts(el, { chain: costs.controller.chain,
+      baseFee: costs.baseFee, executionFee: costs.executionFee })
+      : note("Proposal costs are unavailable for this review. Refresh to check the source wallet and payout terms. "
+        + "This won’t create a proposal."),
+    note("The payout still needs wallet approvals."),
+    costs ? button("Create private SOL proposal", action(w, () => createPrivatePayment(w, batch, row), false), { disabled })
+      : button("Refresh proposal costs", refresh, { disabled }),
+    button("Cancel", () => { w.privateReview = null; w.privateReviewCosts = null; render(); }, { disabled: w.loading }));
 }
 
 function privatePayoutWallet(batch, row) {
@@ -672,7 +693,8 @@ function privatePayoutWallet(batch, row) {
 }
 async function createPrivatePayment(w, batch, row) {
   const wallet = privatePayoutWallet(batch, row);
-  if (workspace() !== w || w.privateReview !== row.intentId) throw new Error("Review this payout again.");
+  if (workspace() !== w || w.selected !== batch || w.privateReview !== row.intentId
+    || !currentReviewCosts(w, batch, row)) throw new Error("Review this payout again.");
   const claimed = await call({ type: "batch.claimPrivateProposal", walletId: batch.walletId, id: batch.id,
     itemId: row.id, intentId: row.intentId, address: row.address, amountAtomic: row.amountAtomic });
   Object.assign(row, claimed.row);
@@ -687,17 +709,31 @@ async function createPrivatePayment(w, batch, row) {
   }
   if (state.gid === batch.walletId && workspace() === w) { ui.tab = "solana"; render(); }
 }
+function nextReview(nextAt, zone) {
+  const date = new Date(nextAt);
+  if (!Number.isSafeInteger(nextAt) || !Number.isFinite(date.getTime())) {
+    return note("Next review time unavailable");
+  }
+  const options = { dateStyle: "medium", timeStyle: "medium" };
+  const utc = date.toLocaleString(undefined, { ...options, timeZone: "UTC" });
+  return el("div", {},
+    el("strong", {}, "Next review"),
+    el("p", {}, el("time", { datetime: date.toISOString() }, utc + " UTC")),
+    zone === "UTC" ? null : note(date.toLocaleString(undefined, options) + " · " + zone));
+}
 function schedulesView(w) {
   if (!can("schedules.manage")) return null;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const templates = (w.data?.records || []).filter((batch) => batch.kind === "template");
   return el("section", { class: "business-section" }, heading("Schedules", "A due period creates a reviewable draft. It never signs or sends money automatically."),
     ...(w.data?.schedules || []).map((schedule) => el("div", { class: "business-record" },
-      note("Next review: " + new Date(schedule.nextAt).toLocaleString()), status(schedule.status),
+      nextReview(schedule.nextAt, zone), status(schedule.status),
       button("Create due review", action(w, async () => { const result = await call({ type: "schedule.runDue", id: schedule.id }); if (result.batch) w.selected = result.batch; }), { disabled: schedule.status !== "active" }),
       button(schedule.status === "active" ? "Pause" : "Resume", action(w, () => call({ type: "schedule.state", id: schedule.id, status: schedule.status === "active" ? "paused" : "active" })), { disabled: schedule.status === "cancelled" }),
       button("Cancel schedule", action(w, () => call({ type: "schedule.state", id: schedule.id, status: "cancelled" })), { disabled: schedule.status === "cancelled" }))),
     templates.length ? el("div", { class: "business-form-grid" }, field(w, "template", "Reusable batch", { options: templates.map((batch) => [batch.id, batch.label]) }),
-      field(w, "startAt", "First review time", { type: "datetime-local" }),
+      field(w, "startAt", "First review time (" + zone + ")", { type: "datetime-local" }),
+      note("Reviews repeat at the same UTC time. Your local time may change with daylight saving."),
       field(w, "intervalDays", "Repeat interval", { options: [["1", "Daily"], ["7", "Every 7 days"], ["14", "Every 14 days"], ["30", "Every 30 days"]] }),
       button("Create review schedule", action(w, () => call({ type: "schedule.save", id: planRandomId(), batchId: w.form.template || templates[0].id,
         nextAt: new Date(w.form.startAt).getTime(), intervalDays: Number(w.form.intervalDays || 1) })))) : note("Save a reusable batch to create a schedule."));

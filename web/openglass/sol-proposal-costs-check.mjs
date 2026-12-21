@@ -135,6 +135,7 @@ async function seed(page, business) {
         case "batch.authorizeItem": {
           const fixture = window.proposalCostFixture;
           if (fixture.pauseAuthorization) await new Promise(resolve => fixture.finishAuthorization = resolve);
+          if (fixture.claimed) return { row: { ...row, status: "approval-pending", privateClaim: true } };
           return { row: { ...row, amountAtomic: fixture.changedTerms ? "250000001" : row.amountAtomic } };
         }
         default: return failCreation();
@@ -206,6 +207,33 @@ async function businessReview(page, suffix) {
   }, rent);
   assert.equal(await costRegion(page).count(), 0);
   assert.ok(await page.getByText(/Proposal costs are unavailable for this review/).isVisible());
+  assert.equal(await create.count(), 0, "recheck the wallet before offering proposal creation");
+  const source = page.getByRole("combobox", { name: "Source wallet" });
+  const selected = await source.inputValue();
+  const retry = button(page, "Refresh proposal costs");
+  await retry.press("Enter");
+  await checkCosts(page, true);
+  await page.locator(".business-private-proposal:focus").waitFor();
+  assert.equal(await source.inputValue(), selected);
+  assert.deepEqual(await page.evaluate(() => {
+    const { commands, creates } = globalThis.proposalCostFixture.trace;
+    return { commands: commands.slice(-2), creates };
+  }), { commands: ["wallet.permission", "batch.authorizeItem"], creates: 0 });
+  await page.evaluate(() => {
+    const fixture = globalThis.proposalCostFixture;
+    fixture.changedTerms = true;
+    fixture.controller.opened++;
+    fixture.chain(fixture.controller.chain);
+  });
+  await retry.press("Enter");
+  await page.getByText("The payout terms changed. Reopen the current batch.", { exact: true }).waitFor();
+  assert.equal(await create.count(), 0);
+  assert.equal(await costRegion(page).count(), 0);
+  await page.evaluate(() => { globalThis.proposalCostFixture.claimed = true; });
+  await retry.press("Enter");
+  await page.getByText(/This item already has a proposal/).waitFor();
+  assert.equal(await create.count(), 0);
+  await page.evaluate(() => { globalThis.proposalCostFixture.claimed = false; });
   await button(page, "Cancel").press("Enter");
   await create.waitFor({ state: "detached" });
   await page.evaluate(() => { globalThis.proposalCostFixture.changedTerms = true; });
