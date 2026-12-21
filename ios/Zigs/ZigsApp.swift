@@ -261,6 +261,10 @@ struct RootView: View {
                     VStack(alignment: .leading, spacing: 24) { workspaceContent }
                         .padding(20).frame(maxWidth: 1100).frame(maxWidth: .infinity)
                 }
+                .refreshable {
+                    if workspace == .earn { earnRefreshID += 1 }
+                    model.refresh()
+                }
                 .instrumentScreen()
                 .navigationTitle(workspace == .overview ? "Your wallets" : workspace.rawValue)
                 .navigationDestination(for: String.self) { id in
@@ -277,6 +281,14 @@ struct RootView: View {
                             columns = .all
                             compactColumn = .sidebar
                         }.accessibilityLabel("Open navigation")
+                    }
+                    #elseif os(macOS)
+                    if workspace == .earn {
+                        ToolbarItem(placement: .automatic) {
+                            Button("Refresh markets", systemImage: "arrow.clockwise") {
+                                earnRefreshID += 1
+                            }
+                        }
                     }
                     #endif
                     ToolbarItem(placement: .primaryAction) {
