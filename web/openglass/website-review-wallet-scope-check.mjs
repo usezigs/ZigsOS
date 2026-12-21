@@ -143,9 +143,18 @@ try {
           await amounts.getByText("Refresh balance to estimate", { exact: true }).waitFor();
         } else if (mode === "unavailable" || mode === "incomplete") {
           await status.getByText(/The payer’s public Solana account is unavailable/).waitFor();
+          await request.locator(".site-origin-host").getByText("shop.example.invalid", { exact: true }).waitFor();
+          await request.locator(".site-origin-meta").getByText("HTTPS", { exact: true }).waitFor();
           await checkTerms();
           assert.equal(await approve.count(), 0);
           await amounts.getByText("Refresh balance to estimate", { exact: true }).waitFor();
+          if (mode === "unavailable" && width === 390) {
+            await request.getByRole("button", { name: "Check public Solana status", exact: true }).click();
+            await page.locator("#panel-overview").waitFor();
+            await page.getByText("A request from https://shop.example.invalid is waiting.").waitFor();
+            await page.getByRole("button", { name: "Connected sites", exact: true }).first().click();
+            await request.waitFor();
+          }
         } else {
           await status.getByText(/The active public Solana account differs/).waitFor();
           assert.equal(await approve.count(), 0);

@@ -40,6 +40,12 @@ const PAYMENT_OUTCOMES = {
   failed: "Website payment proposal ended",
   superseded: "Website payment proposal ended",
 };
+const PAYMENT_OUTCOME_DETAILS = {
+  sent: "Submitted to Solana. The signature was sent to the website.",
+  chain: "Failed on Solana. The network fee still applies, and the website received the signature.",
+  failed: "Ended before submission. No network fee was charged, and the website was notified.",
+  superseded: "Superseded before submission. No network fee was charged, and the website was notified.",
+};
 function paymentStatus(current) {
   if (current.rowAvailable) return PAYMENT_PROGRESS[current.stage] ?? PAYMENT_WAITING;
   const unavailable = "The current proposal status is unavailable.";
@@ -61,14 +67,32 @@ function selectedOutcome() {
 }
 function rememberOutcome(current, stage) {
   const title = PAYMENT_OUTCOMES[stage];
-  outcome = { gid: current.gid, address: current.params.account, origin: current.origin, proposalId: current.proposalId, title };
+  const detail = PAYMENT_OUTCOME_DETAILS[stage] ?? "";
+  outcome = { gid: current.gid, address: current.params.account, origin: current.origin,
+    proposalId: current.proposalId, title, detail };
   if (!selectedOutcome() || ui.tab !== "connected-sites") return;
   if (document.activeElement?.closest("#panel-connected-sites .site-request"))
     focusAfter(OUTCOME_TITLE, true, { scroll: true });
   else announce(title);
 }
+function clearPoll(current) {
+  if (!current) return;
+  if (current.pollTimer) { clearTimeout(current.pollTimer); current.pollTimer = null; }
+  if (current.onVisible) {
+    document.removeEventListener("visibilitychange", current.onVisible);
+    current.onVisible = null;
+  }
+}
+function pollDelay(current) {
+  if (document.hidden) return 10_000;
+  const steady = current.unchangedPolls ?? 0;
+  if (steady >= 8) return 6000;
+  if (steady >= 4) return 3000;
+  return 1500;
+}
 function finish(result, failure, current = request) {
   if (!current || request !== current) return;
+  clearPoll(current);
   post({ type: "response", id: current.id, result,
     error: failure ? { code: 4001, message: failure } : undefined });
   request = null; error = ""; render();
@@ -125,6 +149,7 @@ export function installSiteConnector() {
     if (message.type === "disconnected" || message.type === "unavailable") { clearSiteAccess(); connector = false; render(); return; }
     if (message.type === "cancel") {
       if (request?.id === message.id) {
+        clearPoll(request);
         error = request.proposalId ? "The website closed its request. The payment proposal remains in Approvals and Activity." : "The website request closed.";
         request = null; render();
       } return;
@@ -141,12 +166,17 @@ export function installSiteConnector() {
       ui.tab = "connected-sites"; error = "";
       focusAfter("site-request-title", true); render();
       void process(request);
-    } catch { post({ type: "response", id: message.id, error: { code: 4001, message: "Unsupported website request." } }); }
+    } catch {
+      post({ type: "response", id: message.id, error: { code: 4001,
+        message: "Unsupported website request. Supported actions: connect, disconnect, and "
+          + "wallet-prepared SOL or USDC transfers." } });
+    }
   });
   if (location.hash === "#connected-sites") ui.tab = "connected-sites";
   post({ type: "ready" });
 }
 export function clearSiteAccess() {
+  clearPoll(request);
   generation++; request = null; listed = null; binding = null; listedFor = null; reading = false;
   outcome = null; listErrorFor = null; accessEntry = null;
   if (connector) post({ type: "locked" });
@@ -231,6 +261,7 @@ async function propose(current) {
   }
 }
 function pollProposal(current, gid) {
+  clearPoll(current);
   if (request !== current) return;
   if (lockedVault || state.gid !== gid || Date.now() >= current.expiresAt) {
     finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;
@@ -249,10 +280,15 @@ function pollProposal(current, gid) {
   if (stage !== current.stage || rowAvailable !== current.rowAvailable) {
     current.stage = stage;
     current.rowAvailable = rowAvailable;
+    current.unchangedPolls = 0;
     if (ui.tab === "connected-sites") announce(paymentStatus(current));
     render();
+  } else {
+    current.unchangedPolls = (current.unchangedPolls ?? 0) + 1;
   }
-  setTimeout(() => pollProposal(current, gid), 1500);
+  current.onVisible = () => { if (!document.hidden && request === current) pollProposal(current, gid); };
+  document.addEventListener("visibilitychange", current.onVisible);
+  current.pollTimer = setTimeout(() => pollProposal(current, gid), pollDelay(current));
 }
 function requestView(current) {
   const chosen = account();
@@ -297,11 +333,15 @@ function requestView(current) {
     el("h2", { id: REQUEST_TITLE, "data-key": REQUEST_TITLE, tabindex: "-1",
       "aria-describedby": reviewScope ? REVIEW_SCOPE : null },
       connectRequest ? "Connect a website" : "Review website payment"),
-    el("p", { class: "site-origin" }, current.origin),
+    originView(current.origin),
     ...warnings.map(text => el("p", { class: "site-warning" }, text)),
     showPayer ? el("section", { class: "site-account" }, el("h3", {}, "Payer wallet"),
       el("p", {}, (payer?.name ?? "Original wallet") + " · Public Solana Mainnet"),
-      reviewScope ? el("p", { id: REVIEW_SCOPE, class: "callout", role: "status" }, reviewScope) : null) : null,
+      reviewScope ? el("p", { id: REVIEW_SCOPE, class: "callout", role: "status" }, reviewScope) : null,
+      !differentWallet && !chosen ? el("button", { class: "btn", type: "button", onclick: () => {
+        ui.tab = "overview";
+        focusAfter("panel-overview", true); render();
+      } }, "Check public Solana status") : null) : null,
     proposing ? el("p", { role: "status" }, "Publishing the checked proposal…") : null,
     uncertain ? el("p", { class: "callout bad", role: "alert" }, reviewScope
       ? "Check the proposal outcome in the payer wallet before preparing another payment."
@@ -359,10 +399,23 @@ function requestView(current) {
           });
         } }, "Request device approvals") : null));
 }
+function originView(origin) {
+  try {
+    const url = new URL(origin);
+    const scheme = url.protocol.replace(":", "").toUpperCase();
+    const meta = url.port ? `${scheme} · port ${url.port}` : scheme;
+    return el("div", { class: "site-origin", "aria-label": origin },
+      el("span", { class: "site-origin-host" }, url.hostname),
+      el("span", { class: "site-origin-meta small muted" }, meta));
+  } catch {
+    return el("p", { class: "site-origin" }, origin);
+  }
+}
 function outcomeView(completed) {
   return el("section", { class: "site-request", "aria-labelledby": OUTCOME_TITLE },
     el("h2", { id: OUTCOME_TITLE, "data-key": OUTCOME_TITLE, tabindex: "-1" }, completed.title),
     el("p", { class: "site-origin" }, completed.origin),
+    completed.detail ? el("p", { class: "small" }, completed.detail) : null,
     el("p", { class: "small muted" }, "Proposal reference: ", el("code", {}, completed.proposalId)),
     el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button", onclick: () => {
       if (selectedOutcome() !== completed) return;
@@ -385,7 +438,10 @@ function savedAccessView() {
         if (state.gid === gid && listErrorFor === gid) void readList(true);
       } }, "Retry loading saved connections"));
   if (!listed) return el("p", { role: "status" }, "Reading saved connections…");
-  if (!listed.length) return el("p", {}, "No saved connections for this wallet.");
+  if (!listed.length) return el("div", {},
+    el("p", {}, "No saved connections for this wallet."),
+    el("p", { class: "small muted" }, "New requests start from a website using the Zigs browser "
+      + "connector and appear here for approval."));
   return listed.map(grant => el("section", { class: "site-account" },
     el("strong", { class: "site-origin" }, grant.origin), el("code", {}, grant.address),
     el("p", {}, grant.siteOnly ? "Separate website wallet · public Solana" : "Public Solana account"),

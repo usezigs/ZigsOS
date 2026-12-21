@@ -104,6 +104,13 @@ try {
         } else assert.equal(await heading.evaluate(node => node === document.activeElement), true);
         assert.equal(await result.getByText(origin, { exact: true }).count(), 1);
         assert.equal(await result.getByText(proposalId, { exact: true }).count(), 1);
+        if (kind === "failed-on-chain") {
+          await result.getByText(/network fee still applies.*website received the signature/).waitFor();
+        } else if (kind === "ended") {
+          await result.getByText(/No network fee was charged.*website was notified/).waitFor();
+        } else {
+          await result.getByText(/signature was sent to the website/).waitFor();
+        }
       }
       await settleOverview(page);
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));

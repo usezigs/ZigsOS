@@ -2724,11 +2724,35 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       assert.equal(textOf(t.statusChip(signedA)), "Expired");
       assert.deepEqual(asked.at(-1), ["PA", "SA", "aa"], "the kept PCZT and sighash, not PB");
       const line = textOf(t.expiryLine(signedA));
-      assert.match(line, /none of its notes is spent/);
+      assert.match(line, /its reserved funds are still available/);
+      assert.doesNotMatch(line, /\bnotes\b/);
       assert.match(line, /3 transactions of this wallet went on chain from block 4,496,544/,
         "the engine's list, from 2 days of blocks before the expiry, the first block included");
       assert.match(line, /Each id opens testnet\.zecblock\.com in a new tab\. That site is not/,
         "the ids say what the explorer sees");
+      history.push(...Array.from({ length: 7 }, (_, i) => ({
+        h: 4500100 + i, txid: "extra" + i + "0".repeat(58),
+      })));
+      at(4503500);
+      const many = textOf(t.expiryLine(signedA));
+      assert.match(many, /10 transactions of this wallet went on chain/);
+      assert.match(many, /Showing the first 8 of 10\./);
+      assert.match(many, /Show 2 more transaction IDs/);
+      assert.match(many, /extra60000/);
+      history.splice(5);
+      const { checkWarnings } = await import("../app-drawer.js");
+      const unlisted = "utest1" + "q".repeat(72);
+      const warnNodes = checkWarnings({
+        match: false,
+        rows: [{ to: "utest1" + "m".repeat(72), ok: false, got: "wrong memo" }],
+        extra: [{ who: unlisted, value: 12345678 }],
+      });
+      const extraText = textOf(warnNodes[0]);
+      assert.ok(extraText.includes(unlisted), "unlisted payee shows full address without shortening");
+      assert.match(extraText, /0.12345678 ZEC/);
+      assert.match(extraText, /Copy unlisted address/);
+      assert.ok(textOf(warnNodes[1]).includes("utest1" + "m".repeat(72)),
+        "memo mismatch shows full address without shortening");
       const sentBefore = history.splice(0);
       at(4503500);
       const noIds = textOf(t.expiryLine(signedA));
@@ -3901,7 +3925,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const snap = engine.snapshot;
       engine.snapshot = () => { throw new Error("no snapshot"); };
       at(4503600);
-      assert.match(textOf(t.expiryLine(signedA)), /none of its notes is spent/);
+      assert.match(textOf(t.expiryLine(signedA)), /its reserved funds are still available/);
       engine.snapshot = snap;
 
       // The drawer of a browser that approved gives the expiry of the approved transaction, not

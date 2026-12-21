@@ -88,11 +88,13 @@ try {
     assert.equal(await saved.count(), 0, "no stale Disconnect control from an unread list");
     if (baseline) {
       await empty.waitFor();
+    if (!baseline) await page.getByText(/Zigs browser connector/).waitFor();
       assert.equal(await retry.count(), 0);
       await capture("failed-says-empty");
       await page.evaluate(() => { globalThis.savedAccessCheck.restoreRead(); globalThis.savedAccessCheck.visit("activity"); globalThis.savedAccessCheck.visit("connected-sites"); });
       await failure.waitFor();
       await empty.waitFor();
+    if (!baseline) await page.getByText(/Zigs browser connector/).waitFor();
       assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.tries), 1);
       assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.readCount()), 1);
       await capture("revisit-still-says-empty");
@@ -130,6 +132,7 @@ try {
       }
       await saved.click();
       await empty.waitFor();
+    if (!baseline) await page.getByText(/Zigs browser connector/).waitFor();
       assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.readCount()), 0, "an actual checked empty result follows revocation");
       await capture("checked-empty");
     }

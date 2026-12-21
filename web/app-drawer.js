@@ -95,10 +95,10 @@ function checkLine(at, v) {
 // transactions comes from the engine, so the signers can check each in an explorer.
 function expiredSigned(ss) {
   const since = sinceOf(ss);
-  return el("div", { class: "callout bad" }, "The transaction that this browser approved expired, "
-    + "and none of its notes is spent. A new proposal spends the same notes, so at most one of "
-    + "them can go on chain. Check the transactions of the wallet in an explorer before you "
-    + "propose it again.", since ? sentSince(since) : null);
+  return el("div", { class: "callout bad" }, "The payment this browser approved expired, "
+    + "and its reserved funds are still available. A new proposal uses those same funds, so at "
+    + "most one of the two payments can go through. Check the wallet’s recent activity in an "
+    + "explorer before proposing it again.", since ? sentSince(since) : null);
 }
 
 function sentSince({ from, txids }) {
@@ -106,21 +106,46 @@ function sentSince({ from, txids }) {
     + " of this wallet went on chain from block " + fmtInt(from) + ".";
   const link = (id) => el("a", { href: curNet().explorer + id, target: "_blank", rel: "noopener" },
     short(id, 10));
-  return [el("p", { class: "small" }, head, ...txids.slice(0, 8).flatMap((id) => [" ", link(id)])),
+  const rest = txids.slice(8);
+  const shown = rest.length ? " Showing the first 8 of " + txids.length + "." : "";
+  const more = rest.length ? el("details", { class: "small" },
+    el("summary", {}, "Show " + rest.length + " more transaction "
+      + (rest.length === 1 ? "ID" : "IDs")),
+    el("p", { class: "small" }, ...rest.flatMap((id, i) => [i ? " " : "", link(id)]))) : null;
+  return [el("p", { class: "small" }, head + shown,
+    ...txids.slice(0, 8).flatMap((id) => [" ", link(id)])), more,
     txids.length ? el("p", { class: "small" }, explorerText(curNet(), "Each id")) : null];
 }
 
-function checkWarnings(rc) {
-  const out = rc.extra.map((l) => "The transaction also pays " + fmtZec(l.value) + " to " + short(l.who, 12) + ", which the proposer did not list. Do not approve it.");
+function extraPayeeWarning(l) {
+  const amount = fmtZec(l.value);
+  return el("div", { class: "callout bad" },
+    el("p", {}, "The transaction also pays ", el("strong", {}, amount),
+      " to an unlisted address. Do not approve it."),
+    el("div", { class: "addr-full" }, l.who),
+    copyBtn(l.who, { label: "Copy unlisted address", context: amount }));
+}
+
+function memoMismatchWarning(r) {
+  return el("div", { class: "callout bad" },
+    el("p", {}, "The memo in the transaction does not match what the proposer listed for this "
+      + "address. Do not approve it."),
+    el("div", { class: "addr-full" }, r.to));
+}
+
+export function checkWarnings(rc) {
+  const out = rc.extra.map(extraPayeeWarning);
   // Paid with another memo (`got` is set): the address and the amount are right.
   const memoOnly = rc.rows.filter((r) => !r.ok && r.got !== undefined);
-  out.push(...memoOnly.map((r) => "The memo in the transaction for " + short(r.to, 12)
-    + " is not the memo the proposer listed. Do not approve it."));
-  if (!rc.rows.length) out.push("The proposal lists no recipients. Do not approve it.");
-  else if (!rc.match && !rc.extra.length && !memoOnly.length) {
-    out.push("The transaction does not pay what the proposer listed. Do not approve it.");
+  out.push(...memoOnly.map(memoMismatchWarning));
+  if (!rc.rows.length) {
+    out.push(el("div", { class: "callout bad" },
+      "The proposal lists no recipients. Do not approve it."));
+  } else if (!rc.match && !rc.extra.length && !memoOnly.length) {
+    out.push(el("div", { class: "callout bad" },
+      "The transaction does not pay what the proposer listed. Do not approve it."));
   }
-  return out.map((t) => el("div", { class: "callout bad" }, t));
+  return out;
 }
 
 // The memo lines of one payee row. For a payee paid with another memo, the memo that the
