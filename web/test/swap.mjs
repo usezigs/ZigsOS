@@ -879,9 +879,14 @@ try {
   fire(pay, 'input', { target: { value: '0.00001' } });
   await clock.tick(400);
   assert.match(view(), /NEAR Intents needs at least 0\.00132 ZEC for this route\./);
+  assert.equal(pay.getAttribute('aria-invalid'), 'true');
+  assert.equal(pay.getAttribute('aria-describedby'), 'swap-error');
   assert.ok(named(root, 'Refresh quote'), 'an error offers Refresh quote');
   assert.doesNotMatch(view(), /Enter an amount to get a price estimate/,
     'no idle prompt beside an error');
+  fire(pay, 'input', { target: { value: '0.005' } });
+  assert.equal(pay.getAttribute('aria-invalid'), 'false');
+  assert.equal(pay.getAttribute('aria-describedby'), '');
   // A page with the demo provider (the development harness) never calls a quote a price.
   const demoClock = fakeClock();
   const demoRoot = createSwap(context, new MockSwapProvider(), demoClock).element;

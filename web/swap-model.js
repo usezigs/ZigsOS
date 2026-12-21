@@ -253,7 +253,7 @@ export class SwapModel {
     this.timers = { typing: null, expiry: null };
     this.value = { from: SWAP_ASSETS[0].id, to: SWAP_ASSETS[1].id, amount: '',
       execution: 'basic',
-      slippageBps: 50, quote: null, estimateValidUntil: null, error: '',
+      slippageBps: 50, quote: null, estimateValidUntil: null, error: '', errorCode: '',
       phase: 'IDLE', live: null, swapError: '' };
   }
   emit() { this.changed(this.value); }
@@ -264,6 +264,7 @@ export class SwapModel {
     const s = this.value;
     if (wasUsdc !== isUsdcPair(s)) s.execution = wasUsdc ? 'basic' : 'public';
     s.quote = null; s.estimateValidUntil = null; s.error = swapInputError(s, this.provider.fixture);
+    s.errorCode = '';
     s.phase = s.error ? 'QUOTE_ERROR' : s.amount ? 'INPUT_VALID' : 'IDLE';
     this.emit();
   }
@@ -309,7 +310,7 @@ export class SwapModel {
       }
     } catch (error) {
       if (revision !== this.revision) return;
-      s.error = this.failure(error); s.phase = 'QUOTE_ERROR';
+      s.error = this.failure(error); s.errorCode = error.code || ''; s.phase = 'QUOTE_ERROR';
     }
     this.emit();
   }
@@ -327,7 +328,7 @@ export class SwapModel {
   stale(message = CLEARED_QUOTE) {
     this.drop();
     Object.assign(this.value, { quote: null, estimateValidUntil: null, phase: 'QUOTE_STALE',
-      error: message });
+      error: message, errorCode: '' });
     this.emit();
   }
   review() {
@@ -454,7 +455,7 @@ export class SwapModel {
       const from = SWAP_ASSETS.find((a) => a.key === live.from);
       const to = SWAP_ASSETS.find((a) => a.key === 'usdc');
       Object.assign(this.value, { from: from.id, to: to.id, quote: null, phase: 'IDLE',
-        estimateValidUntil: null, error: '',
+        estimateValidUntil: null, error: '', errorCode: '',
         amount: swapDecimal(live.swap.amountIn, from) });
     }
     this.value.live = live;

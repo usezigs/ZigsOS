@@ -544,7 +544,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       ? 'Public routing' : 'Confidential routing';
     drawPair(from, to);
     if (pay.value !== s.amount) pay.value = s.amount;
-    const invalidAmount = !!s.error && from !== to && !!swapInputError(s, provider.fixture);
+    const invalidAmount = !recoveryBlocked && !!s.error && from !== to
+      && (s.errorCode === 'too-low' || !!swapInputError(s, provider.fixture));
     pay.setAttribute('aria-invalid', String(invalidAmount));
     pay.setAttribute('aria-describedby', invalidAmount ? 'swap-error' : '');
     const quote = s.quote;
