@@ -53,7 +53,7 @@ export async function checkInvoiceWindow(page, output) {
     planState.resume = { kind: "individual", walletId, setup: { ...ui.createDraft,
       network: ui.net } };
     planState.invoice = { scope: "campaign", walletId, network: "devnet", status: "pending",
-      id: "0".repeat(32), kind: "individual", amountLamports: "100000000",
+      id: "0".repeat(32), kind: "individual", amountLamports: "100000000", route: "zolana-private",
       receiver: "synthetic-private-destination", expiresAt: Date.now() + 60_000 };
     (await import("/app-loop.js")).draw();
   });

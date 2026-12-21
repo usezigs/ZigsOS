@@ -268,6 +268,9 @@ try {
   assert.equal(await page.locator(".business-payout-detail .business-record-detail").count(), 1);
   assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", {
     exact: true }).count(), 1);
+  await page.getByRole("button", { name: "Open original batch" }).click();
+  await page.getByText(/Confirmed failed subtotal/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Open existing retry" }).count(), 1);
   const feeReview = await page.evaluate(async () => {
     const { createSwap } = await import("/app-swap.js");
     const { MockSwapProvider } = await import("/swap-model.js");

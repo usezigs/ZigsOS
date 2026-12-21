@@ -79,6 +79,9 @@ async function reviewExpense(p, other, capture) {
   await button(other, "Inspect receipt").click();
   await button(other, "Download selected receipt").waitFor();
   await capture("expense-receipt-review.png", other);
+  const receipt = other.waitForEvent("download");
+  await button(other, "Download selected receipt").click();
+  assert.match((await receipt).suggestedFilename(), /^receipt-[a-f0-9]{12}\.pdf$/);
   await button(other, "Approve claim").click();
   await other.getByText("approved", { exact: true }).waitFor();
   await button(p, "Refresh").click();
@@ -96,8 +99,8 @@ async function scheduleAndExport(p, capture) {
   await button(p, "Save reusable batch").click();
   await button(p, "Back to batches").click();
   await button(p, "Schedules").click();
-  await field(p, "First review time").fill(new Date(Date.now() + 172800000).toISOString()
-    .slice(0, 16));
+  const start = new Date(Date.now() + 172800000).toISOString().slice(0, 16);
+  await p.getByLabel(/^First review time \(.+\)$/).fill(start);
   await button(p, "Create review schedule").click();
   await button(p, "Pause").click();
   await button(p, "Resume").click();
@@ -112,9 +115,12 @@ async function scheduleAndExport(p, capture) {
   await capture("accounting-preview.png");
   const download = p.waitForEvent("download");
   await button(p, "Download reviewed CSV").click();
-  assert.equal((await download).suggestedFilename(), "wallet-accounting.csv");
+  const name = new RegExp(`^records-${today}-${today}-[a-f0-9]{12}[.]csv$`);
+  assert.match((await download).suggestedFilename(), name);
+  await p.locator(".business-content[inert]").waitFor({ state: "detached" });
   await button(p, "Categories and references").click();
-  await button(p, "Annotate item").first().click();
+  await p.locator('[data-key="business-pane-annotations"]').waitFor();
+  await p.getByRole("button", { name: /^Annotate item / }).first().click();
   await field(p, "Category").fill("Travel");
   await button(p, "Save annotation").click();
 }

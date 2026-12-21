@@ -7669,7 +7669,8 @@ assert.deepEqual([t.watched.size, unwatched], [0, 1],
     assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when no key");
     assert.equal(t.state.gid, null, "no-local-key transition leaves gid unset");
     assert.equal(t.ui.tab, "treasury", "target business tab is selected");
-    assert.match(t.planState.error, /Permission required/i, "permission check still runs");
+    assert.equal(t.planState.routeAccess.state, "unknown", "a locked browser cannot determine wallet access");
+    assert.equal(t.planState.routeAccess.walletId, noKeyWid);
 
     // 2. Keyed case: opening #business/<bid>/<keyedWid>/payouts from another wallet.
     t.gkeys = { ...realKeys, [keyedWid]: "k".repeat(43) };
@@ -7682,11 +7683,14 @@ assert.deepEqual([t.watched.size, unwatched], [0, 1],
     assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when keyed");
     assert.equal(t.state.gid, keyedWid, "keyed transition opens target wallet");
     assert.equal(t.ui.tab, "payouts", "target business tab is selected on keyed transition");
+    assert.equal(t.planState.routeAccess.state, "unknown");
+    assert.equal(t.planState.routeAccess.walletId, keyedWid);
 
     // 3. Ordinary openGroup() without preserveHash still updates location.hash.
     t.openGroup(otherWid);
     assert.deepEqual(replaced, ["#" + otherWid], "ordinary openGroup still updates hash");
   } finally {
+    t.planState.routeAccess = null;
     t.setLocked(false);
     history.replaceState = realReplace;
     globalThis.fetch = realFetch;

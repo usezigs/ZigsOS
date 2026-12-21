@@ -2172,7 +2172,7 @@ function setupPlanCheckout(invoice) {
     el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, icon("key"),
       el("h2", { id: "plan-checkout-heading", "data-key": "plan-checkout-heading", "data-first-focus": true, tabindex: "-1" }, "Plan checkout")),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeCreate }, icon("close"))),
-    el("div", { class: "plan-window-body" }, planInvoiceReview(invoice, { checkout: true })),
+    el("div", { class: "plan-window-body" }, planInvoiceReview(invoice)),
     el("div", { class: "dialog-actions" },
       el("button", { class: invoice.status === "paid" ? "btn primary" : "btn", type: "button", onclick: back },
         invoice.status === "paid" ? "Continue to wallet review" : "Back to wallet review")));

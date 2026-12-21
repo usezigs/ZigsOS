@@ -9,7 +9,7 @@ import { onboardingCue } from "./onboarding-visuals.js";
 import { FREE_INDIVIDUAL_LIMIT, INDIVIDUAL_PRICE_LAMPORTS,
   planPrice as commercialPrice, promotionStatus } from "./wallet-plan-model.js";
 import { launchCounterCard } from "./app-plan-counter-motion.js";
-import { exactAmount } from "./payment-impact.js";
+import { atomic, exactAmount } from "./payment-impact.js";
 import { planServiceClient, planState,
   plansFeatureEnabled, proServiceClient, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
@@ -78,7 +78,7 @@ function addProChoice() {
         el("span", { class: "plan-price-sub" }, "Up to 10 wallets · Free on Seeker")),
       el("span", { class: "small muted plan-addon-note", id: "wallet-plan-add-pro-note" },
         ready ? "Optional. Pay after setup for up to 10 wallets. No automatic charges."
-          : "Pro cannot be bought here yet. You can add it later from Plans.")));
+          : "Pro needs private SOL billing. Check availability later in Plans.")));
 }
 
 export function walletTypeChoices() {
@@ -158,7 +158,7 @@ export function planReviewState() {
   if (price.promotionEligible) return action("create");
   const alreadyReserved = matchesIndividualDraft(draft) && draft.invoice;
   return action("checkout", !alreadyReserved && planState.campaign?.billingReady === false
-    ? "Private billing is unavailable here." : "");
+    ? "This service can’t accept private SOL payments. Keep your setup and refresh availability later. Public transfers won’t qualify." : "");
 }
 
 export function planInvoiceExpired(invoice) {
@@ -182,7 +182,7 @@ async function checkPlanPayment(invoice) {
   const receiptHint = invoice.receiptHint?.trim() || "";
   if (!receiptHint || receiptHint.length > 2048) {
     invoice.error = "Paste the private receipt reference from the wallet you paid with.";
-    if (ui.planCheckout) focusAfter("plan-checkout-receipt", true, { revealField: true });
+    focusAfter("plan-checkout-receipt", true, { revealField: true });
     render(); return;
   }
   invoice.checking = true; invoice.error = ""; render();
@@ -200,9 +200,13 @@ async function checkPlanPayment(invoice) {
     if (current.kind === "wallet-pro" && current.status === "paid") await refreshWalletPro(current.walletId);
   } catch (error) {
     if (planState.invoice === current) {
+      if (current.status === "paid") {
+        current.error = "Payment confirmed. Reopen Plans to check Pro access before paying again.";
+        return;
+      }
       current.checkResult = ["payment_not_verified", "payment_reused", "invalid_receipt"].includes(error?.code)
         ? "unverified" : "unknown";
-      current.error = error?.message || "Could not check this payment. Try again.";
+      current.error = error?.message || "Couldn’t verify this receipt. Check the same reference again.";
     }
   } finally { invoice.checking = false; render(); }
 }
@@ -215,17 +219,26 @@ function invoicePresentation(invoice, expired) {
   if (invoice.checkResult === "pending") return ["pending", "Awaiting confirmation", "Check the same payment again before sending anything else."];
   if (invoice.checkResult === "unverified") return ["unverified", "Receipt didn’t verify", "Check the original receipt and invoice details before sending anything else."];
   if (invoice.checkResult === "unknown" || invoice.status !== "pending") return ["unknown", "Payment status unknown", "Keep this invoice and check the same receipt again before sending anything else."];
-  return ["awaiting", "Awaiting payment", "If you’ve already paid, check the original receipt before sending anything else."];
+  return ["awaiting", "Awaiting payment", "Already paid? Check before paying again."];
 }
 
-export function planInvoiceReview(invoice = planState.invoice, { checkout = false } = {}) {
+export function planInvoiceReview(invoice = planState.invoice) {
   if (!invoice || invoice.kind === "pro") return null;
   const paid = invoice.status === "paid";
   const reviewInvoice = invoice === planCheckoutInvoice();
-  const scope = invoice.network === "devnet" ? "Solana Devnet" : "Solana Mainnet";
+  const scope = invoice.network === "devnet" ? "Solana Devnet"
+    : invoice.network === "mainnet" ? "Solana Mainnet" : null;
   const amount = exactAmount(invoice.amountLamports, 9, "SOL");
-  const payBy = Number.isSafeInteger(invoice.expiresAt) ? new Date(invoice.expiresAt) : null;
+  const payBy = Number.isSafeInteger(invoice.expiresAt) && Number.isFinite(new Date(invoice.expiresAt).getTime())
+    ? new Date(invoice.expiresAt) : null;
   const expired = planInvoiceExpired(invoice);
+  const complete = scope && payBy && typeof invoice.receiver === "string" && invoice.receiver.trim()
+    && typeof invoice.id === "string" && invoice.id.trim() && invoice.route === "zolana-private"
+    && atomic(invoice.amountLamports) > 0n;
+  const cutoff = payBy ? el("p", { class: "small muted" }, expired ? "Payment cutoff was " : "Payment must arrive by ",
+    el("time", { datetime: payBy.toISOString() }, payBy.toLocaleString([], { year: "numeric", month: "short", day: "numeric",
+      hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" })),
+    ". You can verify an on-time payment later.") : null;
   const [paymentState, statusLabel, instruction] = invoicePresentation(invoice, expired);
   if (!paid && !expired && payBy) watchInvoiceExpiry(invoice.expiresAt);
   return el("section", { class: "plan-invoice-review", "aria-label": "Private payment invoice" },
@@ -234,9 +247,12 @@ export function planInvoiceReview(invoice = planState.invoice, { checkout = fals
         el("p", { class: "small muted" }, invoice.kind === "wallet-pro" ? "One month of Pro for this wallet" : "One time per wallet")),
       el("p", { class: "plan-payment-status" + (paid ? " is-confirmed" : ""), role: "status" },
         icon(paid ? "check" : "activity"), statusLabel)),
-    el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + scope),
+    el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + (scope || "Network unavailable")),
     el("p", { class: "small muted" }, instruction),
-    paymentState === "awaiting" && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
+    !paid && paymentState !== "awaiting" ? cutoff : null,
+    paymentState === "awaiting" && !complete
+      ? el("p", { class: "callout warn" }, "Incomplete invoice. Check the amount, network, destination and deadline before paying.")
+      : paymentState === "awaiting" ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
         ontoggle: ({ currentTarget }) => {
           if (currentTarget.open) presentEducation(currentTarget.querySelector("[data-education]"));
         } },
@@ -244,22 +260,23 @@ export function planInvoiceReview(invoice = planState.invoice, { checkout = fals
         reviewInvoice ? el("div", { class: "plan-receipt-cue" },
           onboardingCue(el, "plan-receipt", "lock", "copy")) : null,
         el("p", { class: "small muted" }, "Send exactly " + amount + " as a private SOL transfer. Network fees are separate."),
-        payBy ? el("p", { class: "small muted" }, "Pay by ", el("time", { datetime: payBy.toISOString() },
-          payBy.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZoneName: "short" })), ".") : null,
+        cutoff,
         el("div", { class: "plan-payment-destination" }, el("p", { class: "hex" }, invoice.receiver),
           copyBtn(invoice.receiver, "Copy destination"))) : null,
     paid ? null : el("div", { class: "plan-receipt-check" },
-      checkout ? el("h3", { class: "plan-receipt-heading" }, "Already sent the payment?") : null,
       el("label", { class: "field" }, el("span", {}, "Private receipt reference"),
         el("input", { class: "input", value: invoice.receiptHint || "", maxlength: "2048", autocomplete: "off",
-          "data-key": checkout ? "plan-checkout-receipt" : null,
+          "data-key": "plan-checkout-receipt", "aria-describedby": "plan-receipt-help",
+          readOnly: invoice.checking, spellcheck: "false", autocapitalize: "none",
           oninput: (event) => { invoice.receiptHint = event.target.value; },
           onkeydown: (event) => { if (event.key === "Enter" && !event.isComposing) {
             event.preventDefault(); event.target.closest(".plan-receipt-check").querySelector("button").click();
           } } })),
       el("button", { class: "btn primary", type: "button", disabled: invoice.checking,
         "data-key": "check-plan-payment", onclick: act(() => checkPlanPayment(invoice), { requestedFocusKey: "plan-checkout-receipt" }) }, invoice.checking ? "Checking payment…" : "Check private payment"),
-      el("p", { class: "small muted" }, "Check the receipt from your sending wallet before paying again.")),
+      el("p", { class: "small muted", id: "plan-receipt-help" },
+        "Use the sender’s receipt. Never paste a recovery phrase or public transaction ID."),
+      el("p", { class: "small muted" }, "Invoice · ", el("span", { class: "hex" }, invoice.id))),
     invoice.error ? el("p", { class: "callout bad", role: "alert" }, invoice.error) : null);
 }
 
@@ -283,6 +300,9 @@ export function walletPlanReview() {
     !price.confirmed && !invoice ? freeWalletCounter() : null,
     invoice?.status === "paid" && invoice?.error ? el("p", { class: "callout bad", role: "alert" }, invoice.error) : null,
     el("details", { class: "plan-disclosure" }, el("summary", {}, "Transaction fees"),
-      el("p", { class: "small muted" }, "Zigs charges 0.50% on swaps and 0.20%"
-        + " on new DeFi deposits and staking. Review the fee and net amount before each transaction. Network and provider costs are shown separately.")));
+      el("p", { class: "small muted" }, "Wallet setup · ", amount,
+        ". A paid setup also requires a network fee. Optional Pro costs ", PRO_PRICE_DISPLAY, " per ", PRO_INTERVAL,
+        " and has a separate invoice after setup."),
+      el("p", { class: "small muted" }, "Later, a 10 SOL swap costs 0.05 SOL in Zigs fees (0.50%). "
+        + "A 10 SOL DeFi deposit or stake costs 0.02 SOL (0.20%). Network and provider costs vary. Review the net amount before approval.")));
 }

@@ -40,6 +40,9 @@ const mock = (context) => context.route(OVERVIEW_ORIGIN + "/api/**", (route) => 
   }
   const command = JSON.parse(route.request().postData());
   calls.push(command.type);
+  if (command.type === "pro.cancel") {
+    return route.fulfill({ status: 403, json: { error: { code: "access_denied" } } });
+  }
   return route.fulfill({ json: answer(command) });
 });
 const emptyBrowser = (page) => page.evaluate(async () => {
@@ -111,6 +114,12 @@ try {
   check(await page.locator("#pro-checkout .plan-payment-amount").innerText() === "1 SOL",
     "After setup the Plans page shows the 1 SOL Pro invoice");
   check(calls.filter((type) => type === "pro.invoice").length === 1, "One invoice is requested");
+  await page.getByText(/Closing hides this invoice/).waitFor();
+  await button(page, "Review browser protection").press("Enter");
+  await page.locator('[data-key="browser-settings"]:focus').waitFor();
+  await page.evaluate(async () => (await import("/app-plans-view.js")).openPlans());
+  await page.locator('[data-key="pro-checkout"]').waitFor();
+  check(calls.filter(type => type === "pro.invoice").length === 1, "Browser protection preserves the invoice");
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(output, "setup-pro-invoice.png"), fullPage: true });
   const refresh = () => page.evaluate(async () => {
@@ -119,19 +128,38 @@ try {
     planState.invoice = null;
     await refreshWalletPro(state.gid);
   });
-  const add = button(page, "Add wallet to my Pro subscription");
-  const remove = button(page, "Remove this wallet from Pro");
+  const add = page.getByText("Add wallet to my Pro subscription", { exact: true });
+  const remove = page.getByText("Remove this wallet from Pro", { exact: true });
   service.coverage = true;
   await refresh();
   await add.waitFor();
   check(!calls.includes("pro.attach"), "Reading coverage keeps wallets separate");
   await add.click();
+  await page.getByText(/The billing service will link/).waitFor();
+  check(!calls.includes("pro.attach"), "Reviewing the link keeps wallets separate");
+  await button(page, "Confirm · Add wallet to my Pro subscription").click();
   await remove.waitFor();
   check(calls.filter(type => type === "pro.attach").length === 1, "One wallet added to Pro");
   await remove.click();
+  await page.getByText(/Only this wallet loses Pro immediately/).waitFor();
+  check(!calls.includes("pro.detach"), "Reviewing removal keeps coverage");
+  await button(page, "Confirm · Remove this wallet from Pro").click();
   await add.waitFor();
   check(calls.includes("pro.detach") && !calls.includes("pro.cancel"),
     "Removing a wallet keeps the subscription");
+  service.attached = true;
+  await refresh();
+  await page.getByText("Stop Pro at period end", { exact: true }).press("Enter");
+  await page.getByText(/All wallets on this subscription lose Pro on/).waitFor();
+  check(!calls.includes("pro.cancel"), "Reading the period end makes no change");
+  await button(page, "Confirm · Stop Pro at period end").press("Enter");
+  await page.getByRole("alert").filter({ hasText: /Stop Pro at period end .*paying|device that paid.*Pro is active/ }).waitFor();
+  check(calls.at(-1) === "pro.status", "Recheck coverage on a rejected change");
+  await button(page, "Check Pro access").click();
+  await button(page, "Check Pro access").waitFor({ state: "detached" });
+  check(calls.at(-1) === "pro.status" && calls.filter(type => type === "pro.cancel").length === 1,
+    "A manual status check cannot repeat the rejected cancellation");
+  service.attached = false;
   service.full = true;
   await refresh();
   await page.getByText(/Pro already covers 10 wallets/).waitFor();
@@ -147,7 +175,7 @@ try {
     reducedMotion: "reduce" });
   const blocked = await openPicker(unready);
   check(await blocked.addPro.isDisabled(), "Add Pro is disabled where billing is not configured");
-  check(await blocked.picker.getByText("Pro cannot be bought here yet. You can add it later from Plans.")
+  check(await blocked.picker.getByText("Pro needs private SOL billing. Check availability later in Plans.")
     .isVisible(), "The disabled choice says why");
   check(await blocked.picker.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     "The picker has no horizontal overflow at phone width");

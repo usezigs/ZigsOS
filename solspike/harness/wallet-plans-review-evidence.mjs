@@ -85,6 +85,9 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
     true);
   assert.equal(await walletA.getByLabel("Export accounting records", { exact: false }).isDisabled(),
     true);
+  const changes = page.getByRole("region", { name: "Wallet duty changes" });
+  assert.match(await changes.innerText(), /Remove · Export accounting records/);
+  assert.doesNotMatch(await changes.innerText(), /Travel wallet/);
   await shot("permission-role-switch-light-320");
 
   await checkForms({ page, context, size, shot, output });

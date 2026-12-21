@@ -90,10 +90,10 @@ const day = (ms) => new Date(ms).toLocaleDateString("en-US",
   { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 export function proStatusText(plan, now = Date.now()) {
   const access = proAccess(plan, now);
-  if (access.state === "active") return "Pro is active. Renews " + day(access.periodEnd) + ".";
+  if (access.state === "active") return "Pro is active. Paid period ends " + day(access.periodEnd) + " UTC. No automatic charges.";
   if (access.state === "ending") {
-    return access.renews ? "Pro renews " + day(access.periodEnd) + "."
-      : "Pro ends " + day(access.periodEnd) + ". It will not renew.";
+    return access.renews ? "Pro ends " + day(access.periodEnd) + " UTC. Pay again to extend access."
+      : "Pro ends " + day(access.periodEnd) + " UTC. It will not renew.";
   }
   if (access.state === "expired") return "Pro ended " + day(access.periodEnd) + ".";
   if (access.state === "unverified") return "Pro status could not be verified.";

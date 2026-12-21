@@ -28,6 +28,7 @@ export function businessTabPermission(tab, snapshot = currentBusinessSnapshot())
 }
 export function openBusinessTab(tab) {
   if (!isBusinessTab(tab)) return;
+  planState.routeAccess = null;
   ui.tab = tab; invalidateBusinessWorkspace();
   const snapshot = currentBusinessSnapshot(), walletId = currentPlanWalletId();
   if (snapshot && walletId) history.replaceState(null, "", `#business/${snapshot.business.id}/${walletId}/${tab}`);
@@ -41,21 +42,34 @@ export async function followBusinessRoute() {
     openGroup(gkeys[match[2]] ? match[2] : null, { preserveHash: true });
   }
   planState.selectedBusiness = match[1]; planState.businessWalletId = match[2]; ui.tab = match[3];
+  const [, businessId, walletId, tab] = match;
+  const request = { businessId, walletId, tab, state: "checking" };
+  planState.routeAccess = request;
+  render();
   try {
-    await loadKnownBusinesses(); await refreshBusiness(match[1]);
-    const snapshot = planState.snapshots[match[1]];
-    if (!snapshot?.wallets.some((wallet) => wallet.id === match[2])) {
-      delete planState.snapshots[match[1]]; planState.error = "Permission required. Ask a business admin for wallet access.";
+    await loadKnownBusinesses();
+    if (planState.routeAccess !== request) return true;
+    const snapshot = await refreshBusiness(businessId);
+    if (planState.routeAccess !== request) return true;
+    if (!Array.isArray(snapshot?.wallets)) request.state = "unknown";
+    else if (!snapshot.wallets.some(wallet => wallet.id === walletId)) request.state = "denied";
+    else {
+      planState.routeAccess = null;
+      if (ui.tab === tab && currentPlanWalletId() === walletId) invalidateBusinessWorkspace();
     }
-  } catch { planState.error = "Permission required. Ask a business admin for access."; }
+  } catch (error) {
+    request.state = error.code === "access_denied" ? "denied" : "unknown";
+  }
+  if (planState.routeAccess === request) delete planState.snapshots[businessId];
   render(); return true;
 }
 export const businessToolGlyphs = { "business-overview": "wallet", team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "send",
   payroll: "approvals", expenses: "receive", accounting: "activity", support: "chat" };
-const locked = (label, tier, description, glyph = "lock") => el("div", { class: "side-item plan-locked", "aria-disabled": "true",
-  title: description || `${tier} feature`, "data-plan-locked": tier },
+const locked = (label, tier, description, glyph = "lock") => el("div", { class: "side-item plan-locked",
+  role: "group", tabindex: "0", "aria-disabled": "true", "data-plan-locked": tier },
   sidebarIcon(glyph), el("span", { class: "side-name" }, label,
-    el("span", { class: "plan-tier" }, tier)), el("span", { class: "plan-lock", "aria-hidden": "true" }, sidebarIcon("lock")));
+    el("span", { class: "plan-tier" }, tier + " · " + description)),
+  el("span", { class: "plan-lock", "aria-hidden": "true" }, sidebarIcon("lock")));
 const businessCopy = {
   team: "Invite teammates and choose what each person can do.",
   treasury: "Review balances and pending approvals across your assigned wallets.",
@@ -192,7 +206,8 @@ export function businessNavigation() {
       type: "button", id: "tab-" + tab, "data-sidebar-nav": tab, "aria-label": label,
       "aria-current": ui.tab === tab ? "page" : null,
       onclick: () => openBusinessTab(tab) }, sidebarIcon(businessToolGlyphs[tab]), el("span", { class: "side-name" }, label))
-      : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", businessToolGlyphs[tab])
+      : snapshot ? locked(label, "Business", "Ask an admin to review your wallet duties.", businessToolGlyphs[tab])
+        : locked(label, "Business", "Access unverified", businessToolGlyphs[tab])
     : featureEntry("feature-" + tab));
   return [group("business", "Business", entries),
     group("enterprise", "Enterprise", [...features].filter(([, feature]) => feature.tier === "Enterprise").map(([tab]) => featureEntry(tab))),

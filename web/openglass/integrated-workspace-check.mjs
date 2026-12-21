@@ -147,9 +147,14 @@ try {
     globalThis.__integratedCommands = [];
     (await import("/business-client.js")).BusinessClient.prototype.command = async function (_id, command) {
       globalThis.__integratedCommands.push(command.type);
-      if (command.type === "business.snapshot") return snapshot;
+      if (command.type === "business.snapshot") {
+        if (globalThis.businessOffline) throw new Error("Unavailable");
+        if (globalThis.noAssignment) return { ...snapshot, wallets: [] };
+        return snapshot;
+      }
       if (command.type === "treasury.snapshot") return { totals: { assets: { ZEC: "250000000" } },
-        wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] }] };
+        wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] },
+          { id: "reserve", label: "Synthetic reserve", balances: { ZEC: { status: "stale" }, SOL: { status: "unavailable" } }, pending: [] }] };
       if (command.type === "member.list") return { members: [snapshot.member] };
       if (command.type === "invitation.list") return { invitations: [] };
       if (command.type === "support.send") {
@@ -166,10 +171,16 @@ try {
       }
       if (command.type === "export.preview") return { preview: { rowCount: 3, fields: ["asset", "amountAtomic"],
         expiresAt: Date.now() + 300000 } };
+      if (command.type === "export.download") return { csv: "asset,amountAtomic\nZEC,100000000" };
       if (command.type === "wallet.permission") return {};
       if (command.type === "member.invite") return {
         invitation: { id: "example-invitation" }, token: "synthetic-link-token",
       };
+      if (command.type === "batch.get" && command.id === batch.id) return { batch: { ...batch, queueUnknown: false } };
+      if (command.type === "batch.submit" && !globalThis.firstSubmission) {
+        globalThis.firstSubmission = command.submissionId;
+        throw new Error("No response");
+      }
       if (command.type === "batch.submit") return { batch: { ...batch, status: "approval-pending",
         rows: batch.rows.map(row => ({ ...row, status: "awaiting-wallet-proposal" })) } };
       if (command.type === "batch.reconcile") return { batch: { ...batch, status: "partial",
@@ -183,6 +194,15 @@ try {
         return { records: [{ id: "example-daily", status: "active", nextAt: Date.UTC(2030, 0, 1, 1, 15) },
           { id: "example-paused", status: "paused", nextAt: null }] };
       }
+      if (command.type === "operations.snapshot" && globalThis.longPeriod && command.collection === "batches") {
+        return { records: [batch, ...Array.from({ length: 49 }, (_, i) => ({
+          ...batch, id: "extra-" + i, label: "Extra " + i,
+          rows: Array.from({ length: 100 }, (_, j) => ({ ...batch.rows[0], id: String(j + 1) })),
+        }))] };
+      }
+      if (command.type === "operations.snapshot" && command.collection === "annotations") {
+        return { records: [{ batchId: "extra-0", itemId: "18", revision: 3, category: "Supplies" }] };
+      }
       if (command.type === "operations.snapshot") return command.collection === "batches"
         ? { records: [batch], recipients: [] }
         : { records: [], recipients: [] };
@@ -194,6 +214,18 @@ try {
   await page.locator(".live-wallet-slab strong").filter({ hasText: "Synthetic operating wallet" }).waitFor();
   check(await page.locator(".live-business-overview").innerText().then(text => text.includes("2.5") && !text.includes("$100,000")), "Active Business overview renders only service-backed balances");
   check(await page.locator(".ws-live-notice").count() === 0, "Active Business uses real controllers rather than illustrative records");
+  await page.setViewportSize({ width: 320, height: 760 });
+  const overviewText = () => page.evaluate(() => {
+    const sizes = [".business-page-title h1", ".live-wallet-slab strong"].map(selector =>
+      parseFloat(getComputedStyle(document.querySelector(selector)).fontSize));
+    return { sizes, fits: document.documentElement.scrollWidth <= innerWidth + 1 };
+  });
+  const initialText = await overviewText();
+  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  const enlargedText = await overviewText();
+  check(enlargedText.fits && enlargedText.sizes.every((size, i) => size >= initialText.sizes[i] * 1.9),
+    "Business title and wallet label scale at 320px");
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   for (const theme of ["dark", "light"]) for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -208,6 +240,13 @@ try {
     await page.waitForFunction(() => !document.querySelector(".business-workspace [role=status]")?.textContent.includes("Checking"));
     check(await page.locator(".business-workspace").count() === 1, tab + ": service-backed controller is retained");
     check(await page.locator(".integrated-workspace").count() === 0, tab + ": active Business never uses example state");
+    if (tab === "treasury") {
+      const totals = page.locator(".business-treasury-totals");
+      await totals.getByText("1 of 2 visible wallets included").waitFor();
+      check(await totals.getByText("Excluded · Synthetic reserve", { exact: true }).isVisible()
+        && await totals.getByText("0 of 2 visible wallets included").isVisible(),
+      "Treasury reports omissions for partial totals and wholly unavailable assets");
+    }
   }
   const message = page.getByLabel("Message", { exact: true });
   await message.fill("Example support question");
@@ -235,26 +274,55 @@ try {
     const { planState } = await import("/app-plan-state.js");
     planState.snapshots[planState.selectedBusiness].member.wallets[planState.businessWalletId].push("treasury.read");
   });
+  await page.evaluate(() => { globalThis.longPeriod = true; });
   await select("accounting");
+  await page.evaluate(() => { globalThis.longPeriod = false; });
   await page.getByLabel("From", { exact: true }).fill("2026-11-01");
   const endDate = page.getByLabel("To", { exact: true });
   await endDate.fill("2026-11-30");
   await page.getByRole("button", { name: "Preview export" }).click();
   const download = page.getByRole("button", { name: "Download reviewed CSV" });
   await download.waitFor();
+  const files = new Set();
+  for (let index = 0; index < 2; index++) {
+    const downloaded = page.waitForEvent("download");
+    await download.click();
+    const name = (await downloaded).suggestedFilename();
+    check(/^records-2026-11-01-2026-11-30-[a-f0-9]{12}\.csv$/.test(name), "Export uses a neutral dated filename");
+    files.add(name);
+  }
+  check(files.size === 2, "Repeated CSV downloads get distinct names");
   check(await page.getByText(/100,000,000 zatoshis/).isVisible(), "The reviewed scope explains atomic units");
   await endDate.fill("2026-11-29");
   await download.waitFor({ state: "detached" });
   check(await download.count() === 0, "Date edits remove the previous export action");
   await page.getByRole("button", { name: "Categories and references" }).click();
+  await page.getByText("Items 1–20 of 4903 loaded").waitFor();
+  check(await page.getByRole("button", { name: /^Annotate item / }).count() === 20,
+    "The accounting list renders one page for a period with 4,903 items");
+  await page.getByRole("button", { name: "Next items" }).click();
+  await page.getByRole("button", { name: "Annotate item 18 in Extra 0", exact: true }).click();
+  check(await page.getByLabel("Category", { exact: true }).inputValue() === "Supplies",
+    "An annotation on the next page uses the correct batch and item");
+  await page.getByRole("button", { name: "Previous items" }).click();
   await page.getByRole("button", { name: /Annotate item example-row in/ }).click();
   const target = page.locator('[data-key="annotation-target"]');
   await target.waitFor();
+  await target.filter({ hasText: "Example supplier run / example-row" }).waitFor();
   check((await target.innerText()).includes("Example supplier run / example-row · 2.5 ZEC"),
     "Annotation repeats the selected batch, item and exact amount");
   await select("team");
   await page.getByRole("button", { name: "Invite member", exact: true }).click();
   await page.getByLabel("Member label", { exact: true }).fill("Example teammate");
+  await page.getByLabel("Synthetic operating wallet", { exact: true }).check();
+  const treasuryGrant = page.getByLabel("View balances and pending approvals", { exact: true });
+  await treasuryGrant.check();
+  const changes = page.getByRole("region", { name: "Wallet duty changes" });
+  await changes.getByText("Add · View balances and pending approvals").waitFor();
+  check((await changes.innerText()).includes("Synthetic operating wallet"), "New grants name the wallet and duty");
+  await treasuryGrant.uncheck();
+  await changes.waitFor({ state: "detached" });
+  check(await changes.count() === 0, "Reverting the grant clears the change summary");
   await page.getByRole("button", { name: "Create invitation link", exact: true }).click();
   const invitation = page.getByRole("region", { name: "Invitation link ready" });
   await invitation.waitFor();
@@ -309,6 +377,14 @@ try {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Active payout review fits 390px");
   await page.screenshot({ path: resolve(output, "business-payout-review-390.png"), fullPage: true });
   await queue.press("Enter");
+  const lookup = payout.getByRole("button", { name: "Check this batch" });
+  await lookup.waitFor();
+  check(await queue.count() === 0, "An unanswered submission requires a batch check");
+  await lookup.press("Enter");
+  await queue.waitFor();
+  check(await page.evaluate(() => globalThis.__integratedCommands.filter(type => type === "batch.submit").length === 1
+    && globalThis.__integratedCommands.at(-1) === "batch.get"), "Checking this batch cannot submit it again");
+  await queue.press("Enter");
   await signingRow.getByRole("button", { name: "Review in signing wallet", exact: true }).waitFor();
   const resultHeading = payout.locator(".business-queue-handoff h3");
   await page.waitForFunction(() => document.activeElement?.dataset.key?.startsWith("business-queue-result-"));
@@ -346,8 +422,37 @@ try {
     "A populated partial payout fits 320px without clipping long destinations");
   await page.screenshot({ path: resolve(output, "business-payout-history-320.png") });
   await page.setViewportSize({ width: 1440, height: 900 });
+  check((await payout.innerText()).includes("Confirmed failed subtotal · 0.5 ZEC")
+    && (await payout.innerText()).includes("2 of 3 devices"), "Payouts separate failed amounts from the approval rule");
+  await select("payroll");
+  await page.getByRole("button", { name: "Prepare pay run" }).click();
+  await page.getByLabel("CSV content (optional)").fill("label,asset,route,address,amount,recipientId\nExample,SOL,sol-public,11111111111111111111111111111111,1,");
+  await page.getByRole("button", { name: "Validate CSV into rows" }).click();
+  await page.getByText(/Row 1 blocks payroll/).waitFor();
+  const route = page.locator("#payout-row-0-route");
+  check(await route.inputValue() === "sol-public", "A public import requires an explicit private route correction");
+  await route.selectOption("sol-private");
+  await page.getByText(/Row 1 blocks payroll/).waitFor({ state: "detached" });
+  check(await page.locator("#payout-row-0-address").inputValue() === "", "Changing the payroll route clears the public address");
+  await select("payouts");
   commands.push(...await page.evaluate(() => globalThis.__integratedCommands));
   check(commands.includes("treasury.snapshot") && commands.includes("operations.snapshot") && commands.includes("member.list"), "Actual Business command paths are exercised");
+  await page.evaluate(async () => {
+    globalThis.businessOffline = true;
+    await (await import("/app-plan-navigation.js")).followBusinessRoute();
+  });
+  const accessRetry = page.getByRole("button", { name: "Check Business access" });
+  await accessRetry.waitFor();
+  check(await page.getByRole("heading", { name: "Couldn’t check Business access" }).isVisible()
+    && !await page.getByText(/Ask a business admin/).count(), "Offline access is unverified");
+  await page.evaluate(() => { globalThis.businessOffline = false; globalThis.noAssignment = true; });
+  await accessRetry.click();
+  await page.getByRole("heading", { name: "Permission required", exact: true }).waitFor();
+  check(await page.getByText(/Ask a business admin/).isVisible(), "Confirmed missing assignment directs the user to an admin");
+  await page.evaluate(() => { globalThis.noAssignment = false; });
+  await accessRetry.click();
+  await page.locator("#panel-payouts .business-context-line").waitFor();
+  check(await accessRetry.count() === 0, "A fresh assignment reopens the original Business route");
   await select("feature-company-cards");
   check(await page.getByRole("button", { name: "Create card", exact: true }).getAttribute("aria-disabled") === "true", "Paid Business still does not unlock Enterprise");
   await page.evaluate(async () => {

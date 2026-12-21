@@ -91,9 +91,8 @@ function planCard({ tier, title, promise, price, current, body }) {
 function lapseTerms() {
   return el("details", { class: "plan-disclosure", "data-disclosure-key": "pro-lapse" },
     el("summary", {}, "If Pro ends"),
-    el("p", { class: "small" }, "Pro runs for the period you paid for. You can stop it at any time; "
-      + "it then runs to the end of that period and is not refunded. Starting Pro again restores "
-      + "its tools at once."),
+    el("p", { class: "small" }, "The paying device can stop Pro for all covered wallets. "
+      + "Access continues through the paid period. There’s no refund or automatic charge."),
     el("h3", {}, "Stays as it is"), list(PRO_LAPSE.kept),
     el("h3", {}, "Pauses until you renew"), list(PRO_LAPSE.paused));
 }
@@ -102,21 +101,27 @@ const proInvoice = () => planState.invoice?.kind === "wallet-pro" && planState.i
   ? planState.invoice : null;
 // Asks the plan service for one month's invoice. Nothing is paid here: the person pays from
 // a wallet of their choice and Pro starts only when the service verifies that payment.
-async function startProCheckout({ replaceExpired = false, walletId = state.g?.id } = {}) {
+async function startProCheckout({ replaceExpired = false, walletId = state.g?.id, checkOnly = false } = {}) {
   if (!walletId || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
     // Existing coverage requires a separate choice to link this wallet.
-    if (status.canAttach || status.atWalletLimit || walletId !== state.g?.id) return;
+    if (checkOnly || status.billingReady !== true || status.canAttach || status.atWalletLimit || walletId !== state.g?.id
+      || ["active", "unverified"].includes(proAccess({ kind: "individual", pro: status.pro }).state)) {
+      if (walletId === state.g?.id && ui.tab === PLANS_TAB) focusAfter("pro-result", true);
+      return;
+    }
     const result = await proServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
+    if (walletId !== state.g?.id) return;
     // The service clock decides whether the window is over; this browser's clock may be behind.
     planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "",
       expiredByService: result.serverTime >= result.invoice.expiresAt };
     focusAfter("pro-checkout", true);
   } catch (error) {
-    planState.proError = error?.message || "Pro could not be started. Nothing was charged.";
+    planState.proError = { walletId, message: checkOnly ? "Couldn’t check Pro access. Check your connection and try again."
+      : error?.message || "Couldn’t open the Pro invoice. Check again." };
   } finally { planState.working = false; render(); }
 }
 // Setup chose "Add Pro": show the invoice for the wallet that was just created.
@@ -127,46 +132,82 @@ export async function openProAfterSetup(walletId) {
   openPlans();
   await startProCheckout({ walletId });
 }
-async function changePro(type, walletId) {
+async function changePro(type, walletId, label) {
   if (!walletId || walletId !== state.g?.id || planState.working) return;
   planState.working = true; planState.proError = ""; render();
+  let failure;
   try {
     await proServiceClient().command("campaign", { type, walletId });
-    await refreshWalletPro(walletId);
-  } catch (error) { planState.proError = error?.message || "Pro could not be changed."; }
-  finally { planState.working = false; render(); }
+  } catch (error) {
+    failure = error?.code === "access_denied" && type === "pro.cancel"
+      ? "Use the device that paid for Pro." : "The service didn’t confirm this change.";
+  }
+  try {
+    const status = await refreshWalletPro(walletId);
+    if (failure) planState.proError = { walletId, message: label + " · " + failure + " "
+      + (proStatusText({ kind: "individual", pro: status.pro }) || "This wallet has Personal access.") };
+  } catch {
+    planState.proError = { walletId, message: label + " · " + (failure || "Change accepted.")
+      + " Coverage could not be refreshed. Check access again before making another change." };
+  } finally {
+    planState.working = false;
+    if (walletId === state.g?.id && ui.tab === PLANS_TAB) focusAfter("pro-result", true);
+    render();
+  }
+}
+function reviewChange(type, walletId, label, effect) {
+  return el("details", { class: "plan-disclosure", "data-key": type + "-" + walletId },
+    el("summary", {}, label),
+    el("p", { class: "small" }, el("strong", {}, state.g?.name || "This wallet"), " · ", effect),
+    el("button", { type: "button", class: "btn", "data-key": type, disabled: planState.working,
+      onclick: () => changePro(type, walletId, label) }, "Confirm · " + label));
 }
 function walletCoverage(offer, tier, walletId) {
-  const change = (type, label) => el("button", {
-    class: type === "pro.attach" ? "btn primary" : "btn ghost sm",
-    type: "button", disabled: planState.working, "data-key": type,
-    "aria-describedby": "pro-coverage", onclick: () => changePro(type, walletId),
-  }, label);
   const note = text => el("p", { id: "pro-coverage", class: "small muted" }, text);
   if (tier === "individual" && offer?.atWalletLimit) {
-    return [note("Pro already covers 10 wallets. Remove one before adding this wallet.")];
+    return [note("Pro already covers 10 wallets. Open a covered wallet and review its Pro access in Plans. "
+      + "Removing it pauses new Pro work there immediately.")];
   }
   if (tier === "individual" && offer?.canAttach) {
-    return [change("pro.attach", "Add wallet to my Pro subscription"),
-      note("Your billing profile will link these wallets. There is no extra charge.")];
+    return [reviewChange("pro.attach", walletId, "Add wallet to my Pro subscription",
+      "The billing service will link this wallet to the others on your billing profile. "
+      + "All share the paid period. There’s no extra charge and each wallet keeps its approval rules.")];
   }
   if (tier === "pro" && offer?.canDetach) {
-    return [change("pro.detach", "Remove this wallet from Pro"),
-      note("This wallet loses Pro access immediately. Your other wallets keep Pro.")];
+    return [reviewChange("pro.detach", walletId, "Remove this wallet from Pro",
+      "Only this wallet loses Pro immediately. Pending batches can still be approved and sent. Other wallets keep Pro.")];
   }
   return [];
 }
 
+function browserProtection() {
+  if (passkeyProtected()) return null;
+  return el("div", { class: "small muted", "data-key": "pro-unprotected" },
+    el("p", {}, "Anyone using this browser can open the wallet and its Pro tools. You can set up a passkey before paying."),
+    el("button", { class: "btn sm", type: "button", onclick: () => {
+      ui.settingsNavOpen = true;
+      ui.tab = "settings";
+      focusAfter("browser-settings", true);
+      render();
+    } }, "Review browser protection"));
+}
+
 function proActions(access, tier) {
-  const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
+  const invoice = proInvoice(), ready = planState.proBilling?.ready === true && access.state !== "unverified";
   if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
     planInvoiceReview(invoice)),
+  invoice.status === "paid" ? null : browserProtection(),
   // No replacement while a receipt for this invoice is still being confirmed.
-  planInvoiceExpired(invoice) && invoice.checkResult !== "pending" ? el("button", { class: "btn", type: "button",
+  planInvoiceExpired(invoice) && !invoice.checking && !invoice.checkResult && !invoice.receiptHint?.trim()
+    ? el("button", { class: "btn", type: "button",
     disabled: planState.working, "data-key": "pro-new-invoice",
     onclick: () => startProCheckout({ replaceExpired: true }) }, "Request a new invoice") : null,
+  invoice.status === "paid" ? null : el("p", { class: "small muted" },
+    "Closing hides this invoice and clears the pasted reference. To check it again, open Pro checkout for this wallet on this device. The original deadline still applies."),
   el("button", { class: "btn ghost sm", type: "button", "data-key": "pro-close-invoice",
-    onclick: () => { planState.invoice = null; render(); } }, invoice.status === "paid" ? "Done" : "Close invoice")];
+    disabled: invoice.checking || planState.working,
+    onclick: () => { planState.invoice = null; focusAfter("pro-result", true); render(); } },
+  invoice.status === "paid" ? "Done" : "Close invoice")];
   const walletId = state.g?.id;
   const coverage = walletCoverage(planState.walletPlans[walletId]?.proOffer, tier, walletId);
   const buy = (tier === "individual" && !coverage.length) || access.state === "ending";
@@ -177,41 +218,46 @@ function proActions(access, tier) {
       "aria-describedby": ready ? "pro-checkout-terms" : "pro-checkout-why", "data-key": "pro-upgrade",
       onclick: startProCheckout }, planState.working ? "Preparing invoice…" : label) : null,
     buy && !ready ? el("p", { id: "pro-checkout-why", class: "small muted" },
-      "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
+      planState.proBilling?.ready === false
+        ? "Private SOL billing is unavailable. Keep Personal access and check again later."
+        : "Check Pro access and private SOL billing before requesting an invoice.") : null,
+    walletId && ((buy && !ready) || planState.proError?.walletId === walletId)
+      ? el("button", { class: "btn ghost sm", type: "button", disabled: planState.working,
+        onclick: () => startProCheckout({ checkOnly: true }) }, "Check Pro access") : null,
     buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" },
       PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " covers up to 10 wallets (free on Seeker). No automatic charges.") : null,
     ...coverage,
-    tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
-      disabled: planState.working, "data-key": "pro-stop", onclick: () => changePro("pro.cancel", walletId) },
-      "Stop Pro at period end") : null,
-    planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
-    passkeyProtected() ? null : el("p", { class: "small muted", "data-key": "pro-unprotected" },
-      "This browser is not protected by a passkey. Pro works without one, but anyone who can use "
-      + "this browser can open this wallet and its Pro tools."),
+    tier === "pro" && access.renews ? reviewChange("pro.cancel", walletId, "Stop Pro at period end",
+      "All wallets on this subscription lose Pro on " + new Date(access.periodEnd).toUTCString()
+      + ". Pending batches can still be approved and sent. Only the paying device can stop Pro.") : null,
+    browserProtection(),
   ];
 }
 
 function proCard(plan, tier) {
   const access = proAccess(plan), status = proStatusText(plan);
-  const proVisible = PRO_FEATURES.filter((item) => item.key === "messages.onchain"
-    || item.key === "connection.tor");
+  const proVisible = PRO_FEATURES.filter(item => item.status === "available");
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
-    promise: "On-chain messaging and Tor routing across up to 10 wallets.",
+    promise: "Send shielded Zcash memos from a separate account. Network fees apply to each message.",
     price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " · up to 10 wallets · Free on Seeker",
     body: [
       status ? el("p", { class: "callout" + (access.state === "expired" ? " warn" : ""),
         role: "status" }, status) : null,
       el("p", { class: "plan-plus-banner" }, "Everything in Personal +"),
       featureList(proVisible, { compact: true }),
+      el("p", { class: "small muted" }, "Personal cards are planned. Check availability in Spend before upgrading."),
       el("div", { class: "plan-card-foot" },
         lapseTerms(),
-        el("div", { class: "plan-card-actions" }, ...proActions(access, tier))),
+        el("div", { class: "plan-card-actions", "data-key": "pro-result", tabindex: "-1" },
+          planState.proError && planState.proError.walletId === state.g?.id
+            ? el("p", { class: "callout bad", role: "alert" }, planState.proError.message) : null,
+          ...proActions(access, tier))),
     ] });
 }
 
 const individualCard = (tier) => planCard({ tier: "individual", title: "Personal",
   current: tier === "individual",
-  promise: "Shielded Zcash, private Solana, swaps, cards, multisig, recovery, and chat.",
+  promise: "Shielded Zcash, private Solana and shared approvals. Chat with contacts over the encrypted relay without paying a network fee.",
   price: "First 10,000 wallets free · then 0.1 SOL once",
   body: [
     essentialList(),
@@ -295,7 +341,7 @@ export function enterpriseOverviewDialog() {
           el("h2", { id: "enterprise-overview-title" }, "Zigs Business"),
           el("span", { class: "enterprise-overview-badge" }, "Includes Personal & Pro")),
         el("p", { class: "small muted" },
-          "Multi-wallet treasury, team controls, banking rails, company cards, and API."))),
+          "Contact sales to set up Business and confirm which services are available to your organization."))),
     el("button", { class: "icon-btn enterprise-overview-close", type: "button", "data-first-focus": "",
       "data-key": "enterprise-overview-close", "aria-label": "Close Business features",
       onclick: closeEnterpriseOverview }, icon("close"))),
@@ -305,7 +351,7 @@ export function enterpriseOverviewDialog() {
       enterpriseGroupList(group.items)))),
   el("footer", { class: "enterprise-overview-foot" },
     el("p", { class: "small muted" },
-      "Configured with our sales team. Signing rules stay enforced on your devices."),
+      "Your devices enforce each wallet’s approval rule."),
     el("div", { class: "row-actions" },
       el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
         rel: "noopener noreferrer" }, "Open interactive preview"),

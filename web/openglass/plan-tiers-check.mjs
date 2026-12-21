@@ -42,7 +42,7 @@ try {
   check(await plans.getByText(/Annual|Save 20%/).count() === 0, "Only available billing terms are offered");
   const upgrade = plans.getByRole("button", { name: "Upgrade to Pro", exact: true });
   check(await upgrade.isDisabled(), "Pro cannot be bought while checkout is unavailable");
-  check(await plans.getByText("Pro cannot be purchased yet.", { exact: false }).isVisible(),
+  check(await plans.getByText(/private SOL billing/i).isVisible(),
     "The reason Pro cannot be bought is stated");
   check(await plans.locator('[data-plan-tier="enterprise"] button').count() === 0,
     "Enterprise has no action that changes anything");
@@ -59,6 +59,19 @@ try {
       `Plans has no sideways scroll at ${width}px ${theme}`);
     await page.screenshot({ path: resolve(output, `plans-${theme}-${width}.png`), fullPage: true });
   }
+  await plans.getByText("If Pro ends", { exact: true }).click();
+  const measure = () => plans.evaluate(root => ({
+    sizes: [".plan-chip-current", ".plan-disclosure summary", ".plan-list"].map(selector =>
+      parseFloat(getComputedStyle(root.querySelector(selector)).fontSize)),
+    fits: document.documentElement.scrollWidth <= innerWidth + 1
+      && [...root.querySelectorAll(".plan-card")].every(card => card.scrollWidth <= card.clientWidth + 1),
+  }));
+  const normal = await measure();
+  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  const enlarged = await measure();
+  check(enlarged.sizes.every((size, i) => size >= normal.sizes[i] * 1.9), "Plan and lapse labels scale with text");
+  check(enlarged.fits, "Plan access details fit at 320px with doubled text");
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await setPlan(null, "manual-batch");
@@ -86,7 +99,8 @@ try {
   await manual.waitFor({ state: "hidden" });
   await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "feature-plans");
   check(await plans.locator('[data-plan-tier="pro"] .plan-chip-current').isVisible(), "Active Pro is the current plan");
-  check(await plans.getByText(/^Pro is active\. Renews /).isVisible(), "Active Pro shows its renewal date");
+  check(await plans.getByText(/^Pro is active\. Paid period ends .*UTC\. No automatic charges/).isVisible(),
+    "Active Pro shows its prepaid period");
   check(await plans.getByRole("button", { name: /Upgrade to Pro|Renew Pro/ }).count() === 0, "Active Pro shows no purchase action");
   await page.screenshot({ path: resolve(output, "plans-pro-active.png"), fullPage: true });
 
@@ -101,6 +115,8 @@ try {
   await sales.press("Enter");
   const overview = page.getByRole("dialog", { name: "Zigs Business" });
   await overview.getByRole("link", { name: "Contact sales" }).waitFor();
+  check(await overview.locator("header").getByText(/Contact sales to set up Business/).isVisible(),
+    "The Business header describes the sales prerequisite before the feature list");
   await page.keyboard.press("Escape");
   await overview.waitFor({ state: "hidden" });
   await current.getByRole("button", { name: "See plans" }).press("Enter");

@@ -106,6 +106,13 @@ try {
       await invoice.getByText("Paste the private receipt reference from the wallet you paid with.", { exact: true }).waitFor();
       await page.waitForFunction(() => document.activeElement?.dataset.key === "plan-checkout-receipt");
       await invoice.getByText("Private payment destination", { exact: true }).click();
+      const cutoff = invoice.locator("time");
+      const iso = await cutoff.getAttribute("datetime");
+      const displayed = await cutoff.innerText();
+      assert.ok(displayed.includes(iso.slice(0, 4)) && /\d{1,2}:\d{2}:\d{2}/.test(displayed));
+      assert.match(await reference.getAttribute("aria-describedby"), /plan-receipt-help/);
+      await invoice.getByText(/Never paste a recovery phrase or public transaction ID/).waitFor();
+      await invoice.getByText("Invoice · fixture-invoice").waitFor();
       await copy.click();
       assert.ok(await page.evaluate(() => globalThis.planCheckoutFixture.copied));
       await reference.fill(syntheticReceipt);
@@ -121,8 +128,18 @@ try {
       await page.evaluate(() => { globalThis.planCheckoutFixture.reply = "unverified"; });
       await check.click();
       await invoice.getByText("Receipt didn’t verify", { exact: true }).waitFor();
+      await page.evaluate(() => globalThis.planCheckoutFixture.show({ network: "unknown" }));
+      await invoice.getByText(/Incomplete invoice/).waitFor();
+      assert.equal(await invoice.getByText(/Mainnet/).count(), 0);
+      assert.equal(await copy.count(), 0);
+      for (const change of [{ amountLamports: "0" }, { receiver: " " }, { route: "public" }, { expiresAt: null }]) {
+        await page.evaluate(change => globalThis.planCheckoutFixture.show(change), change);
+        await invoice.getByText(/Incomplete invoice/).waitFor();
+        assert.equal(await invoice.locator(".plan-destination-details").count(), 0);
+      }
       await page.evaluate((receiptHint) => globalThis.planCheckoutFixture.show({ expiresAt: Date.now() - 100, receiptHint }), syntheticReceipt);
       await invoice.getByText("Payment window expired", { exact: true }).waitFor();
+      assert.ok(await invoice.getByText(/Payment cutoff was/).isVisible());
       assert.equal(await copy.count(), 0);
       await page.evaluate(() => { globalThis.planCheckoutFixture.reply = "paid"; });
       await check.click();
