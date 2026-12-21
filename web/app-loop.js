@@ -829,6 +829,7 @@ function trackLayer(top) {
   if (key && receipt && state.sid === receipt.id && layer.classList.contains("drawer")) opener = receiptKey;
   if (!key && openLayer && opener) {
     if (!wantFocus?.force) wantFocus = { key: opener, force: true, revealOpener: openLayer === "restore-title",
+      ...(opener === "resume-receive" ? { fallback: "panel-solana", scroll: true } : {}),
       ...(opener === handoffKey ? { fallback: "approval-handoff", scroll: true } : {}),
       ...(opener === receiptKey ? { fallback: "panel-activity", scroll: true } : {}) };
     opener = "";

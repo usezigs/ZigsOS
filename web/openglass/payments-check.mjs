@@ -298,6 +298,7 @@ try {
     await capture(`receive-${width}-unavailable`);
   }
   await assetTab("USDC").click();
+  await settle();
   await receive.getByRole("button", { name: "Set up Solana" }).press("Enter");
   await page.getByText(/Finish Solana setup to receive private USDC/).waitFor({ timeout: 5000 });
   const resume = page.getByRole("button", { name: "Return to Receive · USDC" });
@@ -323,6 +324,9 @@ try {
   }
   await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
   await page.keyboard.press("Escape");
+  await receive.waitFor({ state: "hidden" });
+  check(await page.evaluate(() => document.activeElement?.id === "panel-solana"),
+    "Closing Receive after setup restores focus to the Solana panel");
   await context.route("**/portfolio/prices", route => route.fulfill({ json: { source: "kraken",
     prices: { zec: { usd: 50, at: Date.now() }, sol: { usd: 100, at: Date.now() }, usdc: { usd: 1, at: Date.now() } } } }));
   for (const network of ["testnet", "mainnet"]) {
