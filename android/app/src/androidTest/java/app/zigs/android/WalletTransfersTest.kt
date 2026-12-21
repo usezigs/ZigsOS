@@ -5460,6 +5460,22 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun cardsCancelledOrderKeepsTheMostRecentQuote() = withActivity { activity ->
+        val payer = NearBase58.encode(ByteArray(32) { 2 })
+        val account = CardsAccount(payer, issuerConnected = true, order = null)
+        val previous = CardsPage(CardsAvailability.Enabled, account, backupVerified = true, quotedValueCents = 10_000)
+        val order = CardsOrderSummary(5_000, CardOrderState.Review, "synthetic-checkout")
+        val quoted = previous.withQuote(CardsQuote(order = order))
+        val cancelled = quoted.copy(account = account)
+        assertEquals(5_000L, cancelled.valueForRefresh(payer))
+        val actions = CardsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val page = activityPage().copy(cards = cancelled)
+        show(activity) { CardsOrderScreen(page, actions) }
+        revealBySwiping(activity, "Check price for $50")
+        assertNull(find("Check price for $100", AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @Test
     fun cardsFundingAndApprovalShowExactValuesAndSeparateActions() = withActivity { activity ->
         val payer = NearBase58.encode(ByteArray(32) { 2 })
         val payee = NearBase58.encode(ByteArray(32) { 3 })

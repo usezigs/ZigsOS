@@ -477,10 +477,7 @@ internal class WalletViewModel(
             "Check the existing card order before starting another."
         }
         setCards(page.copy(funding = null, quotedValueCents = cents))
-        val quote = cardsClient.quote(identity, cents)
-        require(page.account != null)
-        setCards(page.copy(account = page.account.copy(order = quote.order), funding = quote.funding,
-            review = null, observation = null))
+        setCards(page.withQuote(cardsClient.quote(identity, cents)))
     }
 
     fun reviewCardOrder(expected: CardsOrderSummary) = cardsAction {

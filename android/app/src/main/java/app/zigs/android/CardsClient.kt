@@ -30,6 +30,14 @@ internal data class CardsPage(
         if (payer == null || account?.payer != payer) return null
         return funding?.takeIf { it.payer == payer }?.valueCents ?: quotedValueCents
     }
+
+    fun withQuote(quote: CardsQuote) = copy(
+        account = checkNotNull(account).copy(order = quote.order),
+        funding = quote.funding,
+        quotedValueCents = quote.order?.valueCents ?: quote.funding?.valueCents,
+        review = null,
+        observation = null,
+    )
 }
 
 internal data class CardsPending(val payer: String, val orderId: String, val valueCents: Long)
