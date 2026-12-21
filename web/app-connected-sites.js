@@ -41,16 +41,10 @@ const PAYMENT_OUTCOMES = {
   superseded: "Website payment proposal ended",
 };
 const PAYMENT_OUTCOME_DETAILS = {
-  sent: "Submitted to Solana. The signature was sent to the website.",
-  chain: "Failed on Solana. The network fee still applies, and the website received the signature.",
-  failed: "Ended before submission. No network fee was charged, and the website was notified.",
-  superseded: "Superseded before submission. No network fee was charged, and the website was notified.",
-};
-const PAYMENT_OUTCOME_DISCONNECTED = {
-  sent: "Submitted to Solana. The website was disconnected earlier and was not sent the signature.",
-  chain: "Failed on Solana. The network fee still applies. The website was disconnected earlier.",
-  failed: "Ended before submission. No network fee was charged. The website was disconnected earlier.",
-  superseded: "Superseded before submission. No network fee was charged. The website was disconnected earlier.",
+  sent: "Check Activity for confirmation.",
+  chain: "The transfer failed. The network fee still applies.",
+  failed: "Check Activity before preparing another payment.",
+  superseded: "Another proposal replaced this one. Check Activity before retrying.",
 };
 function paymentStatus(current) {
   if (current.rowAvailable) return PAYMENT_PROGRESS[current.stage] ?? PAYMENT_WAITING;
@@ -71,10 +65,9 @@ function selectedOutcome() {
   if (outcome && (!connector || !supported() || outcome.gid !== state.gid || outcome.address !== account()?.address)) outcome = null;
   return outcome;
 }
-function rememberOutcome(current, stage) {
+function rememberOutcome(current, stage, delivery) {
   const title = PAYMENT_OUTCOMES[stage];
-  const details = current.disconnected ? PAYMENT_OUTCOME_DISCONNECTED : PAYMENT_OUTCOME_DETAILS;
-  const detail = details[stage] ?? "";
+  const detail = PAYMENT_OUTCOME_DETAILS[stage] + " " + delivery;
   outcome = { gid: current.gid, address: current.params.account, origin: current.origin,
     proposalId: current.proposalId, title, detail };
   if (!selectedOutcome() || ui.tab !== "connected-sites") return;
@@ -91,7 +84,9 @@ function clearPoll(current) {
   }
 }
 function pollDelay(current) {
-  const remaining = Math.max(50, current.expiresAt - Date.now());
+  const remaining = current.expiresAt - Date.now();
+  // Recheck more often near expiry so backoff does not consume the last reply window.
+  if (remaining <= 10_000) return Math.min(500, Math.max(0, remaining));
   if (document.hidden) return Math.min(10_000, remaining);
   const steady = current.unchangedPolls ?? 0;
   const base = steady >= 8 ? 6000 : steady >= 4 ? 3000 : 1500;
@@ -267,6 +262,20 @@ async function propose(current) {
     }
   }
 }
+function finishPayment(current, row) {
+  let delivery;
+  if (current.disconnected || Date.now() >= current.expiresAt) {
+    delivery = current.disconnected ? "The website was disconnected." : "The website request expired.";
+    finish(null, delivery + " Check Activity before retrying.", current);
+  } else if (row.state === "sent" || row.state === "chain") {
+    finish({ signature: row.txId }, null, current);
+    delivery = "Zigs returned the signature to the connector. Website receipt is unconfirmed.";
+  } else {
+    finish(null, "The wallet proposal ended. Review its record in Activity.", current);
+    delivery = "Zigs returned an error to the connector. Website receipt is unconfirmed.";
+  }
+  rememberOutcome(current, row.state, delivery);
+}
 function pollProposal(current, gid) {
   clearPoll(current);
   if (request !== current) return;
@@ -274,13 +283,9 @@ function pollProposal(current, gid) {
     finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;
   }
   const row = plainSol?.sendRow(current.proposalId);
-  if (row?.state === "sent" || row?.state === "chain") {
-    finish({ signature: row.txId }, null, current);
-    rememberOutcome(current, row.state); return;
-  }
-  if (["failed", "superseded"].includes(row?.state)) {
-    finish(null, "The wallet proposal ended. Review its record in Activity.", current);
-    rememberOutcome(current, row.state); return;
+  if (Object.hasOwn(PAYMENT_OUTCOMES, row?.state)) {
+    finishPayment(current, row);
+    return;
   }
   if (Date.now() >= current.expiresAt) {
     finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;

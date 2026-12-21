@@ -104,12 +104,13 @@ try {
         } else assert.equal(await heading.evaluate(node => node === document.activeElement), true);
         assert.equal(await result.getByText(origin, { exact: true }).count(), 1);
         assert.equal(await result.getByText(proposalId, { exact: true }).count(), 1);
+        await result.getByText(/Website receipt is unconfirmed/).waitFor();
         if (kind === "failed-on-chain") {
-          await result.getByText(/network fee still applies.*website received the signature/).waitFor();
+          await result.getByText(/network fee still applies.*signature to the connector/).waitFor();
         } else if (kind === "ended") {
-          await result.getByText(/No network fee was charged.*website was notified/).waitFor();
+          await result.getByText(/error to the connector/).waitFor();
         } else {
-          await result.getByText(/signature was sent to the website/).waitFor();
+          await result.getByText(/signature to the connector/).waitFor();
         }
       }
       await settleOverview(page);
@@ -128,6 +129,40 @@ try {
       }
     }
     assert.deepEqual(await page.evaluate(() => [globalThis.connectedWalletFixture.proposed.length, globalThis.connectedWalletFixture.approvals.length]), [3, 0]);
+    if (!baseline && width === 320) {
+      const before = await openPending(page, "before-expiry");
+      await page.clock.fastForward(115_000);
+      await reachOutcome(page, "submitted", before, "before-expiry");
+      for (const outcome of ["confirmed", "failed"]) {
+        const id = "expired-" + outcome;
+        const proposal = await openPending(page, id);
+        await page.evaluate(({ proposal, outcome }) => {
+          globalThis.connectedWalletFixture.setOutcome(proposal, "sent", { outcome });
+        }, { proposal, outcome });
+        // Simulate a suspended tab whose next observation lands after the request deadline.
+        await page.clock.fastForward(120_000);
+        await request.waitFor({ state: "detached" });
+        await page.waitForFunction(id => globalThis.websiteTerminalFixture.responses.some(r => r.id === id), id);
+        const replies = await page.evaluate(id => globalThis.websiteTerminalFixture.responses
+          .filter(reply => reply.id === id), id);
+        assert.equal(replies.length, 1);
+        assert.equal(replies[0].result, null, "an expired request must never receive a signature");
+        assert.equal(replies[0].error.code, 4001);
+        await result.getByText(/website request expired/).waitFor();
+        await result.getByText(proposal, { exact: true }).waitFor();
+      }
+      const disconnected = await openPending(page, "disconnected");
+      await grantButton.click();
+      await page.getByText("No saved connections for this wallet.").waitFor();
+      await page.evaluate(id => globalThis.connectedWalletFixture.setOutcome(id, "sent",
+        { outcome: "confirmed" }), disconnected);
+      await page.clock.fastForward(1600);
+      await result.getByText(/website was disconnected/).waitFor();
+      const reply = await page.evaluate(() => globalThis.websiteTerminalFixture.responses
+        .find(r => r.id === "disconnected"));
+      assert.equal(reply.result, null);
+      assert.equal(reply.error.code, 4001);
+    }
     if (!baseline && width === 390) {
       await result.getByRole("button", { name: "Open Activity", exact: true }).click();
       const activity = page.locator("#panel-activity");
