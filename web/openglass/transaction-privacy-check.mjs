@@ -60,6 +60,14 @@ async function show(mode, submitted = false) {
 
 const review = page.locator(".review-privacy .privacy-notice");
 const chain = page.getByText("What the chain sees", { exact: true }).locator("..");
+async function checkAmountSources() {
+  const listed = page.locator(".transaction-receipt .to-box");
+  const decoded = page.locator(".transaction-receipt .review-costs");
+  assert.match(await listed.innerText(), /Proposer’s recipient list.*0\.24999999/s);
+  assert.match(await decoded.innerText(), /Decoded amounts and network cost.*0\.25.*Decoded debit/s);
+  assert.doesNotMatch(await decoded.innerText(), /Proposed debit/);
+  assert.match(await page.locator(".transaction-receipt .leaves").innerText(), /Decoded debit/);
+}
 async function capture(node, name) {
   await node.scrollIntoViewIfNeeded();
   await settleOverview(page);
@@ -90,6 +98,7 @@ try {
       ["different-submission", /Public recipients/, /Recipient addresses and amounts are visible on chain/, "Not verified"],
     ]) {
       await show(mode);
+      if (mode === "mismatch") await checkAmountSources();
       assert.match(await review.locator(".privacy-badge").innerText(), badge);
       assert.match(await review.innerText(), detail);
       const recipients = page.locator(".transaction-receipt .payee-item");
@@ -102,6 +111,7 @@ try {
       if (mode === "swap") assert.match(await page.locator(".payment-impact").innerText(), /Proposed swap deposit/);
       if (["public", "mixed"].includes(mode)) await capture(review, `${mode}-review-${width}`);
       await show(mode, true);
+      if (mode === "mismatch") await checkAmountSources();
       assert.match(await review.locator(".privacy-badge").innerText(),
         chainLabel === "Not verified" ? /^Privacy not verified$/ : badge);
       assert.equal(await chain.getByRole("img", { name: "Hidden" }).count(), chainLabel ? 2 : 4);
