@@ -2823,7 +2823,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       t.ready.MV1 = { address: "utest1m" };
       const moveAgain = { ...signedA, move: "MV1" };
       put(moveAgain);
-      at(4503500).bal.max_send = 50000;
+      Object.assign(at(4503500).bal, { max_send: 50000, spendable: 80000, max_fee: 15000 });
       asked.length = 0;
       const docsBefore = new Set(data.keys()), listBefore = t.state.sessions;
       await quiet(() => t.proposeAgain(moveAgain));
@@ -2831,6 +2831,9 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         "the move opens its dialog");
       assert.equal(asked.some((x) => x[0] === "spend"), false, "nothing is proposed yet");
       const moveForm = t.sendDialog();
+      assert.doesNotMatch(textOf(moveForm), /0\.00015 ZEC/,
+        "an unrestricted fee and remainder cannot price a retry tied to earlier notes");
+      assert.match(textOf(moveForm), /Check the fee in the replacement proposal before approving/);
       const moveTexts2 = all(moveForm, (x) => x.tag === "p").map(textOf);
       assert.ok(moveTexts2.includes(MOVE_NOW_NOTE) && moveTexts2.includes(MOVE_LATER_NOTE),
         "the move after an expired one says who can read the payment");

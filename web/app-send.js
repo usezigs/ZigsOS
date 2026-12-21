@@ -2039,7 +2039,8 @@ function moveDialog() {
       "to " + groupName(to) + ", the wallet that replaces this one")),
   el("p", { class: "small muted" }, "This requests " + counted(state.g.t, "approval")
     + "; it does not move funds yet."
-    + moveRemainder(curChain()?.bal)
+    + (after ? " This retry must reuse funds from the expired move. Check the fee in the replacement proposal before approving."
+      : moveRemainder(curChain()?.bal))
     + (solOn() ? " " + SOL_STAYS : plainStays())),
   securityExplanation("payment-review"),
   ...privacyNotes(true),
