@@ -171,3 +171,62 @@
 @media(max-width:600px) {
   .ent-payout-hop { gap:8px; }
 }
+
+.workspace-surface :is(.ent-workspace,.ent-account-totals) { grid-template-columns:minmax(0,1fr); }
+.workspace-surface :is(.ent-card-summary .ws-actions,.ent-account-totals>div,.ent-card-top,
+  .ent-account-title,.ent-title-with-icon,.ent-hub-foot,.ent-card-selector) { flex-wrap:wrap; }
+.workspace-surface .ent-rule { align-items:flex-start; gap:14px; }
+.workspace-surface :is(.ent-rule,.ent-rule strong,.ent-rule small,.ent-hub-foot p,.ent-hub-foot small,
+  .ent-operation strong,.ent-operation small,.ent-readiness-row,.ent-currency-row strong,
+  .ent-card-selector .ws-btn,.ent-hub-copy .ws-btn,.ent-card-summary .ws-btn) {
+  font-size:.8125rem; line-height:1.5; white-space:normal;
+}
+.workspace-surface .ent-card-selector .ws-btn { display:grid; gap:2px; text-align:start; }
+.workspace-surface .ent-card-summary .ws-actions .ws-btn:first-child { border-color:currentColor; }
+@media(min-width:901px) {
+  .workspace-surface .ent-account-totals { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:600px) {
+  .workspace-surface .ent-parallel-events { grid-template-columns:minmax(0,1fr); }
+  .workspace-surface .ent-parallel-events .ent-event-target { grid-column:1; grid-row:3; }
+  .workspace-surface .ent-parallel-events>.symbol { display:none; }
+  .workspace-surface .ent-parallel-events .ent-event-source { gap:12px; }
+  .workspace-surface .ent-card-summary .ws-actions .ws-btn:first-child { width:100%; }
+  .workspace-surface .ent-account-totals>div { display:grid; gap:4px; }
+}
+
+/* The printed card adapts to its own width. Full details follow in the summary. */
+.workspace-surface .ent-card-scene { container-type:inline-size; }
+.workspace-surface .ent-card-brand { font-size:clamp(11px,8cqi,1.625rem); }
+.workspace-surface .ent-card-example { font-size:clamp(11px,4cqi,.8125rem); }
+.workspace-surface .ent-card-number {
+  font-size:clamp(11px,5cqi,1.0625rem); white-space:nowrap; margin-block:3cqi;
+}
+.workspace-surface .ent-card-bottom>div>span { white-space:normal; font-size:clamp(11px,4cqi,.8125rem); }
+.workspace-surface .ent-card-bottom small { font-size:clamp(11px,3.5cqi,.75rem); }
+.workspace-surface .ent-card-network { font-size:clamp(11px,5cqi,1rem); }
+.workspace-surface .ent-payment-card { min-height:min-content; height:auto; }
+.workspace-surface .ent-card-top { flex-wrap:nowrap; }
+@media(max-width:600px) {
+  .workspace-surface .ent-facts>div { display:grid; gap:3px; grid-template-columns:minmax(0,1fr); }
+  .workspace-surface .ent-facts dd { text-align:start; max-width:100%; }
+  .workspace-surface .ent-card-scene { padding-inline:6px; }
+  .workspace-surface .ent-card-selector .ws-btn { flex:1 1 7rem; min-width:0; }
+}
+.workspace-surface :is(.ent-money-route strong,.ent-account-totals span,.ent-readiness-row strong,
+  .ent-readiness-row small,.ent-hub-foot>div,.ent-portal-preview p,.ent-payout-landing p) {
+  font-size:.8125rem;
+  line-height:1.5;
+}
+.workspace-surface .ent-task-count { font-variant-numeric:tabular-nums; white-space:nowrap; }
+@media(max-width:600px) {
+  .workspace-surface .ent-readiness-row {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    align-items:start;
+  }
+  .workspace-surface .ent-readiness-row>.ws-badge { grid-column:2; justify-self:start; }
+  .workspace-surface .ent-payout-landing .ws-actions { display:grid; }
+  .workspace-surface .ent-payout-landing h2 { padding:0; max-width:none; }
+  .workspace-surface .ent-payout-landing>.icon-object { display:none; }
+}

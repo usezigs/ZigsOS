@@ -106,20 +106,35 @@ try {
   await nav('payouts');
   await primary('New payout run'); await page.getByLabel('Run name', { exact: true }).fill('CSV sample'); await next();
   await page.getByText('Import a recipient list', { exact: true }).click();
+  await page.getByLabel("Payout CSV").fill("label,asset,route,address,amount,recipientId\nTest,SOL,sol-private,EXAMPLE,1,");
+  await page.getByRole("button", { name: "Load CSV rows" }).click();
+  check(await page.getByText("Row 2 must use ZEC.").isVisible(), "Wrong asset identifies its CSV row");
   await page.getByLabel('Payout CSV', { exact: true }).fill('label,asset,route,address,amount,recipientId\n"Example, CSV",ZEC,zec-shielded,EXAMPLE-CSV-01,0.10000001,\nSecond,ZEC,zec-shielded,EXAMPLE-CSV-02,0.2,');
   await page.getByRole('button', { name: 'Load CSV rows', exact: true }).click(); await next();
   check(await page.getByText('0.30000001 ZEC', { exact: true }).isVisible(), 'CSV import preserves quoted labels and exact precision');
   await nav('payroll'); await primary('Prepare pay run');
   await page.getByLabel('Pay period', { exact: true }).fill('December 2026'); await page.getByLabel('Pay date', { exact: true }).fill('2026-12-31'); await next();
-  await page.getByRole('checkbox', { name: /Team member 08/ }).uncheck(); await next();
+  await page.getByRole('checkbox', { name: /Team member 08/ }).uncheck();
+  check(await page.getByText("$7,850.00 USDC equivalent · 7 included · 1 excluded").isVisible(),
+    "Changing the roster updates the planned total before review");
+  await next();
   check(await page.getByText('$7,850.00 USDC equivalent', { exact: true }).isVisible(), 'Payroll snapshot reflects the chosen roster');
   await page.getByRole('button', { name: 'Request payroll review', exact: true }).click();
+  check(await page.locator(".biz-payroll-plan").evaluate(node =>
+    /December 2026.*7 recipients.*2026-12-31.*7,850.00 USDC/s.test(node.innerText))
+    && await page.locator(".ent-table tbody tr").count() === 7,
+  "The payroll plan and register show the same snapshot");
   check(await records('payroll').getByRole('row').filter({ hasText: 'December 2026' }).innerText().then(text => text.includes('7 recipients')), 'Payroll records the selected compensation snapshot');
   await nav('expenses'); await primary('Submit expense');
   await page.getByLabel('Expense title', { exact: true }).fill('Example research tooling'); await page.getByLabel('Amount', { exact: true }).fill('99'); await next();
-  await page.getByLabel('Enterprise purpose', { exact: true }).fill('Research workspace'); await page.getByLabel('Receipt reference', { exact: true }).fill('INV-EXAMPLE-99'); await next();
+  await page.getByLabel('Enterprise purpose', { exact: true }).fill('Research workspace');
+  await page.getByLabel('Receipt reference', { exact: true }).fill('INV-EXAMPLE-99');
+  await page.getByLabel("Receipt date").fill("2026-11-18");
+  await next();
   await page.getByRole('button', { name: 'Submit expense for review', exact: true }).click();
-  check(await page.locator('.biz-receipt').innerText().then(text => text.includes('INV-EXAMPLE-99')), 'Expense desk retains submitted evidence');
+  check(await page.locator('.biz-receipt').innerText().then(text =>
+    text.includes('INV-EXAMPLE-99') && text.includes('2026-11-18') && !text.includes('EXP-0149')),
+  'Expense desk retains submitted evidence');
   await page.getByRole('button', { name: 'Review expense', exact: true }).click(); await page.getByRole('button', { name: 'Approve expense', exact: true }).click();
   await page.getByRole('button', { name: 'Review expense', exact: true }).click(); await page.getByRole('button', { name: 'Queue reimbursement review', exact: true }).click();
   check(await records('expenses').getByRole('row').filter({ hasText: 'Example research tooling' }).innerText().then(text => text.includes('Payment review')), 'Expense approval keeps reimbursement in a separate review');
@@ -132,13 +147,24 @@ try {
   const downloadPromise = page.waitForEvent('download'); await page.getByRole('button', { name: 'Export reviewed CSV', exact: true }).click();
   const download = await downloadPromise, csv = await readFile(await download.path(), 'utf8');
   check(csv.includes('Infrastructure') && !csv.includes('Needs review'), 'Reviewed export includes reconciliation results');
+  await nav("business");
+  const desk = await page.locator(".biz-review-desk").innerText();
+  check(/December contractors.*Approved/s.test(desk) && /December 2026 payroll.*7850.00 USDC/s.test(desk),
+    "Business reflects the approved payout and current planned payroll");
+  check(await page.getByText("0 outstanding", { exact: true }).isVisible(),
+    "The reconciled transaction leaves the outstanding count");
   await nav('support'); await primary('New request');
   await page.getByLabel('Subject', { exact: true }).fill('Example reconciliation question'); await page.getByLabel('Topic', { exact: true }).selectOption('Accounting');
-  await page.getByLabel('Description', { exact: true }).fill('Please review this example export scope.'); await next(); await next();
+  await page.getByLabel('Description', { exact: true }).fill('Please review this example export scope.'); await next();
+  await page.getByLabel("Context to include").selectOption("Description only"); await next();
+  check(await page.getByText("Excluded", { exact: true }).isVisible(), "Description-only review excludes wallet context");
   await page.getByRole('button', { name: 'Create support request', exact: true }).click();
   check(await page.locator('.biz-case-thread').innerText().then(text => text.includes('Please review this example export scope.')), 'Support case preserves its submitted context');
   await page.getByLabel('Support reply', { exact: true }).fill('Example follow-up with a record reference.'); await page.getByRole('button', { name: 'Add reply', exact: true }).click();
   check(await page.locator('.biz-case-thread').innerText().then(text => text.includes('Example follow-up with a record reference.')), 'Support conversation accepts a local reply');
+  await records("support").getByRole("button", { name: /Review .*Example reconciliation question/ }).click();
+  check(await page.locator("#workspace-detail").getByText("Description only").isVisible(),
+    "Reopening the case preserves the selected disclosure");
   check(errors.length === 0, 'No browser exceptions: ' + errors.join(', '));
   check(requests.every(([method, path]) => method === 'GET' && !/\/sol\/|\/rpc|\/plans\/|\/account/.test(path)), 'Business and sales previews make no wallet, provider, or message requests');
   console.log(`business: ${checks.length} checks passed across ${businessPages.length} pages and availability flows`);

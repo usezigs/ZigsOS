@@ -19,6 +19,36 @@ const open = async id => { await page.goto(base + "/workspace.html#" + id); awai
 const nav = async id => { await page.evaluate(id => { location.hash = id; }, id); await page.locator(`.ws-nav a[href="#${id}"][aria-current]`).waitFor({ state: "attached" }); };
 try {
   await open("overview");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.evaluate(() => document.fonts.ready);
+  const skip = page.locator(".ws-skip");
+  await skip.focus();
+  check(await skip.evaluate(link => {
+    const rect = link.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  }), "Skip to content stays visible with doubled text");
+  await skip.press("Enter");
+  check(await page.locator("#workspace-main:focus").count() === 1, "Skip to content focuses the workspace");
+  const overflow = [];
+  for (const { id } of workspacePages) {
+    await nav(id);
+    const issues = await page.evaluate(() => {
+      const clipped = [...document.querySelectorAll("#workspace-main *")].filter(node =>
+        node.clientWidth && node.scrollWidth > node.clientWidth + 2
+        && !node.matches("input,select,textarea,svg,svg *,[hidden]")
+        && !(node.matches("thead") && getComputedStyle(node).clipPath !== "none")
+        && !["auto", "scroll"].includes(getComputedStyle(node).overflowX));
+      return [...new Set(clipped.map(node =>
+        node.className || node.parentElement.className + " > " + node.tagName))];
+    });
+    if (issues.length) overflow.push([id, issues]);
+    if (["overview", "team", "company-cards", "messages"].includes(id)) {
+      await page.screenshot({ path: resolve(output, id + "-large.png"), fullPage: true });
+    }
+  }
+  check(!overflow.length, "Doubled example text fits at 320px " + JSON.stringify(overflow));
+  await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
   await page.evaluate(() => localStorage.setItem("example-wallet-storage-sentinel", "unchanged"));
   for (const theme of ["dark", "light"]) for (const width of [1440, 1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: { 1440: 900, 1280: 720, 768: 1024, 390: 844, 320: 568 }[width] });
@@ -108,13 +138,15 @@ try {
   await nav("api-and-webhooks");
   await page.getByRole("button", { name: "Review https://payments.example.com/events", exact: true }).click();
   await page.getByRole("button", { name: "Run delivery test", exact: true }).click();
-  check(await page.getByText("Local test · HTTP 200", { exact: true }).isVisible(), "Webhook test produces local trace");
+  check(await page.getByText("Local simulation · HTTP 200", { exact: true }).isVisible(), "Webhook test produces local trace");
   await nav("messages");
   await page.getByLabel("Message", { exact: true }).fill("Example message for review");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   check(await page.locator(".ws-message.mine").filter({ hasText: "Example message for review" }).isVisible(), "Conversation accepts local message");
   await nav("recovery");
-  await page.getByRole("checkbox").first().check();
+  await page.getByRole("checkbox").first().press("Space");
+  check(await page.getByRole("checkbox").first().evaluate(node => node === document.activeElement),
+    "Keyboard focus remains on the checked recovery step");
   check(await page.getByText("1 of 4 checks recorded", { exact: true }).isVisible(), "Recovery checklist updates readiness");
   await nav("settings");
   await page.getByLabel("Hide balances", { exact: true }).check();

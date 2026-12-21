@@ -92,3 +92,46 @@
   .biz-wallet-slab { flex-wrap:wrap; }
   .biz-slab-value { margin-inline-start:auto; }
 }
+
+.workspace-surface :is(.biz-case-list,.biz-task,.biz-wallet-tile,.biz-wallet-slab,
+  .biz-change-title,.biz-run-copy,.biz-receipt,.biz-support-message) { min-width:0; overflow-wrap:anywhere; }
+.workspace-surface :is(.biz-roles-strip small,.biz-wallet-tile small,.biz-payroll-sheet>div,
+  .biz-run-pipeline li,.biz-case-list .ws-btn,.biz-support-message,.biz-close-list strong,
+  .biz-role-matrix strong,.biz-task strong,.biz-run-copy>p) { font-size:.8125rem; line-height:1.5; }
+.workspace-surface :is(.biz-change-title,.biz-wallet-slab,.biz-wallet-tile,.biz-task,
+  .biz-payroll-sheet>div,.biz-receipt>div,.biz-case-heading) { flex-wrap:wrap; }
+.workspace-surface .biz-payroll-sheet strong { max-width:100%; font-variant-numeric:tabular-nums; }
+.workspace-surface .biz-receipt-stage { grid-template-columns:minmax(0,1fr); }
+.workspace-surface .biz-receipt-total { color:#161710; font-weight:600; }
+@media(max-width:600px) {
+  .workspace-surface :is(.biz-roles-strip,.biz-wallet-board,.biz-wallet-tile,.biz-role-matrix) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .workspace-surface .biz-wallet-slab>span:nth-child(2) {
+    flex:1 1 8rem;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .workspace-surface .biz-slab-value { margin-inline-start:auto; }
+  .workspace-surface .biz-roles-strip>div { border-inline-end:0; border-bottom:1px solid var(--line); }
+  .workspace-surface .biz-receipt-stage { padding:16px; }
+  .workspace-surface .biz-receipt { padding:16px; transform:none; }
+  .workspace-surface .biz-payroll-sheet { margin:16px; min-width:0; grid-template-columns:minmax(0,1fr); }
+  .workspace-surface .biz-payroll-sheet>div { gap:4px; display:grid; }
+  .workspace-surface .biz-payroll-sheet>div:last-child strong { font-size:1.125rem; }
+  .workspace-surface .biz-run-pipeline { gap:10px; }
+  .workspace-surface .biz-run-pipeline li { min-width:0; }
+}
+.workspace-surface .biz-case-list .ws-btn,
+.workspace-surface .biz-case-heading h2 { display:grid; gap:4px; text-align:start; white-space:normal; }
+.workspace-surface .biz-case-list .ws-btn small,
+.workspace-surface .biz-case-heading h2 small { font:var(--font-meta); }
+.workspace-surface .biz-reply-form textarea { min-height:6rem; font-size:1rem; line-height:1.5; }
+.workspace-surface :is(.biz-address-compare code,.biz-address-compare span,.biz-export-stage ul,
+  .biz-wallet-slab strong,.biz-wallet-slab small,.biz-close-list small,.biz-support-message) {
+  font-size:.8125rem;
+  line-height:1.5;
+}
+.workspace-surface .biz-export-stage ul { padding-inline-start:1.25em; margin-block:1em; }
+.workspace-surface .biz-export-stage li+li { margin-block-start:.5em; }
+.workspace-surface .biz-address-compare { grid-template-columns:minmax(0,1fr); }
+.workspace-surface .biz-change-preview .ws-help { margin-block:1em; }

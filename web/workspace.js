@@ -49,7 +49,7 @@ const rowsByPage = new Map(workspacePages.filter(page => page.rows).map(page => 
 const approvalTerms = new WeakMap();
 const drafts = new Map();
 const enterprise = createEnterpriseWorkspace({ node, button, link, badge, recordSummary, inputField,
-  records: rowsByPage, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor,
+  records: rowsByPage, navigate: go, queueApproval, walletRule, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor,
   afterRender: () => access?.decorate(root) });
 const business = createBusinessWorkspace({ node, button, link, badge, recordSummary, records: rowsByPage,
   ledger, render, announce, showDetail, closeDetail, panelContent, exportRows, queueApproval, workflows: enterprise.workflows });
@@ -69,7 +69,7 @@ const menuButton = button([interfaceIcon("menu"), "Menu"], () => {
 const side = node("div", { class: "ws-side" }, node("a", { class: "ws-brand", href: "#overview", "aria-label": "Zigs overview" },
   node("span", { class: "ws-brand-mark", "aria-hidden": "true" }), node("span", {}, "Zigs")), menuButton,
   node("div", { class: "ws-wallet" }, node("strong", {}, "Example company"), node("small", {}, "Operations wallet · 2 of 3")), nav,
-  node("div", { class: "ws-side-foot" }, node("span", { class: "ws-muted" }, "Changes reset when you reload."), node("a", { href: "/" }, "Return to your wallet")));
+  node("div", { class: "ws-side-foot" }, node("a", { href: "/" }, "Return to your wallet")));
 root.append(host.integrated ? main : node("div", { class: "ws-shell" }, side, main));
 if (host.integrated) {
   main.className = "ws-main ws-integrated-main";
@@ -142,7 +142,7 @@ function render() {
   menuOpen = false; side.classList.remove("open"); menuButton.setAttribute("aria-expanded", "false");
   nav.scrollTop = 0;
   const notice = node("div", { class: "ws-notice" }, node("span", {}, node("strong", {}, "Example workspace"),
-    "Sample funds and records. Actions stay in this page; no payments or messages are sent."), node("a", { href: "/" }, "Open wallet"));
+    "Sample funds and records reset on reload. No payments or messages are sent."), node("a", { href: "/" }, "Open wallet"));
   const actions = node("div", { class: "ws-head-actions" });
   if (access.planControl) actions.append(access.planControl());
   if (access.individual() && !unavailable) actions.append(access.upgradeControl());
@@ -168,6 +168,7 @@ function overview() {
     ["usdc", "Private USDC", "Solana · Helius Privacy Rings concept", "11,600.00 USDC", "$11,600.00"],
   ];
   const activity = rowsByPage.get("activity").slice(0, 3);
+  const pending = rowsByPage.get("approvals").filter(row => row[3] === "Needs review");
   return node("div", { class: "ws-overview" },
     node("section", { class: "ws-panel ws-pad", "aria-label": "Wallet balances" },
       node("p", { class: "ws-balance-label" }, "Total value · USD"), node("p", { class: "ws-balance" }, preferences.hideBalances ? "••••••" : "$24,800.00"),
@@ -178,9 +179,15 @@ function overview() {
         node("div", { class: "ws-asset-value" }, node("strong", {}, preferences.hideBalances ? "••••" : amount), node("small", {}, preferences.hideBalances ? "••••" : value))))),
       node("small", {}, "Illustrative balances and valuations · USDC transfers require an available route.")),
     node("div", { class: "ws-overview-right" },
-      node("section", { class: "ws-panel" }, node("div", { class: "ws-panel-head" }, node("div", {}, node("h2", {}, "Ready for review"), node("p", {}, "2 payments need a second approval")), link("View", "approvals")),
-        rowsByPage.get("approvals").slice(0, 2).map(row => node("div", { class: "ws-list-row" }, node("div", {}, node("strong", {}, row[0]), node("small", {}, row[1])), badge(row[3]))),
-        node("div", { class: "ws-list-row" }, node("small", {}, "Approval rule"), node("strong", {}, "2 of 3 devices"))),
+      node("section", { class: "ws-panel" }, node("div", { class: "ws-panel-head" }, node("div", {}, node("h2", {}, "Ready for review"), node("p", {}, pending.length + " awaiting approval")), link("View", "approvals")),
+        pending.slice(0, 2).map(row => {
+          const terms = approvalTerms.get(row);
+          const wallet = terms?.wallet || "Operations";
+          return node("div", { class: "ws-list-row" },
+            node("div", {}, node("strong", {}, row[0]), node("small", {}, row[1]),
+              node("small", {}, wallet + " · " + (terms?.rule || walletRule(wallet)) + " devices")),
+            badge(row[3]));
+        })),
       node("section", { class: "ws-panel" }, node("div", { class: "ws-panel-head" }, node("h2", {}, "Recent activity"), link("View all", "activity")),
         activity.map(row => node("div", { class: "ws-list-row" }, node("div", {}, node("strong", {}, row[0]), node("small", {}, row[2])), node("strong", {}, row[1]))))));
 }
@@ -188,7 +195,7 @@ function ledger(page) {
   const rows = rowsByPage.get(page.id);
   const statuses = [...new Set(rows.map(row => row.at(-1)))];
   const body = node("tbody"), footer = node("div", { class: "ws-table-foot" });
-  const search = node("input", { class: "ws-input", type: "search", placeholder: "Search " + page.label.toLowerCase(), "aria-label": "Search records", oninput: update });
+  const search = node("input", { class: "ws-input", type: "search", oninput: update });
   const filter = node("select", { class: "ws-input", "aria-label": "Filter status", onchange: update },
     ["All statuses", ...statuses].map(label => node("option", { value: label }, label)));
   const cellClass = label => /^(amount|total|allocation|balance|limit)$/i.test(label) ? "fig" : null;
@@ -212,11 +219,11 @@ function ledger(page) {
       node("h3", {}, 'No results for "' + (search.value.trim() || filter.value) + '"'),
       node("p", {}, "Check the spelling or clear the filter."),
       button("Clear filter", clear, false, { "data-access-internal": "true" })))));
-    footer.textContent = `${visible.length} of ${rows.length} records · Operations wallet`;
+    footer.textContent = `${visible.length} of ${rows.length} records`;
   }
   update();
   return node("section", { class: "ws-panel", "data-workspace-records": page.id, "aria-label": page.label + " records" },
-    node("div", { class: "ws-toolbar" }, search, filter), node("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" },
+    node("div", { class: "ws-toolbar" }, node("label", { class: "ws-search" }, "Search " + page.label.toLowerCase(), search), filter), node("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" },
       node("table", { class: "ws-table" }, node("thead", {}, node("tr", {}, page.columns.map(label =>
         node("th", { scope: "col", class: cellClass(label) }, label)),
       node("th", { scope: "col" }, "Details"))), body)), footer);
@@ -250,13 +257,17 @@ function closeDetail() {
   current?.remove();
   (detailSource?.isConnected ? detailSource : root.querySelector("#workspace-title"))?.focus();
 }
-function queueApproval(title, amount, terms) {
+function walletRule(wallet) {
+  return rowsByPage.get("treasury").find(row => row[0] === wallet)?.[2] || "2 of 3";
+}
+function queueApproval(title, amount, terms, sourceRecord) {
   const wallet = terms?.wallet || terms?.source || "Operations";
-  const rule = rowsByPage.get("treasury").find(row => row[0] === wallet)?.[2] || "2 of 3";
+  const rule = walletRule(wallet);
   const required = Number(rule.split(" ")[0]);
   const row = [title, amount, "0 of " + required, "Needs review"];
   rowsByPage.get("approvals").unshift(row);
-  approvalTerms.set(row, structuredClone({ ...terms, wallet, rule, required }));
+  const snapshot = structuredClone({ ...terms, wallet, rule, required });
+  approvalTerms.set(row, { ...snapshot, sourceRecord });
   return row;
 }
 function detail(page, row) {
@@ -264,7 +275,7 @@ function detail(page, row) {
   const controls = node("div", { class: "ws-actions" });
   const status = row.at(-1);
   const transitions = {
-    approvals: ["Record approval", "Approved"], recipients: ["Verify destination", "Verified"],
+    approvals: status === "Needs review" ? ["Record approval", "Approved"] : null, recipients: ["Verify destination", "Verified"],
     "business-recipients": ["Approve destination", "Verified"], expenses: status === "Approved" ? ["Queue reimbursement", "Needs review"] : ["Approve expense", "Approved"],
     payouts: ["Request approvals", "Needs review"], payroll: ["Request approvals", "Needs review"],
     accounting: ["Mark reconciled", "Reconciled"], "bank-payouts": ["Record approval", "Approved"],
@@ -278,8 +289,12 @@ function detail(page, row) {
   if (transition && !["Completed", "Reimbursed", "Settled", "Resolved", "Reconciled", "Suspended", "Archived"].includes(status)) {
     controls.append(button(transition[0], () => {
       row[row.length - 1] = transition[1];
-      if (page.id === "approvals") { const required = approvalTerms.get(row)?.required || 2; row[2] = required + " of " + required; }
-      if (page.id === "api-and-webhooks") row[2] = "Local test · HTTP 200";
+      if (page.id === "approvals") {
+        const { required = 2, sourceRecord } = approvalTerms.get(row) || {};
+        row[2] = required + " of " + required;
+        if (sourceRecord?.[3] === "Needs review") sourceRecord[3] = "Approved";
+      }
+      if (page.id === "api-and-webhooks") row[2] = "Local simulation · HTTP 200";
       render(); announce(page.id === "api-and-webhooks" ? "Example delivery recorded. No endpoint was contacted." : "Updated in this example workspace.");
     }, true));
   }
@@ -297,7 +312,7 @@ function detail(page, row) {
     team: "Wallet duties control business access. Signing devices and the approval threshold are managed separately.",
     payroll: "Compensation records are restricted to the payroll team. A pay run needs an available asset route and the wallet’s approvals.",
     "company-cards": "Freezing prevents new example purchases. Monthly limits and spending categories can be reviewed before a card is created.",
-    "api-and-webhooks": "Delivery tests create a local event trace. Real webhook signing keys and authenticated endpoints are not connected here.",
+    "api-and-webhooks": "This test simulates delivery on this page. Live delivery requires a verified endpoint and signing keys.",
     "virtual-accounts": "Account ownership, verification, settlement, and provider availability must be confirmed before a real account can receive funds.",
   }[page.id] || "Review this record and its current status before taking the next action.";
   showDetail(node("section", { "aria-label": "Record details" }, node("h2", {}, row[0]), node("p", { class: "ws-muted" }, explanation), details,
@@ -390,31 +405,33 @@ function composer(batchPage) {
   if (batchPage) { paymentDraft.asset = "ZEC"; paymentDraft.batch = true; }
   const form = node("form", { class: "ws-form" });
   const assetChoices = node("div", { class: "ws-choice", role: "group", "aria-label": "Asset" }, ["ZEC", "SOL"].map(asset =>
-    button(asset, () => { paymentDraft.asset = asset; if (asset === "SOL") paymentDraft.batch = false; redrawComposer(); }, false, { "aria-pressed": String(paymentDraft.asset === asset) })));
+    button(asset, () => { paymentDraft.asset = asset; if (asset === "SOL") paymentDraft.batch = false; redrawComposer('[aria-label="Asset"] [aria-pressed="true"]'); }, false, { "aria-pressed": String(paymentDraft.asset === asset) })));
   const batchChoices = node("div", { class: "ws-choice", role: "group", "aria-label": "Batch multiple payments" }, [false, true].map(value =>
-    button(value ? "Yes" : "No", () => { paymentDraft.batch = value; redrawComposer(); }, false, {
+    button(value ? "Yes" : "No", () => { paymentDraft.batch = value; redrawComposer('[aria-label="Batch multiple payments"] [aria-pressed="true"]'); }, false, {
       "aria-pressed": String(paymentDraft.batch === value), disabled: value && paymentDraft.asset === "SOL" })));
   const payments = paymentDraft.batch ? paymentDraft.payments : paymentDraft.payments.slice(0, 1);
   form.append(node("div", { class: "ws-field" }, "What do you want to send?", assetChoices),
     node("div", { class: "ws-field" }, "Batch multiple payments?", batchChoices,
-      paymentDraft.asset === "SOL" ? node("small", {}, "SOL supports one recipient per payment.") : null));
+      paymentDraft.asset === "SOL" ? node("small", {}, "SOL supports one recipient per payment.") : node("small", {}, "Up to eight recipients per ZEC batch.")));
   payments.forEach((payment, index) => {
     const amount = inputField("Amount" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.amount, inputmode: "decimal", placeholder: "0.00", id: "ws-payment-amount-" + index, "aria-describedby": "ws-payment-error", pattern: paymentDraft.asset === "ZEC" ? "[0-9]+([.][0-9]{1,8})?" : "[0-9]+([.][0-9]{1,9})?", maxlength: 24 });
     const recipient = inputField("Recipient" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.recipient, placeholder: "Destination or saved recipient label", id: "ws-payment-recipient-" + index, "aria-describedby": "ws-payment-error", maxlength: 240 });
     amount.input.addEventListener("input", () => { payment.amount = amount.input.value; });
     recipient.input.addEventListener("input", () => { payment.recipient = recipient.input.value; });
     form.append(node("div", { class: "ws-payment" }, amount.field, recipient.field,
-      payments.length > 1 ? button("Remove", () => { paymentDraft.payments.splice(index, 1); redrawComposer(); }, false, { "aria-label": "Remove recipient " + (index + 1) }) : null));
+      payments.length > 1 ? button("Remove", () => { paymentDraft.payments.splice(index, 1); redrawComposer("#ws-payment-amount-" + Math.min(index, payments.length - 1)); }, false, { "aria-label": "Remove recipient " + (index + 1) }) : null));
   });
   if (paymentDraft.batch) form.append(button("Add recipient", () => { paymentDraft.payments.push({ amount: "", recipient: "" }); redrawComposer(); root.querySelector("#ws-payment-amount-" + (paymentDraft.payments.length - 1)).focus(); }, false, { disabled: payments.length >= 8 }));
   const error = node("p", { class: "ws-error", role: "alert", id: "ws-payment-error" });
-  form.append(error, node("button", { class: "ws-btn primary", type: "submit" }, "Check payment"));
+  form.append(node("p", { class: "ws-help" },
+    "Check each amount and destination before requesting 2 of 3 approvals."),
+    error, node("button", { class: "ws-btn primary", type: "submit" }, "Check payment"));
   form.addEventListener("input", () => { error.textContent = ""; });
   form.addEventListener("submit", event => {
     event.preventDefault();
     const invalid = payments.findIndex(payment => !Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0 || !payment.recipient.trim());
     if (invalid !== -1) {
-      error.textContent = "Enter a positive amount and recipient for every payment.";
+      error.textContent = "Recipient " + (invalid + 1) + " needs a positive amount and a destination.";
       const field = form.querySelector("#ws-payment-" + (Number(payments[invalid].amount) > 0 ? "recipient-" : "amount-") + invalid);
       field.setCustomValidity(Number(payments[invalid].amount) > 0 ? "Enter a recipient." : "Enter an amount greater than zero.");
       field.reportValidity(); return;
@@ -429,14 +446,18 @@ function composer(batchPage) {
           payments.length === 1 ? `${payments[0].amount} ${paymentDraft.asset}` : `${payments.length} ${paymentDraft.asset} payments`,
           { wallet: "Operations", asset: paymentDraft.asset, payments: payments.map(payment => ({ destination: payment.recipient, amount: payment.amount })) });
         paymentDraft.payments = [{ amount: "", recipient: "" }]; go("approvals"); announce("Added to the example approval queue. No payment was submitted.");
-      }, true), button("Edit payment", redrawComposer)));
+      }, true), button("Edit payment", () => redrawComposer("#ws-payment-amount-0"))));
     panelContent().replaceChildren(review); review.querySelector("h2").focus();
   });
   return node("div", { class: "ws-composer" }, node("section", { class: "ws-panel" }, form),
-    node("aside", {}, node("h2", {}, "A quick check before sending"), node("p", {}, "Choose ZEC or SOL, enter the amount, and check the complete recipient details. Your wallet’s signing rule applies to every payment."),
+    node("aside", {},
       node("h2", {}, "Saved destinations"), rowsByPage.get("recipients").slice(0, 2).map(row => node("p", {}, row[0], " · ", row[1])),
       node("h2", {}, "USDC"), node("p", {}, "Shown in the portfolio. Transfers need a supported shielded route.")));
-  function redrawComposer() { panelContent().replaceChildren(composer(false)); }
+  function redrawComposer(selector) {
+    const content = panelContent();
+    content.replaceChildren(composer(false));
+    if (selector) content.querySelector(selector).focus();
+  }
 }
 function receive() {
   const section = node("section", { class: "ws-receive", "aria-label": "Receive" }, node("h2", {}, "Receive"),
@@ -534,13 +555,14 @@ function recovery() {
       "Select the correct backup and compare the wallet fingerprint.", "Confirm access with the remaining signers before making a payment."].map(text => node("li", {}, text))),
     node("p", { class: "ws-help" }, "This walkthrough does not request or read backup files."),
     button("Finish walkthrough", () => { closeDetail(); announce("Recovery walkthrough completed."); })));
+  const progress = () => recoveryChecks.size + " of " + steps.length + " checks recorded";
+  const summary = node("p", { role: "status" }, progress());
   return node("div", { class: "ws-settings" }, node("section", { class: "ws-panel" },
-    node("div", { class: "ws-panel-head" }, node("div", {}, node("h2", {}, "Recovery readiness"), node("p", {}, `${recoveryChecks.size} of ${steps.length} checks recorded`))),
+    node("div", { class: "ws-panel-head" }, node("div", {}, node("h2", {}, "Recovery readiness"), summary)),
     steps.map((label, index) => settingRow(label, ["Keep encrypted files away from their original devices.", "The approval threshold still applies during recovery.", "Compare it before accepting a restored wallet.", "Document who holds each backup and how to reach them."][index],
       node("label", {}, node("input", { type: "checkbox", "aria-label": label, checked: recoveryChecks.has(index), onchange: event => {
         if (event.target.checked) recoveryChecks.add(index); else recoveryChecks.delete(index);
-        panelContent().replaceChildren(recovery());
-      panelContent().querySelectorAll('input[type="checkbox"]')[index].focus();
+        summary.textContent = progress();
       } }), "Checked")))),
     node("section", { class: "ws-section" }, node("h2", {}, "Restore a device"), node("div", { class: "ws-panel ws-pad" },
       node("p", { class: "ws-muted" }, "A device share restores that device’s role in its original wallet. It does not replace other signers or lower the approval threshold."),

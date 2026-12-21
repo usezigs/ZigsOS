@@ -27,17 +27,18 @@ function resetCardEngraving({ currentTarget: scene }) {
 export function createEnterpriseWorkspace(api) {
   const { node: h, button, link, badge, recordSummary, records, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor } = api;
   const cardInfo = new WeakMap(), bankPayoutTerms = new WeakMap();
-  let selectedCard = records.get("company-cards")[0], cardTab = "Transactions", selectedAccount = 0;
+  let selectedCard = records.get("company-cards")[0], cardTab = "Transactions";
   const accounts = [
     { label: "USD collections", currency: "USD", rail: "ACH · Domestic wire", end: "1024", received: 18420, settled: 18120, pending: 300, wallet: "Operations", status: "Active" },
     { label: "EUR collections", currency: "EUR", rail: "SEPA", end: "2048", received: 9600, settled: 9600, pending: 0, wallet: "Reserve", status: "Active" },
   ];
+  let selectedAccount = accounts[0];
   const transactions = [
-    { merchant: "Design tools", category: "Software", date: "Nov 22, 10:42", amount: 49, status: "Settled", receipt: "INV-1204", card: "Software" },
-    { merchant: "Cloud infrastructure", category: "Software", date: "Nov 21, 16:18", amount: 240, status: "Pending", receipt: "Missing", card: "Software" },
-    { merchant: "Team workspace", category: "Software", date: "Nov 20, 09:30", amount: 96, status: "Settled", receipt: "INV-1188", card: "Software" },
-    { merchant: "Online equipment", category: "Equipment", date: "Nov 19, 12:04", amount: 129, status: "Declined", receipt: "Not required", card: "Software" },
-    { merchant: "Rail booking", category: "Travel", date: "Nov 21, 08:20", amount: 184, status: "Settled", receipt: "INV-1172", card: "Travel" },
+    { merchant: "Design tools", category: "Software", date: "Nov 22, 10:42", amount: 49, status: "Settled", receipt: "INV-1204", card: "Software · Example 4242" },
+    { merchant: "Cloud infrastructure", category: "Software", date: "Nov 21, 16:18", amount: 240, status: "Pending", receipt: "Missing", card: "Software · Example 4242" },
+    { merchant: "Team workspace", category: "Software", date: "Nov 20, 09:30", amount: 96, status: "Settled", receipt: "INV-1188", card: "Software · Example 4242" },
+    { merchant: "Online equipment", category: "Equipment", date: "Nov 19, 12:04", amount: 129, status: "Declined", receipt: "Not required", card: "Software · Example 4242" },
+    { merchant: "Rail booking", category: "Travel", date: "Nov 21, 08:20", amount: 184, status: "Settled", receipt: "INV-1172", card: "Travel · Example 8080" },
   ];
   const deliveries = [
     ["Rain", "card.transaction.authorized", "Today, 10:42:03", "Delivered", "evt_example_1042"],
@@ -45,7 +46,12 @@ export function createEnterpriseWorkspace(api) {
     ["Rain", "card.updated", "Today, 09:15:42", "Delivered", "evt_example_0915"],
     ["Bridge", "transfer.updated", "Yesterday, 16:12:09", "Retrying", "evt_example_1612"],
   ];
-  const enabledRules = new Set(["Receipt required above $75", "Second approval above $1,000", "Block cash withdrawals"]);
+  const policies = [
+    ["Receipt required above $75", item => item.amount > 75],
+    ["Second approval above $1,000", item => item.amount > 1000],
+    ["Block cash withdrawals", item => item.category === "Cash"],
+  ];
+  const enabledRules = new Set(policies.map(([rule]) => rule));
   let eventFilter = "All events";
   const meta = row => {
     if (!cardInfo.has(row)) cardInfo.set(row, { type: "Virtual", purpose: row[0].split(" · ")[0],
@@ -92,35 +98,60 @@ export function createEnterpriseWorkspace(api) {
         cardVisual(records.get("company-cards")[0], true), h("div", { class: "ent-hub-foot" }, sculptedIcon("cards"), h("p", {}, "Virtual & physical", h("small", {}, "Rain card issuing · scoped spending")))),
       h("section", { class: "ws-panel ent-hub-accounts" }, h("div", { class: "ent-hub-copy" }, h("h2", {}, "Local details. Global treasury."),
         h("p", {}, "Collect USD or EUR through named virtual accounts and route converted funds to your settlement wallet.")),
-        h("div", { class: "ent-currency-rows" }, accounts.slice(0, 2).map((account, index) => h("button", { class: "ent-currency-row", type: "button", onclick: () => { selectedAccount = index; location.hash = "virtual-accounts"; } },
-          h("span", { class: "ent-currency-symbol" }, account.currency === "USD" ? "$" : "€"), h("span", {}, h("strong", {}, account.currency + " account"), h("small", {}, account.rail)),
-          h("span", {}, "•• ", account.end), interfaceIcon("chevronRight")))),
+        h("div", { class: "ent-currency-rows" }, accounts.slice(0, 2).map(account => h("button", { class: "ent-currency-row", type: "button", onclick: () => { selectedAccount = account; api.navigate("virtual-accounts"); } },
+          h("span", { class: "ent-currency-symbol" }, account.currency === "USD" ? "$" : "€"), h("span", {}, h("strong", {}, account.currency + " · •• " + account.end), h("small", {}, account.rail)),
+          interfaceIcon("chevronRight"))),
+        h("small", {}, "Showing " + Math.min(2, accounts.length) + " of " + accounts.length + " accounts")),
         h("div", { class: "ent-hub-foot" }, sculptedIcon("bank"), h("div", {}, link("Manage virtual accounts", "virtual-accounts"), h("small", {}, "Bridge · fiat-to-stablecoin settlement"))))),
       h("div", { class: "ent-operation-grid" }, panel("Operations desk", "Today’s work across both providers", h("div", {},
-        operation("2 bank payouts", "Waiting for a second approval", "bank-payouts", "approvals"),
-        operation("1 receipt missing", "Cloud infrastructure · $240.00", "company-cards", "activity"),
-        operation("1 webhook retry", "Bridge transfer update", "api-and-webhooks", "sliders"))),
-      panel("Treasury controls", "Rules travel with the money", h("div", { class: "ent-rule-list" }, ["Receipt required above $75", "Second approval above $1,000", "Block cash withdrawals"].map(rule =>
-        h("label", { class: "ent-rule" }, h("span", {}, rule), h("input", { type: "checkbox", checked: enabledRules.has(rule), onchange: event => {
-          if (event.target.checked) enabledRules.add(rule); else enabledRules.delete(rule); announce("Example treasury policy updated.");
-        } })))))));
+        operation("Bank payouts", "Waiting for approval", "bank-payouts", "approvals",
+          records.get("bank-payouts").filter(row => row.at(-1) === "Needs review").length),
+        operation("Missing receipts", "Check the card transactions", "company-cards", "activity",
+          transactions.filter(item => item.receipt === "Missing").length),
+        operation("Webhook retries", "Review provider events", "api-and-webhooks", "sliders",
+          deliveries.filter(event => event[3] === "Retrying").length))),
+      panel("Treasury controls", "Compare these rules with past purchases. Changing a rule leaves earlier decisions intact.",
+        h("div", { class: "ent-rule-list" }, policies.map(policyControl)))));
   }
-  function operation(title, detail, destination, icon) {
-    return h("a", { class: "ent-operation", href: "#" + destination }, interfaceIcon(icon), h("span", {}, h("strong", {}, title), h("small", {}, detail)), interfaceIcon("chevronRight"));
+  function policyControl([rule, applies]) {
+    const matches = transactions.filter(item => item.status !== "Declined" && applies(item));
+    const summary = matches.map(item => item.merchant + " · " + money(item.amount));
+    const description = summary.length ? summary.join(", ") : "No matching purchases";
+    const status = h("small", { role: "status" });
+    const control = h("input", { type: "checkbox", "aria-label": rule, checked: enabledRules.has(rule),
+      onchange: event => {
+        if (event.target.checked) enabledRules.add(rule);
+        else enabledRules.delete(rule);
+        status.textContent = rule + (event.target.checked ? " enabled." : " disabled.")
+          + " Toggle again to reverse this example policy.";
+      } });
+    return h("label", { class: "ent-rule" },
+      h("span", {}, h("strong", {}, rule), h("small", {}, description), status), control);
+  }
+  function operation(title, detail, destination, icon, count) {
+    return h("a", { class: "ent-operation", href: "#" + destination, onclick: () => {
+      if (destination === "api-and-webhooks") eventFilter = "All events";
+      if (destination === "company-cards") {
+        const missing = transactions.find(item => item.receipt === "Missing");
+        if (missing) selectedCard = records.get(destination).find(row => row[0] === missing.card);
+        cardTab = "Transactions";
+      }
+    } }, interfaceIcon(icon), h("span", {}, h("strong", {}, title, h("span", { class: "ent-task-count" }, " · " + count)), h("small", {}, count ? detail : "Up to date")), interfaceIcon("chevronRight"));
   }
   function cards(page) {
     const card = meta(selectedCard), frozen = selectedCard.at(-1) === "Frozen";
     const cardList = records.get("company-cards");
-    const filtered = transactions.filter(transaction => transaction.card === card.purpose);
+    const filtered = transactions.filter(transaction => transaction.card === selectedCard[0]);
     const tabs = h("div", { class: "ent-tabs", role: "group", "aria-label": "Card workspace" }, ["Transactions", "Spending controls", "Cardholders"].map(label =>
       button(label, () => { cardTab = label; render(); }, false, { "aria-pressed": String(cardTab === label) })));
     return h("div", { class: "ent-workspace" }, intro("Rain card issuing", "Issue, fund, and control cards from your company treasury.", "cards"),
       h("section", { class: "ws-panel ent-card-workbench" },
-        h("div", { class: "ent-card-gallery" }, h("div", { class: "ent-card-selector", role: "group", "aria-label": "Choose a card" }, cardList.map(row => button(meta(row).purpose,
+        h("div", { class: "ent-card-gallery" }, h("div", { class: "ent-card-selector", role: "group", "aria-label": "Choose a card" }, cardList.map(row => button([h("span", {}, meta(row).purpose), h("span", {}, "•• " + meta(row).end)],
           () => { selectedCard = row; render(); }, false, { "aria-pressed": String(row === selectedCard) }))), cardVisual(selectedCard),
           h("div", { class: "ent-under-card" }, h("span", {}, card.type + " card · " + card.end), badge(selectedCard.at(-1)))),
         h("div", { class: "ent-card-summary" }, h("div", { class: "ent-title-with-icon" }, h("div", {}, h("h2", {}, card.purpose), h("p", {}, card.holder)), sculptedIcon("security")),
           rows([["Spent this month", money(card.spent)], ["Monthly limit", money(card.limit)], ["Available within limit", money(Math.max(0, card.limit - card.spent))]]),
+          card.singleUse ? h("p", { class: "ws-help" }, "Single use · This card retires after one approved purchase.") : null,
           h("meter", { class: "ent-meter", min: "0", max: String(card.limit), value: String(card.spent), "aria-label": "Monthly card spending" }),
           h("div", { class: "ws-actions" }, ["Ordered", "Dispatched", "Delivered"].includes(selectedCard.at(-1)) ? button("View delivery", () => deliveryDetails(selectedCard)) : button(frozen ? "Unfreeze card" : "Freeze card", () => {
             selectedCard[selectedCard.length - 1] = frozen ? "Active" : "Frozen"; localSaved(frozen ? "Card unfrozen." : "Card frozen.");
@@ -149,6 +180,29 @@ export function createEnterpriseWorkspace(api) {
         showDetail(h("section", {}, h("h2", {}, "Your wallet pass"), cardVisual(selectedCard, true), h("p", { class: "ws-help" }, "Example pass only. No card has been provisioned to a device.")));
       }, true))));
   }
+  function limitFeedback(form, error) {
+    const controls = [form.elements.namedItem("limit"), form.elements.namedItem("transaction")];
+    let lastEdited = controls[1];
+    error.id = "card-limit-error";
+    for (const control of controls) {
+      control.addEventListener("input", () => {
+        lastEdited = control;
+        error.textContent = "";
+        for (const field of controls) {
+          field.removeAttribute("aria-invalid");
+          field.removeAttribute("aria-errormessage");
+        }
+      });
+    }
+    return () => {
+      error.textContent = "The per-transaction limit must fit within the monthly limit.";
+      for (const field of controls) {
+        field.setAttribute("aria-invalid", "true");
+        field.setAttribute("aria-errormessage", error.id);
+      }
+      lastEdited.focus();
+    };
+  }
   function controlsForm(row) {
     const card = meta(row), monthly = input(amountField("limit", "Monthly limit · USD", card.limit), card.limit),
       transaction = input(amountField("transaction", "Per-transaction limit · USD", card.transaction), card.transaction),
@@ -156,11 +210,12 @@ export function createEnterpriseWorkspace(api) {
     const error = h("p", { class: "ws-error", role: "alert" }), toggles = {};
     const form = h("form", { class: "ent-controls ws-form", onsubmit: event => {
       event.preventDefault(); const limit = Number(monthly.control.value), maximum = Number(transaction.control.value);
-      if (maximum > limit) { error.textContent = "The per-transaction limit must fit within the monthly limit."; transaction.control.focus(); return; }
+      if (maximum > limit) { showLimitError(); return; }
       Object.assign(card, { limit, transaction: maximum, category: category.control.value,
         online: toggles.online.checked, international: toggles.international.checked, singleUse: toggles.singleUse.checked });
       row[2] = money(limit); localSaved("Card spending controls updated.");
     } }, h("div", { class: "ws-form-grid" }, monthly.element, transaction.element), category.element);
+    const showLimitError = limitFeedback(form, error);
     for (const [key, label, description] of [["online", "Online purchases", "Allow card-not-present transactions."], ["international", "International purchases", "Allow transactions outside the home region."], ["singleUse", "Single-use card", "Retire the card after one approved purchase."]]) {
       toggles[key] = h("input", { type: "checkbox", checked: card[key] });
       form.append(h("label", { class: "ent-rule" }, h("span", {}, h("strong", {}, label), h("small", {}, description)), toggles[key]));
@@ -212,7 +267,7 @@ export function createEnterpriseWorkspace(api) {
       visibility();
       const submit = event => {
         event.preventDefault(); const problem = current.validate?.(draft);
-        if (problem) { error.textContent = problem; return; }
+        if (problem) { if (showLimitError) showLimitError(); else error.textContent = problem; return; }
         if (step < steps.length - 1) { step++; draw(); }
         else finish(draft);
       };
@@ -226,6 +281,7 @@ export function createEnterpriseWorkspace(api) {
           h("h3", {}, "Next step"), h("p", {}, reviewNext)) : null,
         h("div", { class: "ws-actions" }, step ? button("Back", () => { step--; draw(); }) : button("Cancel", render),
           h("button", { class: "ws-btn primary", type: "submit" }, step === steps.length - 1 ? submitLabel : "Continue")));
+      const showLimitError = current.cardLimits ? limitFeedback(form, error) : null;
       const view = h("section", { class: "ent-wizard ws-panel", "aria-label": title },
         h("header", { class: "ent-wizard-head" }, sculptedIcon(icon), h("div", {}, h("h2", {}, title), h("p", {}, description))),
         h("ol", { class: "ent-steps", "aria-label": "Progress" }, steps.map((item, index) => h("li", { "aria-current": index === step ? "step" : null, class: index < step ? "done" : "" },
@@ -244,7 +300,7 @@ export function createEnterpriseWorkspace(api) {
       steps: [
         { label: "Cardholder", fields: [field("purpose", "Card label"), field("holder", "Cardholder", { options: ["Operations lead", "Finance lead", "Review desk"] }),
           field("type", "Card type", { options: ["Virtual", "Physical"] }), field("delivery", "Delivery destination", { options: ["Example company office", "Cardholder’s verified address"], hint: "Physical cards use a verified delivery address.", when: draft => draft.type === "Physical" })] },
-        { label: "Controls", fields: [amountField("limit", "Monthly limit · USD"), amountField("transaction", "Per-transaction limit · USD"),
+        { label: "Controls", cardLimits: true, fields: [amountField("limit", "Monthly limit · USD"), amountField("transaction", "Per-transaction limit · USD"),
           field("category", "Spending category", { options: ["Software", "Travel", "Equipment", "General"] }), field("usage", "Usage", { options: ["Recurring", "Single purchase"] })],
           validate: draft => Number(draft.transaction) > Number(draft.limit) ? "The per-transaction limit must fit within the monthly limit." : "" },
         { label: "Review", content: draft => h("div", {}, rows([["Cardholder", draft.holder], ["Card", draft.purpose + " · " + draft.type], ["Monthly limit", money(draft.limit)], ["Per purchase", money(draft.transaction)],
@@ -283,20 +339,28 @@ export function createEnterpriseWorkspace(api) {
         h("strong", {}, label), h("small", {}, complete ? "Example stage completed" : active ? "Current example stage" : "Waiting"));
     }));
   }
+  function fundingWallet(source) {
+    return source.split(" · ")[0];
+  }
   function fundProgram() {
     wizard({ title: "Fund the card program", description: "Review a treasury allocation before requesting wallet approvals.", icon: "wallet", submitLabel: "Request funding approvals",
       values: { wallet: "Operations · public USDC", amount: "2500", purpose: "Monthly card allocation" },
       steps: [{ label: "Allocation", fields: [field("wallet", "Source wallet", { options: ["Operations · public USDC", "Reserve · public USDC"] }), amountField("amount", "Funding amount · USDC"), field("purpose", "Purpose")] },
-        { label: "Review", content: draft => h("div", {}, rows([["Source", draft.wallet], ["Program", "Rain company cards"], ["Allocation", money(draft.amount) + " USDC equivalent"], ["Approval rule", "2 of 3 signing devices"], ["Settlement", "Public stablecoin route · provider-visible"]]),
+        { label: "Review", content: draft => h("div", {}, rows([["Source", draft.wallet], ["Program", "Rain company cards"], ["Allocation", money(draft.amount) + " USDC equivalent"], ["Approval rule", api.walletRule(fundingWallet(draft.wallet)) + " signing devices"], ["Settlement", "Public stablecoin route · provider-visible"]]),
           h("p", { class: "ws-help" }, "Live program funding depends on the agreed issuer funding model, supported chain, collateral or prefunding rules, and confirmed settlement. No provider funding model is assumed here.")) }],
-      finish: draft => { records.get("approvals").unshift(["Card program · " + draft.purpose, draft.amount + " USDC", "0 of 2", "Needs review"]); localSaved("Card funding allocation queued for approval."); } });
+      finish: draft => {
+        api.queueApproval("Card program · " + draft.purpose, draft.amount + " USDC", {
+          wallet: fundingWallet(draft.wallet), facts: [["Funding route", draft.wallet], ["Program", "Rain company cards"]],
+        });
+        localSaved("Card funding allocation queued for approval.");
+      } });
   }
   function bankAccounts(page) {
-    const account = accounts[selectedAccount];
+    const account = selectedAccount;
     return h("div", { class: "ent-workspace" }, intro("Bridge virtual accounts", "Named deposit details with automatic fiat-to-stablecoin settlement.", "bank"),
       h("div", { class: "ent-account-layout" }, h("section", { class: "ws-panel ent-account-main" },
-        h("div", { class: "ent-account-selector", role: "group", "aria-label": "Choose an account" }, accounts.map((item, index) => button(item.currency,
-          () => { selectedAccount = index; render(); }, false, { "aria-label": "Select " + item.label, "aria-pressed": String(index === selectedAccount) }))),
+        h("div", { class: "ent-account-selector", role: "group", "aria-label": "Choose an account" }, accounts.map(item => button(item.currency + " · " + item.end,
+          () => { selectedAccount = item; render(); }, false, { "aria-label": "Select " + item.label + " ending " + item.end, "aria-pressed": String(item === selectedAccount) }))),
         h("div", { class: "ent-account-title" }, h("span", { class: "ent-currency-symbol large" }, account.currency === "USD" ? "$" : "€"),
           h("div", {}, h("h2", {}, account.label), h("p", {}, account.rail)), badge(account.status)),
         rows([["Beneficiary", "Example company"], [account.currency === "EUR" ? "IBAN" : "Account number", "EXAMPLE · •••• " + account.end],
@@ -305,11 +369,12 @@ export function createEnterpriseWorkspace(api) {
         h("div", { class: "ws-actions" }, button([interfaceIcon("copy"), "Copy deposit instructions"], () => copyInstructions(account)), button("Edit settlement route", () => settlementRoute(account))),
         h("p", { class: "ent-privacy-note" }, "Only use approved account instructions from the live provider. These example details cannot receive funds.")),
       h("section", { class: "ws-panel ent-settlement" }, h("div", { class: "ent-title-with-icon" }, h("h2", {}, "How money arrives"), sculptedIcon("swap")),
-        h("ol", { class: "ent-money-route" }, [[account.currency + " bank transfer", account.rail], ["Fiat converted to USDC", "Bridge settlement"], [account.wallet + " wallet", "Public-chain destination"]].map(([title, detail]) => h("li", {}, h("span", { class: "ent-route-dot" }), h("div", {}, h("strong", {}, title), h("small", {}, detail))))),
+        h("ol", { class: "ent-money-route" }, [[account.currency + " bank transfer", account.rail], [account.currency + " to USDC", "Bridge · conversion fee and timing unquoted"], [account.wallet + " · USDC", "Public chain · destination network unconfirmed"]].map(([title, detail], index) => h("li", {}, h("span", { class: "ent-route-dot" }), h("div", {}, h("strong", {}, (index + 1) + ". " + title), h("small", {}, detail))))),
         h("p", { class: "ws-help" }, "Bank details, identity checks, and settlement are provider-visible. Moving settled funds into a shielded balance is a separate wallet action."),
         link("Prepare a bank payout", "bank-payouts"))),
-      h("div", { class: "ent-account-totals" }, [["Received this month", money(account.received, account.currency)], ["Converted and delivered", money(account.settled, account.currency)], ["Awaiting settlement", money(account.pending, account.currency)]].map(([label, amount]) => h("div", {}, h("span", {}, label), h("strong", {}, amount)))),
-      panel("Incoming transfers", "Collection and conversion lifecycle", table(["Sender", "Reference", "Amount", "Rail", "Status"], [
+      h("div", { class: "ent-account-totals" }, [["Received this month · " + account.currency, money(account.received, account.currency)], ["Delivered · source equivalent", money(account.settled, account.currency)], ["Awaiting settlement", money(account.pending, account.currency)]].map(([label, amount]) => h("div", {}, h("span", {}, label), h("strong", {}, amount)))),
+      panel("Incoming transfers", "Recent collections for " + account.label + " · " + account.end,
+        account.received === 0 ? h("p", { class: "ws-empty" }, "No transfers received on this account.") : table(["Sender", "Reference", "Amount", "Rail", "Status"], [
         ["Client collection", "INV-1208", money(300, account.currency), account.currency === "USD" ? "ACH" : "SEPA", badge(account.pending ? "Processing" : "Completed")],
         ["Partner collection", "INV-1204", money(2400, account.currency), account.currency === "USD" ? "Wire" : "SEPA", badge("Completed")],
       ], index => showDetail(h("section", {}, h("h2", {}, index ? "Partner collection" : "Client collection"),
@@ -324,7 +389,7 @@ export function createEnterpriseWorkspace(api) {
     navigator.clipboard.writeText(text).then(() => announce("Example deposit instructions copied."), fallback);
   }
   function settlementRoute(account) {
-    wizard({ title: "Settlement route", description: "Review where incoming collections are delivered.", icon: "swap", submitLabel: "Save settlement route", values: { wallet: account.wallet, asset: "USDC", approval: "Reviewed destination only" },
+    wizard({ title: "Settlement route", description: "Check the provider’s conversion fee, delivery estimate and public USDC network before using a live route. This example has no quote or confirmed network.", icon: "swap", submitLabel: "Save settlement route", values: { wallet: account.wallet, asset: "USDC", approval: "Reviewed destination only" },
       steps: [{ label: "Destination", fields: [field("wallet", "Settlement wallet", { options: ["Operations", "Reserve", "Payroll"] }), field("asset", "Settlement asset", { options: ["USDC"] }),
         field("approval", "Destination policy", { options: ["Reviewed destination only"] })] }, { label: "Review", content: draft => h("div", {}, rows([["Collections", account.currency], ["Converted asset", "USDC"], ["Destination", draft.wallet], ["Visibility", "Public-chain settlement; provider can identify the destination"]]),
         h("p", { class: "ws-help" }, "A live destination change would require wallet verification and fresh authorization. It does not create shielded settlement.")) }],
@@ -333,7 +398,7 @@ export function createEnterpriseWorkspace(api) {
   function requestAccount() {
     wizard({ title: "Open a virtual account", description: "Complete the Enterprise review, choose your currency, and set the settlement destination.", icon: "bank", submitLabel: "Create virtual account",
       values: { currency: "USD", label: "Partner collections", wallet: "Operations", entity: "Example company", verification: "Enterprise profile reviewed", owners: "Ownership review complete", terms: "Terms accepted for this example" },
-      steps: [{ label: "Enterprise review", copy: "A live account requires provider-approved KYC/KYB and terms acceptance. Review the prepared example profile before continuing.",
+      steps: [{ label: "Enterprise review", copy: "The provider checks the business, its owners and their identities and requires acceptance of its terms. This example cannot submit documents or open a live account.",
         content: draft => h("div", {}, rows([["Legal entity", draft.entity], ["Enterprise profile", "Reviewed"], ["Beneficial owners", "Review complete"], ["Provider terms", "Example terms acknowledged"]]),
           h("label", { class: "ent-rule" }, h("span", {}, "I have reviewed this example Enterprise profile"), h("input", { type: "checkbox", required: true, checked: draft.confirmed === true,
             onchange: event => { draft.confirmed = event.target.checked; } }))) },
@@ -342,7 +407,7 @@ export function createEnterpriseWorkspace(api) {
       finish: draft => {
         const end = String(3048 + accounts.length); accounts.push({ label: draft.label, currency: draft.currency, wallet: draft.wallet, end,
           rail: draft.currency === "USD" ? "ACH · Domestic wire" : "SEPA", received: 0, settled: 0, pending: 0, status: "Active" });
-        records.get("virtual-accounts").unshift([draft.label, draft.currency, "0.00", "Active"]); selectedAccount = accounts.length - 1;
+        records.get("virtual-accounts").unshift([draft.label, draft.currency, "0.00", "Active"]); selectedAccount = accounts.at(-1);
         localSaved("Virtual account created with non-fundable example details.");
       } }); return true;
   }
@@ -350,8 +415,8 @@ export function createEnterpriseWorkspace(api) {
     const hop = (...label) => h("div", { class: "ent-payout-hop" }, interfaceIcon("forward"),
       h("span", {}, ...label));
     return h("div", { class: "ent-workspace" }, intro("Bridge bank payouts", "Review the bank destination, conversion, fees, and approval rule together.", "swap"),
-      h("div", { class: "ent-payout-landing ws-panel" }, h("div", {}, h("h2", {}, "From treasury to bank account"),
-        h("p", { class: "ws-muted" }, "Prepare a bank payout from public USDC settlement funds. Your team reviews the complete payment before release."),
+      h("div", { class: "ent-payout-landing ws-panel" }, h("div", {}, h("h2", {}, "Public USDC to a bank account"),
+        h("p", { class: "ws-muted" }, "Choose the beneficiary, then review the conversion, fee and bank details with your team."),
         h("div", { class: "ent-payout-route" }, h("span", {}, "USDC treasury"),
           hop("Bridge"), hop(interfaceIcon("wallet"), "Bank account")),
         h("div", { class: "ws-actions" }, button("Prepare bank payout", prepareBankPayout, true), button("Review beneficiaries", () => { location.hash = "payee-portal"; }))),
@@ -368,17 +433,18 @@ export function createEnterpriseWorkspace(api) {
         field("currency", "Currency", { options: ["USD", "EUR"] }), field("rail", "Bank rail", { options: ["ACH", "Wire", "SEPA"] }), field("reference", "Payment reference"), field("source", "Source funds", { options: ["Operations · public USDC", "Reserve · public USDC"] })],
         validate: draft => (draft.currency === "EUR") !== (draft.rail === "SEPA") ? "Choose SEPA for EUR, or ACH / Wire for USD." : "" },
       { label: "Bank details", content: draft => h("div", {}, rows([["Beneficiary", draft.beneficiary], ["Account", exampleAccount], ["Payment reference", draft.reference], ["Recipient status", "Reviewed example beneficiary"]]),
-        h("label", { class: "ent-rule" }, h("span", {}, "I have checked the beneficiary and bank details"), h("input", { type: "checkbox", required: true, checked: draft.recipientChecked === true,
-          onchange: event => { draft.recipientChecked = event.target.checked; } }))) },
+        h("label", { class: "ent-rule" }, h("span", {}, "I have checked the beneficiary and bank details"), h("input", { type: "checkbox", required: true, checked: draft.checkedBeneficiary === draft.beneficiary,
+          onchange: event => { draft.checkedBeneficiary = event.target.checked ? draft.beneficiary : null; } }))) },
       { label: "Review quote", content: draft => h("div", {}, rows([["Recipient receives", money(draft.amount, draft.currency)],
         ["Beneficiary", draft.beneficiary], ["Account", exampleAccount], ["Payment reference", draft.reference],
         ["Source", draft.source], ["Bank rail", draft.rail],
         ["Illustrative conversion", draft.currency === "USD" ? "1 USDC = 1.00 USD" : "1 USDC = 0.92 EUR"], ["Illustrative fee", "$1.00"],
-        ["Total source debit", new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(draft.amount) / (draft.currency === "USD" ? 1 : .92) + 1) + " USDC"], ["Expected arrival", "1–2 bank days · illustrative"], ["Approval rule", "2 of 3 signing devices"]]),
+        ["Total source debit", new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(draft.amount) / (draft.currency === "USD" ? 1 : .92) + 1) + " USDC"], ["Expected arrival", "1–2 bank days · illustrative"], ["Approval rule", api.walletRule(fundingWallet(draft.source)) + " signing devices"]]),
         h("p", { class: "ws-help" }, "Example quote only. A real payout needs a current executable quote, liquidity, verified beneficiary, provider availability, and authorized release. Shielded funds must be moved through a supported public settlement route first.")) }],
       finish: draft => {
         const row = [draft.beneficiary, draft.reference, money(draft.amount, draft.currency), "Needs review"];
-        bankPayoutTerms.set(row, [["Masked account", exampleAccount], ["Source", draft.source], ["Bank rail", draft.rail]]);
+        bankPayoutTerms.set(row, [["Masked account", exampleAccount], ["Source", draft.source], ["Bank rail", draft.rail],
+          ["Approval rule", api.walletRule(fundingWallet(draft.source)) + " signing devices"]]);
         records.get("bank-payouts").unshift(row); render(); payoutDetails(row);
         announce("Payout added to the example approval queue. No funds were released.");
       } }); return true;
@@ -396,16 +462,34 @@ export function createEnterpriseWorkspace(api) {
   }
   function payeePortal(page) {
     return h("div", { class: "ent-workspace" }, intro("Payee onboarding", "A private destination flow for the people and businesses you pay.", "addressBook"),
-      h("div", { class: "ent-portal-preview ws-panel" }, h("div", {}, h("h2", {}, "Let payees manage their own details"), h("p", { class: "ws-muted" }, "Invite a recipient, collect their preferred payout route, and review destination changes before the next run."),
+      h("div", { class: "ent-portal-preview ws-panel" }, h("div", {}, h("h2", {}, "Example company · Payout preferences"), h("p", { class: "ws-muted" }, "Choose bank transfer, private ZEC or private SOL. Your team reviews destination changes before the next run."),
         h("div", { class: "ws-actions" }, button("Preview payee experience", portalFlow, true), button("Invite payee", () => openEditor(page)))),
       h("div", { class: "ent-portal-paper" }, interfaceIcon("security"), h("strong", {}, "Your payout details"), h("small", {}, "Requested by Example company"),
         h("span", {}, "Bank transfer"), h("span", {}, "Private ZEC"), h("span", {}, "Private SOL"))), ledger(page));
   }
   function portalFlow() {
-    wizard({ title: "Your payout details", description: "Example company invited you to choose how you get paid.", icon: "addressBook", submitLabel: "Submit payout preference", values: { label: "Research partner", method: "Bank transfer", account: "EXAMPLE · •••• 5720", reviewed: "Destination reviewed" },
-      steps: [{ label: "Preference", fields: [field("label", "Payee label"), field("method", "Payout method", { options: ["Bank transfer", "Private ZEC", "Private SOL"] })] },
-      { label: "Destination", fields: [field("account", "Example destination", { hint: "Use non-fundable example details in this workspace." }), field("reviewed", "Confirmation", { options: ["Destination reviewed"] })], copy: "A live bank route would continue through the provider’s identity and bank-detail checks. Shielded routes have separate wallet address checks." },
-      { label: "Review", content: draft => rows([["Payee", draft.label], ["Preferred route", draft.method], ["Destination", draft.account], ["Next step", "Company review before use in a payout"]]) }],
+    const destinations = {
+      "Bank transfer": ["EXAMPLE · •••• 5720", "EXAMPLE · •••• 8041"],
+      "Private ZEC": ["EXAMPLE-ZEC-01", "EXAMPLE-ZEC-02"],
+      "Private SOL": ["EXAMPLE-SOL-01", "EXAMPLE-SOL-02"],
+    };
+    const warning = "Use sample details only. Keep real bank and wallet details private.";
+    wizard({ title: "Your payout details", description: "Example company invited you to choose how you get paid.",
+      icon: "addressBook", submitLabel: "Submit payout preference",
+      values: { label: "Research partner", method: "Bank transfer" },
+      steps: [
+        { label: "Preference", fields: [field("label", "Payee label"),
+          field("method", "Payout method", { options: Object.keys(destinations) })] },
+        { label: "Destination", copy: warning, content: draft => {
+          const options = destinations[draft.method];
+          if (!options.includes(draft.account)) draft.account = options[0];
+          const choice = input(field("account", "Example destination", { options }), draft.account);
+          choice.control.addEventListener("change", () => { draft.account = choice.control.value; });
+          return choice.element;
+        } },
+        { label: "Review", copy: warning, content: draft => rows([["Payee", draft.label],
+          ["Preferred route", draft.method], ["Destination", draft.account],
+          ["Next step", "Company review before use in a payout"]]) }],
       finish: draft => { records.get("payee-portal").unshift([draft.label, draft.method, "—", "Needs review"]); localSaved("Payee preference submitted for review."); } });
   }
   function webhooks(page) {
@@ -421,14 +505,14 @@ export function createEnterpriseWorkspace(api) {
   }
   function eventDetails(event) {
     const payload = { id: event[4], provider: event[0].toLowerCase(), type: event[1], data: { resource_id: "example_resource", status: event[3] === "Retrying" ? "pending" : "processed" }, example: true };
-    showDetail(h("section", {}, h("h2", {}, event[1]), rows([["Provider", event[0]], ["Delivery", event[3]], ["Signature", "Example verification passed"], ["Idempotency", "Duplicate-safe example record"]]),
+    showDetail(h("section", {}, h("h2", {}, event[1]), h("p", {}, "Local simulation. Live delivery requires a verified endpoint and signing keys."), rows([["Provider", event[0]], ["Delivery", event[3]], ["Signature", "Example verification passed"], ["Idempotency", "Duplicate-safe example record"]]),
       h("pre", { class: "ent-payload", tabindex: "0", "aria-label": "Example event payload" }, JSON.stringify(payload, null, 2)),
       button("Replay to example ledger", () => { event[3] = "Delivered"; localSaved("Event replayed without contacting an endpoint."); }, true)));
   }
   function dedicated(page) {
     return h("div", { class: "ent-workspace" }, intro("Program operations", "A shared launch plan for banking, card issuing, and ongoing support.", "devices"),
       panel("Launch readiness", "A realistic integration starts with an approved program", h("div", { class: "ent-readiness" },
-        [["Business verification", "KYB, beneficial owners, provider terms", "Reviewed"], ["Bridge settlement", "Approved account rails and destinations", "Configured"], ["Rain card program", "Cardholder checks, limits, funding, dispute path", "Configured"],
+        [["Business verification", "Provider checks the business, its owners and acceptance of terms", "Reviewed"], ["Bridge settlement", "Approved account rails and destinations", "Configured"], ["Rain card program", "Cardholder checks, limits, funding, dispute path", "Configured"],
           ["Operational readiness", "Event signatures, replay protection, reconciliation", "In review"]].map(([title, description, state]) => h("div", { class: "ent-readiness-row" }, interfaceIcon(state === "In review" ? "info" : "check"),
           h("span", {}, h("strong", {}, title), h("small", {}, description)), badge(state))))), ledger(page));
   }

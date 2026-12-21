@@ -276,3 +276,69 @@
     margin-inline:-6px; font-size:.6875rem; line-height:1rem; letter-spacing:0; white-space:nowrap;
     overflow-wrap:normal; }
 }
+
+/* Example workspace at larger text sizes. Keep numeric values on their own row. */
+.ws-skip { max-width:calc(100% - 32px); font-size:1rem; overflow-wrap:anywhere; }
+.ws-skip:not(:focus) { transform:translateY(-100%); }
+.workspace-surface .ws-main { overflow-wrap:anywhere; min-width:0; }
+.workspace-surface :is(.ws-panel-head,.ws-list-row,.ws-chat-body form) { flex-wrap:wrap; }
+.workspace-surface .ws-list-row>div { flex:1 1 9rem; display:grid; gap:3px; }
+.workspace-surface .ws-list-row>strong { white-space:normal; max-width:100%; }
+.workspace-surface .ws-asset-info strong { white-space:normal; }
+.workspace-surface .ws-asset { flex-wrap:wrap; }
+.workspace-surface .ws-asset-info { flex:1 1 7rem; }
+.workspace-surface .ws-asset-value { margin-inline-start:auto; max-width:100%; white-space:normal; }
+.workspace-surface .ws-badge { white-space:normal; overflow-wrap:anywhere; }
+.workspace-surface .ws-search { display:grid; gap:4px; min-width:0; font:var(--font-meta); }
+.workspace-surface .ws-toolbar { align-items:end; flex-wrap:wrap; }
+.workspace-surface .ws-search input { width:100%; }
+.workspace-surface .ws-toolbar select { max-width:100%; }
+.workspace-surface .ws-message { overflow-wrap:anywhere; }
+.workspace-surface .ws-chat-body form .ws-field { flex:1 1 10rem; }
+.workspace-surface .ws-chat-body form .ws-input { min-width:0; }
+.workspace-surface .ws-panel:has(>.ws-balance) { container-type:inline-size; }
+.workspace-surface .ws-balance { font-size:min(2.625rem,18cqi); }
+
+@media(max-width:760px) {
+  .workspace-surface .ws-brand { font-size:1.25rem; }
+  .workspace-surface .ws-nav-group summary { gap:6px; flex-wrap:wrap; font-size:.875rem; }
+  .workspace-surface .ws-nav a { padding-inline-start:20px; font-size:.875rem; }
+  .workspace-surface .ws-nav-label { overflow-wrap:anywhere; min-width:0; }
+  .workspace-surface .ws-side.open .ws-wallet small { font-size:.8125rem; }
+  .workspace-surface .ws-plan-control { width:100%; min-width:0; grid-template-columns:minmax(0,1fr); }
+  .workspace-surface .ws-plan-control select.ws-input { width:100%; max-width:100%; min-width:0; }
+  .workspace-surface .ws-search { width:100%; }
+  .workspace-surface .ws-table td:not(:first-child,.ws-record-action) {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr));
+    gap:4px 10px;
+  }
+  .workspace-surface .ws-table td .ws-cell-label { font-size:.8125rem; }
+  .workspace-surface .ws-table .fig .ws-cell-value { text-align:start; white-space:normal; }
+  .workspace-surface .ws-message { max-width:100%; }
+  .workspace-surface .ws-record-action .ws-btn { width:100%; max-width:100%; }
+  .workspace-surface .ws-setting { flex-wrap:wrap; }
+}
+@media(min-width:1024px) {
+  .workspace-surface .ws-nav { display:flex; flex-direction:column; min-height:10rem; }
+  .workspace-surface .ws-side { overflow:auto; }
+  .workspace-surface .ws-nav-group { flex:none; }
+  .workspace-surface .ws-nav-group[open] {
+    flex:0 1 auto;
+    overflow-y:auto;
+    min-height:6rem;
+    scroll-padding-top:4rem;
+    scrollbar-width:thin;
+  }
+  .workspace-surface .ws-nav-group summary {
+    position:sticky;
+    top:0;
+    background:var(--side);
+    z-index:1;
+    flex-wrap:wrap;
+    overflow-wrap:anywhere;
+  }
+}
+.workspace-surface .ws-setting h3 { font-size:1rem; line-height:1.4; }
+.workspace-surface .ws-setting>div { min-width:0; }
+.workspace-surface .ws-checklist li+li { margin-block-start:.75em; }
+.workspace-surface .ws-field>small { font-size:.8125rem; line-height:1.5; }

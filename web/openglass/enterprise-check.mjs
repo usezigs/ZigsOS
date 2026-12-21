@@ -70,11 +70,18 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Issue card", exact: true }).click();
   await page.getByRole("heading", { name: "Example card ready", exact: true }).waitFor();
-  check(await page.locator('.ent-card-selector').getByRole('button', { name: 'Project tools', exact: true }).count() === 1, "Issued card is selectable");
+  check(await page.locator('.ent-card-selector').getByRole('button', { name: /Project tools.*9015/ }).count() === 1, "Issued card has a distinguishing suffix");
+  check(await page.locator(".ent-card-summary").innerText().then(text => text.includes("retires after one approved purchase")), "Single-use consequences appear with the card");
   await page.getByRole("button", { name: "Manage spending controls", exact: true }).click();
   check(await page.getByRole("checkbox").count() === 3, "Spending controls expose purchase rules");
   check(await page.getByLabel("Single-use card", { exact: false }).isChecked(), "Single-use choice survives issuance");
-  await page.getByLabel("Monthly limit · USD", { exact: true }).fill("300");
+  const monthly = page.getByLabel("Monthly limit · USD", { exact: true });
+  await monthly.fill("50");
+  await page.getByRole("button", { name: "Save spending controls" }).click();
+  check(await monthly.evaluate(node => document.activeElement === node
+    && node.form.querySelectorAll('[aria-errormessage="card-limit-error"]').length === 2),
+  "Both limits share the error and focus goes to the edited monthly limit");
+  await monthly.fill("300");
   await page.getByRole("button", { name: "Save spending controls", exact: true }).click();
   check(await page.locator('.ent-card-summary').innerText().then(text => text.includes('$300.00')), "Card limit updates across workspace");
   await page.getByRole("button", { name: "Freeze card", exact: true }).click();
@@ -109,12 +116,20 @@ try {
     && await deliveryScope.isVisible() && await currentExampleStage.count() === 0,
   'Physical delivery completes the example timeline with the scope still visible');
   await nav("company-cards");
-  await page.getByRole('button', { name: 'Fund program', exact: true }).click(); await next();
+  await page.getByRole('button', { name: 'Fund program', exact: true }).click();
+  await page.getByLabel("Source wallet", { exact: true }).selectOption("Reserve · public USDC");
+  await next();
+  check(await page.getByText("3 of 5 signing devices", { exact: true }).isVisible(),
+    "A Reserve allocation shows the Reserve signing rule");
   await page.getByRole('button', { name: 'Request funding approvals', exact: true }).click();
   await nav('approvals');
   check(await page.getByRole('cell', { name: 'Card program · Monthly card allocation', exact: true }).count() === 1, 'Program funding requires a separate approval');
+  await page.getByRole("button", { name: "Review Card program · Monthly card allocation" }).click();
+  check(await detail.getByText("3 of 5 devices", { exact: true }).isVisible()
+    && await detail.getByText("0 of 3", { exact: true }).isVisible(),
+    "Funding approval preserves the source and required threshold");
   await nav('company-cards');
-  await page.locator('.ent-card-selector').getByRole('button', { name: 'Software', exact: true }).click();
+  await page.locator('.ent-card-selector').getByRole('button', { name: /Software.*4242/ }).click();
   await page.getByRole('button', { name: 'Transactions', exact: true }).click();
   await page.getByRole('button', { name: 'View record 2', exact: true }).click();
   check(await detail.getByText('Example card transaction.', { exact: true }).isVisible()
@@ -142,11 +157,16 @@ try {
   await next(); await shot('account-opening-review');
   await page.getByRole("button", { name: "Create virtual account", exact: true }).click();
   check(await page.getByRole("heading", { name: "Partner EUR", exact: true }).isVisible(), "Account opening selects new currency account");
+  check(await page.getByText("No transfers received on this account.").isVisible()
+    && await page.getByText("INV-1208").count() === 0, "A new account has no inherited transfer history");
   check(await page.locator('.ent-account-main').innerText().then(text => text.includes('SEPA') && text.includes('EXAMPLE')), "Account instructions show rail and non-fundable identifier");
   await page.getByRole("button", { name: "Edit settlement route", exact: true }).click();
   await page.getByLabel("Settlement wallet", { exact: true }).selectOption("Payroll"); await next();
   await page.getByRole("button", { name: "Save settlement route", exact: true }).click();
   check(await page.locator('.ent-account-main').innerText().then(text => text.includes('Payroll')), "Settlement destination edit persists in page memory");
+  await page.locator(".ent-account-selector button").first().click();
+  check(await page.getByText("INV-1208", { exact: true }).isVisible(),
+    "Returning to the existing account restores its incoming transfers");
   await nav("bank-payouts");
   await page.locator('.ws-head').getByRole("button", { name: "Prepare bank payout", exact: true }).click();
   await page.getByLabel("Currency", { exact: true }).selectOption("EUR"); await next();
@@ -185,8 +205,23 @@ try {
   check(await page.locator('#workspace-title').evaluate(node => node === document.activeElement), 'Closing the payout restores focus to the workspace title');
   await nav('payee-portal');
   await page.getByRole('button', { name: 'Preview payee experience', exact: true }).click();
-  await next(); await next();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await next();
+  const destination = page.getByLabel("Example destination", { exact: true });
+  await destination.selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByLabel("Payout method", { exact: true }).selectOption("Private SOL");
+  await next();
+  check(await destination.inputValue() === "EXAMPLE-SOL-01", "A new route resets the sample bank destination");
+  await destination.selectOption("EXAMPLE-SOL-02");
+  await next();
+  check(await page.locator(".ent-wizard-form").evaluate(form =>
+    form.innerText.includes("EXAMPLE-SOL-02") && form.innerText.includes("Use sample details only")
+    && form.querySelector("h2") === document.activeElement
+    && form.getBoundingClientRect().top >= 0 && form.getBoundingClientRect().top < innerHeight),
+  "Review shows the selected synthetic destination and warning with the step in view");
   await page.getByRole('button', { name: 'Submit payout preference', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   check(await page.locator('[data-workspace-records="payee-portal"] tbody tr').first().innerText().then(text => text.includes('Needs review')), 'Payee destination requires company review');
   await nav('api-and-webhooks');
   await page.getByRole('button', { name: 'Bridge', exact: true }).click();
@@ -194,6 +229,18 @@ try {
   check(await page.locator('.ent-payload').innerText().then(text => text.includes('"example": true')), 'Provider event exposes illustrative payload');
   await page.getByRole('button', { name: 'Replay to example ledger', exact: true }).click();
   check(await page.locator('.ent-table').innerText().then(text => !text.includes('Retrying')), 'Replay updates example delivery state');
+  await nav("enterprise");
+  const receipts = page.getByRole("checkbox", { name: "Receipt required above $75" });
+  await receipts.uncheck();
+  check(await page.locator(".ent-rule-list").innerText().then(text =>
+    text.includes("Cloud infrastructure") && text.includes("Receipt required above $75 disabled.")),
+  "The policy shows applicable purchases and names the change");
+  await receipts.check();
+  check(await receipts.isChecked(), "A policy edit can be reversed");
+  check(await page.locator(".ent-operation").last().innerText().then(text => text.includes("Webhook retries · 0")),
+    "Operations reflects the replay");
+  check(await page.locator(".ent-currency-rows").innerText().then(text => text.includes("2 of 3 accounts")),
+    "The hub reports accounts beyond the preview");
   check(errors.length === 0, 'No browser exceptions: ' + errors.join(', '));
   check(requests.every(([method, path]) => method === 'GET' && !/\/sol\/|\/rpc|\/plans\/|\/account/.test(path)), 'All journeys avoid wallet and provider requests');
   console.log(`enterprise: ${checks.length} checks passed; Bridge/Rain-inspired flows stay local`);
