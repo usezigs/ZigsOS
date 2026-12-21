@@ -210,7 +210,7 @@ struct RootView: View {
 
     @ViewBuilder private func tabPlaceholderContent(_ tab: NativeWorkspace) -> some View {
         switch tab {
-        case .earn: NativeEarnView(refreshID: earnRefreshID)
+        case .earn: NativeEarnView(refreshID: $earnRefreshID)
         case .spend: NativeSpendView().id(model.gid)
         case .chats: ChatsWorkspace()
         default: workspaceContent
@@ -282,14 +282,6 @@ struct RootView: View {
                             compactColumn = .sidebar
                         }.accessibilityLabel("Open navigation")
                     }
-                    #elseif os(macOS)
-                    if workspace == .earn {
-                        ToolbarItem(placement: .automatic) {
-                            Button("Refresh markets", systemImage: "arrow.clockwise") {
-                                earnRefreshID += 1
-                            }
-                        }
-                    }
                     #endif
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Add", systemImage: "plus") {
@@ -348,7 +340,7 @@ struct RootView: View {
                     }
                 }.modifier(SatinSurface())
             }
-        case .earn: NativeEarnView(refreshID: earnRefreshID)
+        case .earn: NativeEarnView(refreshID: $earnRefreshID)
         case .spend: NativeSpendView().id(model.gid)
         case .addressBook: RecipientBookView()
         case .chats: ChatsWorkspace()

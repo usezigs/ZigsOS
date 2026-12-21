@@ -146,7 +146,7 @@ private func defaultNativeEarnVaults() -> [EarnVaultOption] {
 }
 
 struct NativeEarnView: View {
-    let refreshID: Int
+    @Binding var refreshID: Int
     private struct MarketTask: Equatable {
         let phase: ScenePhase
         let refreshID: Int
@@ -417,6 +417,15 @@ struct NativeEarnView: View {
                 }
             }
         }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button("Refresh markets", systemImage: "arrow.clockwise") {
+                    refreshID += 1
+                }
+            }
+        }
+        #endif
         .task(id: MarketTask(phase: scenePhase, refreshID: refreshID)) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {

@@ -80,7 +80,7 @@ struct GroupView: View {
 
     @ViewBuilder private func content(_ st: GroupState) -> some View {
         switch workspace {
-        case .earn: NativeEarnView(refreshID: earnRefreshID)
+        case .earn: NativeEarnView(refreshID: $earnRefreshID)
         case .spend: NativeSpendView().id(model.gid)
         case .addressBook: RecipientBookView()
         case .swap: UnavailableSwap()
