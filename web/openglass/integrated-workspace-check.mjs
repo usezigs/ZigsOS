@@ -176,20 +176,29 @@ try {
       if (command.type === "member.invite") return {
         invitation: { id: "example-invitation" }, token: "synthetic-link-token",
       };
-      if (command.type === "batch.get" && command.id === batch.id) return { batch: { ...batch, queueUnknown: false } };
+      if (command.type === "batch.get" && command.id === batch.id) {
+        return { batch: globalThis.partialPayout || { ...batch, queueUnknown: false } };
+      }
+      if (command.type === "batch.get" && command.id === "edited-retry") {
+        return { batch: { ...batch, id: command.id, revision: 2, status: "draft",
+          label: "Edited retry", rows: [batch.rows[2]], totals: { ZEC: "50000000" } } };
+      }
       if (command.type === "batch.submit" && !globalThis.firstSubmission) {
         globalThis.firstSubmission = command.submissionId;
         throw new Error("No response");
       }
       if (command.type === "batch.submit") return { batch: { ...batch, status: "approval-pending",
         rows: batch.rows.map(row => ({ ...row, status: "awaiting-wallet-proposal" })) } };
-      if (command.type === "batch.reconcile") return { batch: { ...batch, status: "partial",
-        rows: [
-          { ...batch.rows[0], status: "settled", settlementId: "verified-example-settlement",
-            settledAt: Date.UTC(2026, 10, 24, 10, 15) },
-          { ...batch.rows[1], status: "awaiting-wallet-proposal" },
-          { ...batch.rows[2], status: "failed-final", failureConfirmed: true },
-        ] } };
+      if (command.type === "batch.reconcile") {
+        globalThis.partialPayout = { ...batch, status: "partial", retryId: "edited-retry",
+          rows: [
+            { ...batch.rows[0], status: "settled", settlementId: "verified-example-settlement",
+              settledAt: Date.UTC(2026, 10, 24, 10, 15) },
+            { ...batch.rows[1], status: "awaiting-wallet-proposal" },
+            { ...batch.rows[2], status: "failed-final", failureConfirmed: true },
+          ] };
+        return { batch: globalThis.partialPayout };
+      }
       if (command.type === "operations.snapshot" && command.collection === "schedules") {
         return { records: [{ id: "example-daily", status: "active", nextAt: Date.UTC(2030, 0, 1, 1, 15) },
           { id: "example-paused", status: "paused", nextAt: null }] };
@@ -424,6 +433,13 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   check((await payout.innerText()).includes("Confirmed failed subtotal · 0.5 ZEC")
     && (await payout.innerText()).includes("2 of 3 devices"), "Payouts separate failed amounts from the approval rule");
+  const retry = payout.getByRole("button", { name: "Open existing retry" });
+  await retry.click();
+  await payout.getByRole("heading", { name: "Edited retry" }).waitFor();
+  await payout.getByRole("button", { name: "Open original batch" }).click();
+  await retry.waitFor();
+  check(await page.evaluate(() => !globalThis.__integratedCommands.includes("batch.retry")),
+    "A saved retry without a backlink opens both ways without creating a new batch");
   await select("payroll");
   await page.getByRole("button", { name: "Prepare pay run" }).click();
   await page.getByLabel("CSV content (optional)").fill("label,asset,route,address,amount,recipientId\nExample,SOL,sol-public,11111111111111111111111111111111,1,");

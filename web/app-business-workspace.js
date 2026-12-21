@@ -639,15 +639,20 @@ function batchAuthority(batch, prepare, review) {
 function retryReview(w, batch, prepareAllowed) {
   const failed = batch.rows.filter(row => row.status === "failed-final" && row.failureConfirmed === true);
   const existing = batch.retryId || w.data?.records.find(record => record.retryOf === batch.id)?.id;
+  // Saving draft rows can omit retryOf. The original retains its immutable retryId.
+  const original = batch.retryOf || w.data?.records.find(record => record.retryId === batch.id)?.id;
   const totals = new Map();
   for (const row of failed) totals.set(row.asset, (totals.get(row.asset) || 0n) + BigInt(row.amountAtomic));
-  const open = async id => {
+  const open = async (id, source = batch) => {
     const { batch: target } = await call({ type: "batch.get", id });
     if (workspace() !== w || w.selected !== batch) return;
-    if (target.id !== id || target.walletId !== batch.walletId || target.kind !== batch.kind
-      || (id === batch.retryOf ? target.retryId !== batch.id : target.retryOf !== batch.id)) {
+    const linked = id === original ? target.retryId === batch.id
+      : target.retryOf != null ? target.retryOf === batch.id : source.retryId === id;
+    if (!linked || target.id !== id || id === batch.id
+      || target.walletId !== batch.walletId || target.kind !== batch.kind) {
       throw new Error("Couldn’t verify the link between these batches. Refresh the original batch.");
     }
+    if (source !== batch) updateWorkspaceBatch(w, source, false);
     updateWorkspaceBatch(w, target);
     focusAfter("business-payout-detail-title", true, { scroll: true });
   };
@@ -655,7 +660,10 @@ function retryReview(w, batch, prepareAllowed) {
     if (existing) return open(existing);
     const { batch: current } = await call({ type: "batch.get", id: batch.id });
     if (workspace() !== w || w.selected !== batch) return;
-    if (current.retryId) return open(current.retryId);
+    if (current.id !== batch.id || current.walletId !== batch.walletId || current.kind !== batch.kind) {
+      throw new Error("Couldn’t verify the original batch. Refresh before retrying.");
+    }
+    if (current.retryId) return open(current.retryId, current);
     const failures = record => record.rows.filter(row => row.status === "failed-final" && row.failureConfirmed === true)
       .map(row => [row.id, row.asset, row.amountAtomic, row.route, row.address]);
     if (JSON.stringify(failures(current)) !== JSON.stringify(failures(batch))) {
@@ -670,7 +678,7 @@ function retryReview(w, batch, prepareAllowed) {
     focusAfter("business-payout-detail-title", true, { scroll: true });
   }, false);
   return [
-    batch.retryOf ? button("Open original batch", action(w, () => open(batch.retryOf), false)) : null,
+    original ? button("Open original batch", action(w, () => open(original), false)) : null,
     failed.length ? note("Confirmed failed subtotal · " + [...totals].map(([asset, value]) =>
       formatAtomic(value.toString(), asset) + " " + asset).join(" · ")) : null,
     existing || (prepareAllowed && failed.length) ? button(existing ? "Open existing retry" : "Review failed items only", review) : null,
