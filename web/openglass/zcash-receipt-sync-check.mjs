@@ -213,12 +213,31 @@ try {
       assert.ok(await dialog.getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
       assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
       await capture("submitted-pending", width);
+      assert.match(await dialog.locator(".payee-item").innerText(), /Proposal · Shielded on chain/);
       await page.evaluate(id => globalThis.receiptSyncFixture.differentSubmission(id), differentSubmissionId);
+      assert.match(await dialog.locator(".payee-item").innerText(), /cannot confirm whether this address and amount are public/);
+      assert.doesNotMatch(await dialog.locator(".payee-item").innerText(), /Shielded on chain/);
       assert.ok(await dialog.getByText(/This browser could not match them to the submitted transaction/).isVisible());
       assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
       assert.ok(await dialog.getByText("Matches the proposed transaction", { exact: true }).isVisible());
       assert.ok(await dialog.getByRole("button", { name: "Copy proposed transaction ID", exact: true }).isVisible());
       assert.ok(await dialog.getByRole("button", { name: "Copy submitted transaction ID", exact: true }).isVisible());
+      assert.ok(await dialog.getByRole("button", { name: "Copy prepared transaction ID", exact: true }).isVisible());
+      assert.match(await dialog.locator(".review-costs").innerText(), /Proposed amounts and network cost/);
+      assert.match(await dialog.locator(".payment-stage-bar").getAttribute("aria-label"), /Last recorded stage: Submitted/);
+      if (width === 390) {
+        await page.setViewportSize({ width: 320, height: 780 });
+        for (const scale of ["100%", "200%"]) {
+          await page.evaluate(value => { document.documentElement.style.fontSize = value; }, scale);
+          await settleOverview(page);
+          const wide = await dialog.evaluate(node => [...node.querySelectorAll(
+            ".receipt-execution, .receipt-identifier, .review-heading, .leaves, .review-costs, .privacy-notice, .pay-status, .payment-stage-bar"
+          )].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => [n.className, n.scrollWidth, n.clientWidth]));
+          assert.deepEqual(wide, [], "Receipt labels and values fit at " + scale + " root text");
+        }
+        await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+        await page.setViewportSize({ width, height });
+      }
       assert.ok((await dialog.getByRole("link", { name: "View submitted transaction", exact: true }).getAttribute("href")).endsWith(differentSubmissionId));
       await page.evaluate(() => globalThis.receiptSyncFixture.failSubmission());
       assert.ok(await dialog.getByRole("heading", { name: "The send did not finish", exact: true }).isVisible());

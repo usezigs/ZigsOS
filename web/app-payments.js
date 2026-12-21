@@ -207,7 +207,8 @@ async function saveBurn(gid, i, ss, patch, s) {
   const k = ss.id + ":" + i;
   try {
     await saveOrUndo(gid, i, patch, s,
-      "Could not save the used nonce, so the signature share was not sent.");
+      "Could not save signing progress in this browser. Your approval is still saved here. "
+      + "This device did not send its signature share. Keep the wallet open to retry.");
   } catch (e) {
     const n = (burnRetry.get(k)?.n ?? 0) + 1, wait = Math.min(3000 * 2 ** (n - 1), 60000);
     burnRetry.set(k, { n, at: Date.now() + wait });
@@ -461,8 +462,8 @@ export function sendRefusal(ss) {
   if (ss.final.txid === want) return null;
   return bound ? SEND_OTHER : SEND_NOT_PROPOSED;
 }
-const unread = (what) => "This browser cannot read " + what + ", so it does not send the "
-  + "finished one.";
+const unread = (what) => "This browser cannot read " + what + ". The transaction was prepared, "
+  + "but this browser did not send it. Compare the transaction ID in Activity before retrying.";
 /** A finished transaction that no device sent, and that this browser does not send. One seat
  * writes the status, so it does not count. */
 export const refusedFinal = (ss) => !!ss.final && !ss.broadcastTxid && !!sendRefusal(ss);
@@ -559,12 +560,22 @@ export async function broadcastAnywhere(txHex, where = {
   throw Object.assign(new Error(errors.join("; ")), { refused });
 }
 
+// Only attribute a stop to a device when the wallet checks signed record parts.
+export function approvalStop(ss) {
+  const cancelled = ss.status === "cancelled";
+  const seat = cancelled ? ss.cancelBy : ss.errorBy;
+  const attributed = signedMode(state.gid) && Number.isInteger(seat) && seat >= 1 && seat <= state.g.n;
+  if (cancelled) return attributed ? "Device " + seat + " cancelled the payment." : "Payment cancelled.";
+  return attributed ? "Device " + seat + " reported a payment failure." : "A payment failure was reported.";
+}
+
 // Why seat i cannot approve the payment now, or null.
 function approveRefusal(ss, i, ins) {
-  if (ss.error) return "This payment was cancelled or failed, so it was not approved.";
-  if (expired(ss)) return "This payment expired, so it was not approved. Propose it again.";
-  if (state.pending) return "Zigs is still checking this wallet's data. Try again in a moment.";
-  if (!ins || ins.error) return "This browser could not check the payment, so it did not approve.";
+  if (ss.error) return approvalStop(ss) + " This device did not approve it.";
+  if (expired(ss)) return "This payment expired, so it was not approved. Check Activity for an earlier submission before proposing again.";
+  if (state.pending) return "Checking this wallet’s device records. Wait for the checks to finish before approving.";
+  if (!ins || ins.error) return "This device could not verify the transaction’s recipients and amounts. "
+    + "It did not approve. Compare the proposal in Approvals with another device.";
   if (seatCheck(i) !== true) {
     return "Device " + i + " has not checked this wallet against its key share, so it did not "
       + "approve.";
@@ -632,7 +643,11 @@ async function checkNames(ss, tip) {
 // Makes and saves the nonces of the approval of seat `i`. Returns the commitment document.
 async function commitNow(ss, i, ins, tip, gid) {
   if (state.gid !== gid) throw new Error("Another wallet is open now. Open this one and approve.");
-  if (stopped(ss)) throw new Error("This payment was cancelled or failed, so it was not approved.");
+  if (stopped(ss)) {
+    const current = state.sessions.find(record => record.id === ss.id);
+    const reason = current?.error ? approvalStop(current) : "Cancellation requested in this browser.";
+    throw new Error(reason + " This device did not approve it.");
+  }
   if ((sec(gid, i).nonces || {})[ss.id]) {
     throw new Error("This device already approved this payment.");
   }

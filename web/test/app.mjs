@@ -797,7 +797,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     const cancelN = t.cancelPayment(liveOf(mn));
     await unholdN();
     await cancelN;
-    assert.match(await approvingN, /cancelled or failed, so it was not approved/);
+    assert.match(await approvingN, /[Cc]ancel.*This device did not approve it/);
     assert.equal(data.has(pathOf(mn) + "/commits/3"), false, "no commitment goes out");
     await drop(pathOf(mn));
     // A share whose write fails stays kept with the burn, and the next try sends it. It is signed
@@ -840,7 +840,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     await approveAs(mb.id, [1, 2]);
     storage.set("zf-vault", "{}");   // every plain save refuses
     notify();
-    await waitFor("the failed burn", () => /Could not save the used nonce/.test(t.banner?.text));
+    await waitFor("the failed burn", () => /Could not save signing progress/.test(t.banner?.text));
+    assert.match(t.banner.text, /approval is still saved here.*did not send its signature share/);
     assert.deepEqual([data.has(pathOf(mb) + "/shares/1"), !!(t.sec(gid, 1).nonces || {})[mb.id]],
       [false, true], "no share, and the nonce stays");
     storage.delete("zf-vault");
@@ -1198,7 +1199,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   assert.equal(t.expired(lateOne()), true, "a node refuses it 3 blocks before its height");
   assert.equal(t.needsMyApproval(gid, lateOne()), false);
   const seat = t.localSeats()[0];
-  await assert.rejects(t.approve(lateOne(), seat), /expired, so it was not approved/);
+  await assert.rejects(t.approve(lateOne(), seat), /expired, so it was not approved.*Check Activity/);
   Object.assign(t.ui, { send: false, pay: null, note: "", priority: false });
   await t.proposeAgain(lateOne());
   assert.equal(t.ui.send, true);
@@ -2006,12 +2007,13 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       t.setChain({ ...chainOf({ spendable: 1e8, pending: 0 }),
         cw: { createSpend: async () => { builds += 1; return JSON.stringify(reviewed); },
           sessionState: expiredAll, free() {} } });
-      const decodes = { REV1: 5, REV2: 6, REV3: 5 };
+      const decodes = { REV1: 5, REV2: 6, REV3: 5, NO_POOL: 5 };
       t.setZ({ ...fakeZ, inspect: (pczt, fvk) => {
         if (!(pczt in decodes)) return fakeZ.inspect(pczt, fvk);
         const fee = pczt === "REV3" ? 100000 : 10000;
+        const outputPool = pczt === "NO_POOL" ? undefined : "Orchard";
         return JSON.stringify({ sighash: "rr", tx_version: "V6", spends: [], fee,
-          lines: [{ kind: "output", who, value: decodes[pczt], memo_status: "empty" }],
+          lines: [{ kind: "output", pool: outputPool, who, value: decodes[pczt], memo_status: "empty" }],
           standard_fee: 10000, expiry_height: 4503456, txid: "revtx" });
       } });
       // Async steps draw the page later: they run with the page stub, the dialogs with the
@@ -2038,6 +2040,11 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         assert.equal(builds, 1, "one build for the review");
         t.ui.sendReview = { prep, note: "reviewed", priority: false };
         const shown = drawn();
+        t.ui.sendReview = { prep: { ...prep, t: { ...prep.t, pczt: "NO_POOL" } }, note: "reviewed" };
+        const withoutPool = textOf(drawn());
+        assert.match(withoutPool, /Privacy not verified/);
+        assert.doesNotMatch(withoutPool, /The chain does not show the recipients|Shielded on chain/);
+        t.ui.sendReview = { prep, note: "reviewed", priority: false };
         assert.match(textOf(shown), /decoded the transaction that it built/);
         assert.match(textOf(shown), /Network fee0/, "the decoded fee is the standard fee");
         assert.match(textOf(shown), new RegExp("The chain does not show the recipients, the "
@@ -3295,6 +3302,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         const stop = look({ ...open("hd2", "PA"), status: "cancelled", error: "Cancelled." });
         assert.match(stop.head, /^Payment stoppedNo device can approve, sign or send it\./,
           "headline: an error before any signing, after a sync");
+        assert.match(stop.head, /Payment cancelled\./);
         assert.deepEqual(stop.now, [], "a stopped payment has no step that waits");
         assert.ok(stop.step("Combined signature").className === "step bad"
           && textOf(stop.step("Combined signature")).startsWith("!"), "the stop mark stays");
@@ -3308,6 +3316,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           error: "Cancelled." })), "Cancelled", "a synced stop keeps the chip of its status");
         const unsure = /^Check the paymentThis page cannot tell whether a device sent it\. Check /;
         const failedSigned = { ...okA, id: "hd3", status: "failed", error: "Failed." };
+        assert.match(look(failedSigned).head, /payment failure was reported/);
         assert.match(look(failedSigned).head, unsure,
           "headline: an error after the signing started");
         assert.deepEqual(look(failedSigned).now, [],

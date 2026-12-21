@@ -92,6 +92,13 @@ try {
       await show(mode);
       assert.match(await review.locator(".privacy-badge").innerText(), badge);
       assert.match(await review.innerText(), detail);
+      const recipients = page.locator(".transaction-receipt .payee-item");
+      if (mode === "mixed") {
+        assert.match(await recipients.first().innerText(), /Shielded on chain/);
+        assert.match(await recipients.last().innerText(), /Public on chain/);
+      }
+      if (mode === "unclassified" || mode === "mismatch")
+        assert.match(await recipients.first().innerText(), /Unverified/);
       if (mode === "swap") assert.match(await page.locator(".payment-impact").innerText(), /Proposed swap deposit/);
       if (["public", "mixed"].includes(mode)) await capture(review, `${mode}-review-${width}`);
       await show(mode, true);

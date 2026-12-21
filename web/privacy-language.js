@@ -29,6 +29,30 @@ export function solBalancePrivacy(el, row) {
   return privacyBadge(el, "unknown");
 }
 
+function recipientMode(pool) {
+  if (pool === "Transparent") return "public";
+  if (pool === "Orchard" || pool === "Ironwood") return "shielded";
+  return "unknown";
+}
+
+// Only matched outputs count. Shielded change says nothing about recipients.
+export function recipientPrivacy(rows) {
+  const modes = new Set(rows.map(row => recipientMode(row.decodedPool)));
+  if (!modes.size || modes.has("unknown")) return "unknown";
+  return modes.size > 1 ? "mixed" : modes.values().next().value;
+}
+
+export function recipientVisibility(el, pool, proposed = false) {
+  const prefix = proposed ? "Proposal · " : "";
+  const mode = recipientMode(pool);
+  if (mode === "public") return el("p", { class: "small" },
+    prefix + "Public on chain · Anyone can see this address and amount.");
+  if (mode === "shielded") return el("p", { class: "small muted" },
+    prefix + "Shielded on chain · This address and amount are hidden.");
+  return el("p", { class: "small" },
+    "Unverified · This device cannot confirm whether this address and amount are public.");
+}
+
 export const ZEC_EXPOSURE = "Zcash shields recipient addresses and amounts on chain. The network "
   + "fee and expiry are public; a one-day expiry or priority fee can mark a Zigs payment. "
   + "Wallet devices and invite-link holders can read its balance and history.";

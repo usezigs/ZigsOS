@@ -99,7 +99,12 @@ export function pairPayees(payees, outputs, norm) {
     const i = left.findIndex(test);
     return i >= 0 ? left.splice(i, 1)[0] : null;
   };
-  for (const r of rows) r.ok = !!claim((l) => sameTarget(r, l, norm) && sameMemo(r, l));
+  for (const r of rows) {
+    const output = claim((l) => sameTarget(r, l, norm) && sameMemo(r, l));
+    r.ok = !!output;
+    // A pool supplied by the proposer is never evidence of visibility.
+    r.decodedPool = output?.pool ?? null;
+  }
   for (const r of rows.filter((x) => !x.ok)) {
     const l = claim((o) => sameTarget(r, o, norm));
     if (l) r.got = outputMemo(l);

@@ -88,6 +88,8 @@ try {
       const earlier = `Last checked: ${count} approval record${count === 1 ? "" : "s"}.`;
       const summary = await progress.innerText();
       assert.equal(await progress.locator(".approval-device").count(), current ? 3 : 0, name);
+      assert.equal(await progress.locator(".approval-quorum").count(), current ? 1 : 0, name);
+      if (!current) assert.match(summary, /Missing records cannot tell you which devices have approved/);
       assert.match(summary, current ? new RegExp(`${count} of 2`) : /Count unavailable/, name);
       assert.equal(summary.includes("Last checked:"), cached, name);
       assert.equal((await steps.nth(1).locator("h3").innerText()).includes("count unavailable"), !current, name);
@@ -132,6 +134,20 @@ try {
     await page.evaluate(() => globalThis.setApprovalFixture({ loaded: true }));
     assert.match(await progress.innerText(), /0 of 2/);
     assert.doesNotMatch(await progress.innerText(), /Last checked/);
+    if (width === 320) {
+      assert.equal(await drawer.locator(".approval-verify li").count(), 3);
+      for (const loaded of [false, true]) {
+        await page.evaluate(loaded => {
+          document.documentElement.style.fontSize = "200%";
+          globalThis.setApprovalFixture({ loaded });
+        }, loaded);
+        await settleOverview(page);
+        const wide = await drawer.evaluate(node => [...node.querySelectorAll(
+          ".approval-stage, .approval-policy, .approval-verify, .review-heading, .review-costs, .drawer-foot, .payment-stage-bar, .pay-status"
+        )].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => [n.className, n.scrollWidth, n.clientWidth]));
+        assert.deepEqual(wide, [], "Approval labels and checks fit at 200% root text");
+      }
+    }
     assert.deepEqual(errors, []);
     await context.close();
   }

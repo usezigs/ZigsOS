@@ -93,6 +93,10 @@ assert.deepEqual(pr.rows.map((x) => x.ok), [true, true]);
 assert.equal(pr.extra.length, 0);
 assert.equal(allPaid(pr.rows, pr.extra, 12), true);
 assert.equal(allPaid(pr.rows, pr.extra, 13), false, "the amounts must add up");
+const mixed = pair([{ to: A, amount: 5, decodedPool: "Orchard" }, { to: B, amount: 7 }],
+  [{ ...out(B, 7), pool: "Orchard" }, { ...out(A, 5), pool: "Transparent" }]);
+assert.deepEqual(mixed.rows.map(r => r.decodedPool), ["Transparent", "Orchard"]);
+assert.equal(pair([{ to: A, amount: 1, decodedPool: "Orchard" }], []).rows[0].decodedPool, null);
 // No memo proposed means no memo in the transaction. "" and null and a missing field are alike.
 for (const memo of [undefined, null, ""]) {
   assert.equal(pair([{ to: A, amount: 5, memo }], [out(A, 5)]).rows[0].ok, true);

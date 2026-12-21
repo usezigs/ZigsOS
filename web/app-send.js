@@ -40,7 +40,9 @@ import {
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
-import { DEVICE_CHANGE_PRIVACY, privacyBadge, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
+import {
+  DEVICE_CHANGE_PRIVACY, privacyBadge, privacyNotice, recipientPrivacy, recipientVisibility, ZEC_EXPOSURE,
+} from "./privacy-language.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
 import { paymentImpactView } from "./payment-impact.js";
@@ -1863,11 +1865,10 @@ const REVIEW_BAD = "The transaction that this browser built does not match the f
 const REQUEST_APPROVALS_KEY = "zec-request-approvals";
 
 // The engine decoded the transaction of `prep`, and it pays exactly its payees: null when not.
-function decodedMatch(prep) {
+function reviewedOutputs(prep) {
   const ins = inspectOf({ pczt: prep.t.pczt });
-  const ok = !!ins && !ins.error
-    && recipientCheck({ payees: prep.payees, amount: prep.t.amount }, ins).match === true;
-  return ok ? ins : null;
+  const check = recipientCheck({ payees: prep.payees, amount: prep.t.amount }, ins);
+  return check.match === true ? { ins, rows: check.rows } : null;
 }
 
 function reviewOutcome(review) {
@@ -1913,15 +1914,6 @@ function zcashReviewLesson(review, inline, ok, swapDeposit, details) {
   });
 }
 
-function reviewedZecVisibility(payees) {
-  const shielded = payees.filter(({ to }) => onNetwork(to)).length;
-  const transparent = payees.filter(({ to }) => transparentOnNetwork(to)).length;
-  if (!payees.length || shielded + transparent !== payees.length) return null;
-  if (transparent === 0) return "zec-shielded";
-  if (shielded === 0) return "zec-transparent";
-  return "zec-mixed";
-}
-
 // Keep the pending state on this review only, including the time before the
 // controller starts its write. A wallet change still discards the entire review.
 async function requestFromReview(review) {
@@ -1936,21 +1928,22 @@ async function requestFromReview(review) {
 function reviewDialog(inline = false) {
   const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
-  const ins = decodedMatch(prep), ok = !!ins;
-  const publicPayee = prep.payees.some((p) => transparentOnNetwork(p.to));
+  const outputs = reviewedOutputs(prep), ins = outputs?.ins, ok = !!ins;
+  const privacy = recipientPrivacy(outputs?.rows ?? []);
+  const publicPayee = outputs?.rows.some(row => row.decodedPool === "Transparent")
+    || (privacy === "unknown" && prep.payees.some(p => transparentOnNetwork(p.to)));
   const swapDeposit = publicPayee && prep.payees.length === 1 && swapDeadline(note) !== null;
   const extraTerms = inline && ok
     ? note && el("dl", { class: "kv" }, el("dt", {}, "Wallet note"), el("dd", {}, note))
     : reviewFacts(ins, note);
-  const visibilityRoute = ok ? reviewedZecVisibility(prep.payees) : null;
+  const visibilityRoute = { public: "zec-transparent", shielded: "zec-shielded", mixed: "zec-mixed" }[privacy];
   const visibility = () => visibilityRoute ? routeVisibilityPanel(visibilityRoute) : null;
-  const routeNotice = () => privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
-    ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
-    publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE);
-  const privacyDetails = () => [securityExplanation("payment-review"), el("p", { class: "small muted" }, publicPayee
+  const routeNotice = () => privacy === "shielded"
+    ? privacyNotice(el, "shielded", "Shielded · Zcash " + curNet().label, ZEC_EXPOSURE) : null;
+  const privacyDetails = () => [securityExplanation("payment-review"), el("p", { class: "small muted" }, privacy !== "shielded"
     ? "Wallet devices and anyone with the private invite link can read the payment and wallet note." : REVIEW_NOW)];
   const lesson = zcashReviewLesson(review, inline, ok, swapDeposit, () => [
-    inline ? visibility() : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
+    inline ? visibility() : null, routeNotice(), ...privacyDetails(),
   ]);
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
@@ -1965,7 +1958,9 @@ function reviewDialog(inline = false) {
   outcomeUncertain ? reviewOutcome(review) : null,
   !ok ? privacyNotice(el, "unknown", "Privacy not verified",
     "Privacy cannot be verified because the transaction check did not pass.")
-    : publicPayee ? el("p", { class: "callout warn", role: "note" },
+    : privacy === "unknown" ? privacyNotice(el, "unknown", "Privacy not verified",
+      "This device could not identify every recipient’s privacy. Check each address before continuing.") : null,
+  ok && publicPayee ? el("p", { class: "callout warn", role: "note" },
       "Public recipient: its address and amount are visible on chain. Transparent recipients cannot receive memos.") : null,
   ok ? inline ? null : el("p", { class: "callout ok" }, REVIEW_OK)
     : el("p", { class: "callout bad", role: "alert" }, REVIEW_BAD),
@@ -1975,7 +1970,7 @@ function reviewDialog(inline = false) {
     ok && !inline ? el("div", { class: "review-hero" }, el("span", { class: "label" }, "Leaves the wallet"),
       money(t.amount + ins.fee, "lg"), el("span", { class: "small muted" },
         "Includes recipient amounts and the network fee")) : null,
-    prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length, inline)),
+    prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length, inline, outputs?.rows[i]?.decodedPool)),
     extraTerms),
   el("section", { class: "payment-review-effects", "aria-label": "Payment effects and next steps" },
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
@@ -2084,13 +2079,14 @@ function reviewFacts(ins, note) {
     note ? [el("dt", {}, "Wallet note"), el("dd", {}, note)] : null);
 }
 
-function reviewRow(p, i, n, inline) {
+function reviewRow(p, i, n, inline, pool) {
   const label = el("span", { class: "label" }, n > 1 ? "Recipient " + (i + 1) : "Recipient");
   const amount = money(p.amount);
   return el("section", { class: "review-row" },
     inline ? el("div", { class: "send-recipient-heading" }, label, amount) : label,
     p.name ? el("p", { class: "small" }, zecName(p.name) + " gives this address:") : null,
     el("div", { class: "addr-full" }, addrGroups(p.to)), inline ? null : amount,
+    recipientVisibility(el, pool, true),
     memoRow("Memo", p.memo));
 }
 
@@ -2101,7 +2097,7 @@ export async function proposeReviewed(r) {
   const gid = state.gid, why = sendBlocker();
   if (why) throw new Error(why);
   const network = netName(state.g), required = state.g.t, devices = state.g.n;
-  const decoded = decodedMatch(r.prep);
+  const decoded = reviewedOutputs(r.prep)?.ins;
   if (!decoded) throw new Error(REVIEW_BAD);
   if (r.planRevision && r.planRevision !== JSON.stringify(effectiveWalletPlan(state.g))) {
     ui.sendReview = null; throw new Error("The wallet plan changed. Review the current payment terms again.");

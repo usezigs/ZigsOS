@@ -36,8 +36,8 @@ export function milestoneMark(stage) {
     pathLength: "100", fill: "none" }));
 }
 
-function approvalQuorum(confirmed, required, known) {
-  const ratio = known && Number.isInteger(required) && required > 0
+function approvalQuorum(confirmed, required) {
+  const ratio = Number.isInteger(required) && required > 0
     ? Math.min(1, confirmed / required) : 0;
   return el("span", { class: "approval-quorum", "aria-hidden": "true" },
     svg("svg", { class: "approval-quorum-ring", viewBox: "0 0 80 80", focusable: "false" },
@@ -109,10 +109,10 @@ export function ApprovalVisualization({ required, total, confirmed, previous, st
     "data-approval-summary": summary },
   el("div", { class: "approval-policy" },
     el("span", {}, "Approval rule"), el("strong", {}, required + " of " + total + " devices")),
-  el("div", { class: "approval-stage" },
-    approvalQuorum(confirmed, required, known),
+  el("div", { class: known ? "approval-stage" : "approval-stage unavailable" },
+    known ? approvalQuorum(confirmed, required) : null,
     el("div", { class: known ? "approval-count" : "approval-count unavailable" }, el("strong", {}, count),
-      el("span", {}, known ? "required approvals received" : "Approval records not available")),
+      known ? el("span", {}, "required approvals received") : null),
     lastChecked ? el("p", { class: "small muted" }, lastChecked) : null,
     showStage ? el("p", { class: "approval-current" }, stage.title) : null,
     isBusy ? el("p", { class: "small muted" }, "Checking approval records…") : null),
@@ -123,10 +123,11 @@ export function ApprovalVisualization({ required, total, confirmed, previous, st
     : el("div", { class: "approval-aggregate" },
       el("p", {}, known ? counted(confirmed, "approval record") + " received across " + counted(total, "device") + "."
         : "Individual approval records are unavailable."),
-      el("p", { class: "small muted" }, "Aggregate progress · no individual device status shown")),
+      el("p", { class: "small muted" }, known ? "Individual device status is not shown."
+        : "Missing records cannot tell you which devices have approved.")),
   el("p", { class: "approval-legend" },
     (individual ? "✓ Approval received · · Not received. Device positions are illustrative, not network connections. "
-      : "Approval records are shown as a count, not individual device status. ")
+      : "")
     + "Approvals do not mean the payment is signed, submitted or in a block."));
 }
 

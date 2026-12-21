@@ -156,6 +156,7 @@ export function stageHeadline(f) {
 // Guidance consumes the already-selected stage and verified participant facts. It never
 // authorizes an action, infers connectivity, or treats an unknown outcome as a failure.
 const PAYMENT_NEXT = new Map(Object.entries({
+  ended: "Check Activity for a previous submission before proposing again.",
   proving: "Keep the device building the proof open. Sending to the network is still a "
     + "separate step.",
   sendHere: "Next: choose Send to network. Then check Activity for block inclusion.",

@@ -75,13 +75,13 @@
   :is([data-copy-state="copied"],[data-result="copied"]) .symbol[data-icon="check"] svg {
     animation:zigs-icon-tick 260ms cubic-bezier(.22,1,.36,1) 1;
   }
-  .badge.ok::before, [data-status="confirmed"]::before {
+  .badge.ok::before {
     animation:zigs-icon-tick 320ms var(--ease) 1;
   }
 }
-.badge.ok::before, [data-status="confirmed"]::before { content:"✓ "; font-weight:700; }
-.badge.warn::before, [data-status="pending"]::before { content:"◷ "; }
-[data-status="signing"]::before { content:"◈ "; }
+.badge:is(.ok,.warn)::before { width:auto; height:auto; background:none; }
+.badge.ok::before { content:"✓"; font-weight:700; }
+.badge.warn::before { content:"◷"; }
 .dashboard-network[data-network-kind="testnet"] { border-style:dashed; }
 .dashboard-network[data-network-kind="mainnet"] { border-style:solid; }
 .symbol[data-icon] :is(.interface-glyph-body,.sidebar-glyph-body) { stroke-opacity:1; }

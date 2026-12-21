@@ -113,7 +113,43 @@
 .approval-review .transaction-receipt .leaves .money.lg { font-size:2.5rem; line-height:1.2; font-weight:450; }
 .approval-review .review-costs { padding-top:24px; }
 .approval-review .review-costs h3 { font-size:1rem; font-weight:500; }
-.approval-review .review-costs .lines { margin:16px 0; font-size:14px; }
+.approval-review .review-costs .lines { margin:16px 0; font-size:.875rem; }
+.approval-review .review-costs .lines>div>span:last-child { margin-inline-start:auto; text-align:end; }
+.approval-review .review-costs .lines>div { row-gap:4px; }
+.approval-review .receipt-execution .kv { grid-template-columns:minmax(0,8rem) minmax(0,1fr); }
+.approval-review .receipt-execution .kv :is(dt,dd) { font-size:.875rem; line-height:1.5; }
+.approval-review .drawer-body .hex { overflow-wrap:anywhere; user-select:all; }
+.approval-review .approval-stage.unavailable { grid-template-columns:minmax(0,1fr); }
+.approval-review .approval-stage.unavailable>* { grid-column:1; }
+.approval-review .approval-count.unavailable strong { font-size:1rem; line-height:1.4; }
+.approval-review .approval-policy strong { white-space:normal; }
+.approval-review .approval-visualization { overflow-wrap:anywhere; }
+.approval-review .approval-verify ol {
+  display:grid; gap:8px; padding-inline-start:1.4em; margin-block:12px; font-size:1rem; line-height:1.5;
+}
+.approval-review .approval-verify li::marker { color:var(--muted); font-variant-numeric:tabular-nums; }
+.approval-review .payment-stage-bar { font-size:.8125rem; line-height:1.5; }
+.approval-review .stage-position { display:none; }
+.approval-review .pay-status .outcome-copy { min-width:0; overflow-wrap:anywhere; }
+.approval-review .drawer-foot-recap { flex-basis:100%; overflow-wrap:anywhere; }
+.approval-review .drawer-foot-recap .money { white-space:normal; }
+.approval-review .drawer-foot-actions { margin-inline-start:auto; }
+.approval-review .transaction-receipt .leaves { display:grid; grid-template-columns:minmax(0,1fr); }
+.approval-review .transaction-receipt .leaves :is(.small,.label) { font-size:.875rem; line-height:1.5; }
+@media (max-width:600px) {
+  .approval-review .drawer-head .review-context { order:-1; flex-wrap:wrap; gap:8px; }
+  .approval-review .review-context .wallet-context-label { flex-basis:100%; }
+  .approval-review .review-context .wallet-context-label strong { overflow-wrap:anywhere; white-space:normal; }
+  .approval-review .drawer-head .review-heading { grid-template-columns:minmax(0,1fr); }
+  .approval-review .review-heading .receipt-payment-name { font-size:.875rem; line-height:1.45; }
+  .approval-review .payment-stage-step { flex-wrap:wrap; overflow-wrap:anywhere; }
+  .approval-review .stage-position { display:inline; color:var(--muted); margin-inline-start:auto; }
+  .approval-review .drawer-foot-recap strong>.small { flex-basis:100%; }
+  .approval-review .drawer-foot-actions { width:100%; }
+  .approval-review .drawer-foot-actions .btn { flex:auto; white-space:normal; }
+  .approval-review .pay-status[data-outcome-kind] { display:grid; grid-template-columns:minmax(0,1fr); }
+  .approval-review .pay-status .badge { white-space:normal; justify-self:start; }
+}
 .approval-review .review-funding-details { border-bottom:1px solid var(--pay-line); }
 .approval-review .review-funding-details .lines { margin-top:12px; }
 .approval-review .approval-verify {

@@ -17,7 +17,7 @@ import { deviceRosterKnown } from "./app-setup.js";
 import { guidedEnabled } from "./app-guided-setup.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import {
-  approvalKept, approve, broadcastTx, cancelPayment, ended, expired, expiryAt, expiryOf, finalizeTx,
+  approvalKept, approvalStop, approve, broadcastTx, cancelPayment, ended, expired, expiryAt, expiryOf, finalizeTx,
   heldApprovals, holdEnd, inspectOf, isLastKnownZcashBalance, landed, releaseHold,
   approvalChanged, noApproval, priorityTimes, proofStalled, proposeAgain, recipientCheck, resendTx,
   sendRefusal, signingLost, signingSeen, signingStarted, tooLate, firstApprovers, refusedFinal,
@@ -29,7 +29,7 @@ import { focusAfter, render } from "./app-loop.js";
 import { RESEND_MS, stageHeadline, stageStatus, paymentNextStep } from "./payment-model.js";
 import { statusPill } from "./app-status-pill.js";
 import { outcomePanel } from "./outcome-seal.js";
-import { privacyNotice } from "./privacy-language.js";
+import { privacyNotice, recipientPrivacy, recipientVisibility } from "./privacy-language.js";
 import { icon } from "./app-icons.js";
 import { localDevicesWarning } from "./app-local-devices.js";
 import { solStays, walletShown } from "./app-wallet.js";
@@ -171,7 +171,7 @@ const nameLine = (r) => typeof r.name === "string" && nameOf(r.name) === r.name
   ? el("p", { class: "small muted" }, el("strong", {}, zecName(r.name)),
     " This browser checks the name again when it approves.") : null;
 
-function recipientBox(ss, rc, proposalOnly) {
+function recipientBox(ss, rc, proposalOnly, verifiedRecipients) {
   // Payments proposed before batch payments have no list; only one still open for approval needs
   // the check.
   if (rc.match === null || (!rc.rows.length && ss.package)) return null;
@@ -181,6 +181,7 @@ function recipientBox(ss, rc, proposalOnly) {
         el("span", { class: "payee-end" }, money(r.amount), r.ok ? null
           : el("span", { class: "badge bad" },
             r.got === undefined ? proposalOnly ? "Not in the proposed transaction" : "Not in the transaction" : "Memo differs"))),
+      recipientVisibility(el, verifiedRecipients ? r.decodedPool : null, proposalOnly),
       copyBtn(r.to, "Copy recipient address"),
       nameLine(r), memoLines(r))),
     rc.rows.some((r) => r.memo) ? el("p", { class: "small faint" },
@@ -382,11 +383,12 @@ function sessionDrawer(ss) {
   const ins = inspectOf(ss), refused = ins && ins.error, rc = recipientCheck(ss, ins);
   const read = refused ? null : ins;
   const unmatchedSubmission = !!ss.broadcastTxid && read?.txid !== ss.broadcastTxid;
-  const privacy = unmatchedSubmission ? "unknown" : recipientPrivacy(read, rc);
   const record = ui.tab === "activity";
   const fromReview = ui.tab === "approvals" && ui.approvalHandoff?.gid === state.gid
     && ui.approvalHandoff.id === ss.id;
   const checkedReceipt = record && recordMatches(ss, read) && rc.match === true && rc.intoNew !== false;
+  const verifiedRecipients = record ? checkedReceipt : rc.match === true && !unmatchedSubmission;
+  const privacy = verifiedRecipients ? recipientPrivacy(rc.rows) : "unknown";
   const included = record && landed(ss);
   const proposalOnly = record && (!checkedReceipt || !included);
   const paymentView = record ? "record" : "approve";
@@ -417,8 +419,9 @@ function sessionDrawer(ss) {
           "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.")
           : included && !checkedReceipt ? el("p", { class: "callout warn small" },
             "A synced block holds the payment. This browser could not verify these terms for that transaction.") : null) : null,
+      privacy === "unknown" ? paymentPrivacy(privacy) : null,
       leavesHead(ss, read, proposalOnly, record || fromReview && rc.match === true),
-      guard(recipientBox, ss, rc, proposalOnly),
+      guard(recipientBox, ss, rc, proposalOnly, verifiedRecipients),
       paymentStageBar(ss, approvals),
       record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
       read && rc.match && !record ? paymentImpactView(el, {
@@ -427,8 +430,8 @@ function sessionDrawer(ss) {
           && ss.payees?.length === 1 && read.lines.some(l => isPayee(l) && l.pool === "Transparent"),
         balance: curChain()?.bal?.spendable,
         observedAt: isLastKnownZcashBalance(curChain()) ? null : curChain()?.balAt }) : null,
-      read ? guard(breakdown, read, ss) : null,
-      paymentPrivacy(privacy)),
+      read ? guard(breakdown, read, ss, proposalOnly) : null,
+      privacy === "unknown" ? null : paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
       !record && read && canApprove(ss, rc)
         ? contextualLesson("approval", { placement: "approve-zec", scope: `${state.gid}:${ss.id}:${read.txid}`,
@@ -488,10 +491,13 @@ function approvalReminder(ss) {
     return null;
   return el("section", { class: "approval-verify", "aria-label": "Verify before signing" },
     icon("approvals"), el("div", {}, el("h3", {}, "Verify before signing"),
-      el("p", {}, "Check the complete recipient address, amount, network and applicable fees. Only approve transactions you recognise.")));
+      el("ol", {},
+        el("li", {}, "Compare each full address with the intended recipient’s address."),
+        el("li", {}, "Check the total leaving this wallet, including the fee."),
+        el("li", {}, "Confirm the network is Zcash " + curNet().label + ".")),
+      el("p", {}, "Only approve transactions you recognise.")));
 }
 
-const SHIELDED_POOLS = new Set(["Orchard", "Ironwood"]);
 const RECIPIENT_PRIVACY = {
   shielded: ["shielded", "Shielded", "Recipient addresses and amounts are shielded on chain.", "Hidden"],
   public: ["public", "Public recipients", "Recipient addresses and amounts are visible on chain.", "Visible"],
@@ -500,16 +506,6 @@ const RECIPIENT_PRIVACY = {
   unknown: ["unknown", "Privacy not verified", "Privacy is not verified until this device checks the transaction "
     + "and recipients.", "Not verified"],
 };
-
-// Use the matched outputs of the local decoder. Shielded change says nothing about the recipients.
-function recipientPrivacy(read, rc) {
-  if (!read || rc.match !== true) return "unknown";
-  const payees = read.lines.filter(isPayee);
-  if (!payees.length || payees.some(l => l.pool !== "Transparent" && !SHIELDED_POOLS.has(l.pool)))
-    return "unknown";
-  const publicCount = payees.filter(l => l.pool === "Transparent").length;
-  return publicCount === 0 ? "shielded" : publicCount === payees.length ? "public" : "mixed";
-}
 
 function paymentPrivacy(privacy) {
   const [mode, label, detail] = RECIPIENT_PRIVACY[privacy];
@@ -547,7 +543,7 @@ const stopReason = (ss) => ss.error && ss.signed && !landed(ss)
 
 const technical = (ins) => el("details", { class: "small faint" },
   el("summary", {}, "Technical details"),
-  el("p", {}, "Signed message " + short(ins.sighash, 12) + " · " + ins.tx_version));
+  el("p", {}, "Signed message ", el("bdi", { class: "hex" }, ins.sighash), " · " + ins.tx_version));
 
 function paymentStageBar(ss, approvals) {
   const confirmed = landed(ss);
@@ -558,11 +554,13 @@ function paymentStageBar(ss, approvals) {
     ["Proposed", true], ["Approved", approved], ["Signed", signed],
     ["Submitted", submitted], ["Confirmed", confirmed],
   ];
-  return el("ol", { class: "payment-stage-bar", "aria-label": "Payment progress" },
-    stages.map(([label, done]) => el("li", {
+  const last = stages.findLastIndex(([, done]) => done);
+  return el("ol", { class: "payment-stage-bar", "aria-label": "Payment progress · Last recorded stage: " + stages[last][0] },
+    stages.map(([label, done], index) => el("li", {
       class: "payment-stage-step" + (done ? " is-done" : ""),
     }, el("span", { class: "payment-stage-dot", "aria-hidden": "true" }),
-    el("span", { class: "sr-only" }, done ? "Done: " : "Not recorded: "), label)));
+    el("span", { class: "sr-only" }, done ? "Done: " : "Not recorded: "), label,
+    index === last ? el("span", { class: "stage-position", "aria-hidden": "true" }, (last + 1) + " of " + stages.length) : null)));
 }
 
 // A cancelled or failed payment takes no more steps.
@@ -614,8 +612,8 @@ function leavesHead(ss, ins, proposalOnly, fromReview) {
   return el("div", { class: "leaves" + (fromReview ? " approval-handoff-ledger" : ""), "data-review": "amount" },
     el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
     money(t.leaves, "lg"),
-    el("span", { class: "small muted" }, "includes " + zecText(t.fee)
-      + (priorityTimes(ins) ? " priority fee" : " fee")),
+    el("span", { class: "small muted" }, (proposalOnly ? "Proposed total includes " : "includes ") + zecText(t.fee)
+      + (priorityTimes(ins) ? " ZEC priority fee" : " ZEC network fee")),
     el("span", { class: "small muted" },
       "Proposed by " + proposer(ss) + " · " + when(ss.createdAt)));
 }
@@ -648,7 +646,7 @@ function swapBlock(ss) {
     ...lines.map((line) => el("p", {}, line)));
 }
 
-function breakdown(ins, ss) {
+function breakdown(ins, ss, proposalOnly) {
   const t = decodedTotals(ins);
   const row = (label, zat, cls = "") => el("div", {}, el("span", { class: cls }, label),
     el("span", { class: "mono " + cls }, zecText(zat)));
@@ -656,11 +654,11 @@ function breakdown(ins, ss) {
   const spent = ins.lines.filter((l) => l.kind === "spend");
   return el("section", { class: "review-costs", "aria-label": "Payment amounts and costs",
     "data-review": "costs" },
-    el("h3", {}, "Amounts and network cost"),
+    el("h3", {}, proposalOnly ? "Proposed amounts and network cost" : "Amounts and network cost"),
     el("div", { class: "lines" },
       ins.lines.filter(isPayee).map((l) => row(payeeLabel(l), l.value)),
       row(feeLabel(ins), t.fee, "neg"),
-      el("div", { class: "total" }, el("span", {}, "Leaves the wallet"),
+      el("div", { class: "total" }, el("span", {}, proposalOnly ? "Proposed debit" : "Leaves the wallet"),
         el("span", { class: "mono" }, zecText(t.leaves)))),
     el("details", { class: "review-funding-details" }, el("summary", {}, "Funds used and change"),
       el("div", { class: "lines" },
@@ -781,10 +779,12 @@ function headline(ss, rejected, rc, approvals, checkedReceipt = null) {
   const current = checkedReceipt && !ss.checking && !state.pending && !state.sessionsFailed
     && !chain?.error && syncedHere();
   const confirmation = checkedReceipt === null ? null : current ? selected.stage === "landed" ? "on" : "off" : "unknown";
-  const panel = outcomePanel({ ...selected, next: guidance }, confirmation);
+  const detail = ss.error && selected.stage !== "landed"
+    ? selected.detail + " " + approvalStop(ss) : selected.detail;
+  const panel = outcomePanel({ ...selected, detail, next: guidance }, confirmation);
   panel.append(statusPill(stageStatus(selected.stage),
     { mine: selected.stage === "mine", word: selected.stage === "ended" ? "Expired" : undefined }));
-  if (panel.dataset?.outcomeKind === "attention" || ["sent", "sentUnsynced"].includes(selected.stage)) {
+  if (panel.dataset?.outcomeKind === "attention" || ["sent", "sentUnsynced", "ended", "landed"].includes(selected.stage)) {
     const activity = activityForPayment(ss);
     if (activity) panel.append(activity);
   }
@@ -997,9 +997,11 @@ export function txDetails(ss, record = false) {
   return el("section", { class: "receipt-execution", "aria-label": "Transaction identifier and execution details" },
     record ? el("h3", {}, "Transaction") : el("span", { class: "label" }, "Transaction"),
     falseId,
-    el("dl", { class: "kv", style: "grid-template-columns:110px minmax(0,1fr)" },
+    el("dl", { class: "kv" },
       el("dt", {}, record ? label + " ID" : "ID"),
       idValue(shownId, record ? "Copy " + label.toLowerCase() + " ID" : "Copy transaction ID"),
+      differsFromFinal && typeof final.txid === "string" && final.txid !== broadcastTxid ? [
+        el("dt", {}, "Prepared transaction ID"), idValue(final.txid, "Copy prepared transaction ID")] : null,
       distinctSubmission ? [el("dt", {}, "Submitted transaction ID"), idValue(broadcastTxid, "Copy submitted transaction ID")] : null,
       final && !record ? [el("dt", {}, "Size"), el("dd", {}, size)] : null),
     record && broadcastTxid ? el("div", { class: "receipt-explorer" },
