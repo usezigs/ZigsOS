@@ -11,7 +11,7 @@ import { IGNORED_NOTE } from "./signed.js";
 import { inbox, log, ready, showBanner, showDescriptionSaved, showError, state, ui } from "./app-state.js";
 import { counted, fmtZec, loadingWindow, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
-import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec } from "./app-keystore.js";
+import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec, vault } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL } from "./app-seats.js";
 import { inviteLink, senderNote } from "./app-links.js";
 import {
@@ -53,7 +53,8 @@ import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
   solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows, showPublicSide,
   solSetup,
-  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
+  canRetrySolLoad, solNotAdded, solObserveOverview, solPartError, solPartSetup, solRetry,
+  solSync, solTab, solTabOn, solUsdcUnits,
   plainAdded, plainLoading, plainNotAdded, plainOn, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
 } from "./app-sol.js";
@@ -147,7 +148,9 @@ function recoveredFileWallet(back) {
     el("h1", { id: "file-recovery-wallet", tabindex: "-1" }, verified ? state.g.name || "Recovered wallet" : "Verify your wallet"),
     el("p", { class: "callout " + (rejected ? "bad" : "warn"), role: "status" },
       verified ? "Wallet verified · Spending paused"
-        : rejected ? "This device could not be verified. Reopen the original recovery file."
+        : rejected ? "This device could not be verified. Reopen the original recovery file. "
+          + "Use the encrypted file you saved for device " + seat + " of this wallet. "
+          + "Check its wallet and device details before restoring. Keep the file and passphrase private."
           : "Checking the original wallet and device."),
     verified ? el("dl", { class: "kv restore-review-details" },
       el("dt", {}, "Wallet reference"), el("dd", {}, state.gid.slice(-10).toUpperCase()),
@@ -193,12 +196,14 @@ function networkNote() {
     : netConfirmed(state.gid) === network ? "Zigs is using " + name + ", the network confirmed by this wallet’s devices."
       : "Zigs is using " + name + ", the first network this browser recorded. This browser has no network confirmation for this wallet yet.";
   return el("div", { class: "callout bad", role: "alert" },
-    "The wallet record does not match the network recorded in this browser. " + scope
-    + " Confirm the network with the other people who use this wallet.");
+    (state.g.networkOmitted ? "The wallet record is missing its network. "
+      : "The wallet record does not match the network recorded in this browser. ") + scope
+    + " Confirm the network with the other people who use this wallet before sharing an address or paying.");
 }
 
 const NO_SIGNING_WALLET = "This wallet needs signatures, and this browser cannot check them. "
-  + "Use a current Chrome, Edge, Firefox or Safari.";
+  + "This check cannot tell whether your device still belongs to the wallet. "
+  + "Keep this browser’s data. Check the device list on another enrolled device or update this browser.";
 
 // Notes for a version 3 wallet: a seat of this browser that cannot sign, and ignored data.
 function signedNotes() {
@@ -1994,7 +1999,8 @@ function securityRecoveryTab(formed = true) {
       joinedAt: s?.at ? when(s.at) : "",
       address: checked === true ? "Address checked" : checked === false ? "Rejected address"
         : STAGE_LABEL[seatStage(id)],
-      zec: { has: !!held?.keyPackage, saved: local ? seatBackedUp(held || {}) || progress?.zecChecked : progress?.zecSaved,
+      zec: { has: !!held?.keyPackage, missing: formed && rosterKnown && local && !held?.keyPackage,
+        saved: local ? seatBackedUp(held || {}) || progress?.zecChecked : progress?.zecSaved,
         checked: progress?.zecChecked, reported: progress?.reported, restored: !!held?.restored,
         checkable: local && !!held?.keyPackage && checked === true },
       sol: scope === "none" ? null : { has: hasSol, ...part,
@@ -2016,13 +2022,16 @@ function securityRecoveryTab(formed = true) {
     } });
   const muted = signedMode(state.gid) && mine.find((i) => !canWriteAs(i));
   const facts = { walletId: state.gid, n: state.g.n, t: state.g.t, formed, signers, solScope: scope, rosterKnown,
-    passkeyConfirmed: passkeyProtected(),
+    passkeyConfirmed: passkeyProtected(), passkeyRecord: !!vault?.rec,
+    retrySolana: scope === "unavailable" && canRetrySolLoad() ? solRetry : null,
+    zecReady: f.zecReady,
     rosterIssue: state.seatReadIssue?.status, rosterNotice: deviceRosterReadNotice("panel-recovery"),
     blocked: f.blocked || (muted ? "This browser has no signing key for device " + muted
       + ". Restore that device’s recovery file." : ""),
     storageIssue: f.storageIssue, reportIssue: f.reportIssue,
     openSolana: hasSolanaSection() ? openWalletSection("solana") : null };
   return securityDashboard(facts, {
+    checkProtection: passkeyProtected,
     backup: (id, chain, ev) => chain === "sol" ? act(() => solBackup(id))(ev) : openBackup(id),
     check: (id, chain) => openBackupCheck(id, chain),
     setup: openWalletSection("overview"),
@@ -2076,7 +2085,13 @@ function settingsTab() {
     helpView(settingsRow("Replay setup guide", "Review wallet setup and optional recovery-file checks.",
       el("button", { class: "btn sm", type: "button", onclick: act(() => {
         beginGuided(state.gid, { replay: true }); ui.tab = "overview"; render();
-      }) }, "Open guide"))),
+      }) }, "Open guide")), id => {
+        ui.settingsNavOpen = true;
+        ui.tab = "recovery";
+        const target = id ? "security-signer-" + id + "-summary" : "security-signers";
+        focusAfter(deviceRosterKnown() ? target : "panel-recovery", true);
+        render();
+      }),
     settingsGroup("Advanced", technicalDetails()), labsSettings(),
     el("section", { class: "preferences-group preferences-group--danger", "aria-label": "Danger zone" },
       el("h3", {}, "Danger zone"),

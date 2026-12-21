@@ -576,7 +576,10 @@ export function lockView() {
     render();
   };
   const text = lockedVault.damaged
-    ? "The locked keys in this browser are damaged and cannot be opened."
+    ? "The locked keys in this browser are damaged and cannot be opened. "
+      + "Find the recovery file and separate passphrase for each device held here. "
+      + "Check them on another trusted browser before deleting anything. "
+      + "Clearing local data can permanently remove signing access, personal funds, chats and saved recipients."
     : "Use your passkey to unlock the protected wallet data already on this browser. "
       + "Your passkey provider may ask for a fingerprint, face, PIN or security key.";
   return el("div", { "data-glass": "card", class: "card empty lock-card",
@@ -590,11 +593,12 @@ export function lockView() {
       }, icon("key"), "Unlock"),
     unlockWaiting ? el("p", { class: "small muted", id: "unlock-wait", role: "status" },
       unlockSaid ? UNLOCK_WAIT : "") : null,
-    ui.forget ? null : el("p", { class: "small muted" },
+    ui.forget || lockedVault.damaged ? null : el("p", { class: "small muted" },
       "A recovery file and its passphrase restore an enrolled device’s access. Review the locked data before clearing this browser to restore."),
     ui.forget ? forgetBox()
       : el("button", { class: "btn ghost sm", type: "button", "data-key": "lost-passkey",
-        style: "scroll-margin-block-start:6rem", onclick: ask }, "Lost the passkey?"));
+        style: "scroll-margin-block-start:6rem", onclick: ask },
+      lockedVault.damaged ? "Review recovery and deletion" : "Lost the passkey?"));
 }
 
 function lockButton() {
@@ -639,7 +643,8 @@ export async function protectThisDevice(retryFocus = null) {
       try {
         if (hasBrowserBusinessProfile()) await ensureBusinessProfile(false);
       } catch {
-        showBanner("warn", "Browser protection is enabled. Business access could not be moved to the passkey. Check Business access before relying on it.");
+        showBanner("warn", "Browser protection is enabled. Business access could not be moved "
+          + "to the passkey. Open Settings and check Business access under This browser.");
       }
     }
     return passkeyProtected();
@@ -701,9 +706,11 @@ function skipProtectionConfirmation(context, onReady, allowed) {
       "data-key": "skip-confirm-" + context, "aria-describedby": description,
       onclick: accept }, "Continue without protection")));
 }
-const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open and save this "
-  + "device’s recovery files. Do not repeat locking over an incomplete saved copy; check the "
-  + "browser’s storage permissions before reopening Zigs.";
+const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open. A passkey record "
+  + "exists, but Zigs could not confirm that it protects all local data. "
+  + "Do not lock again over an incomplete copy. Check browser storage "
+  + "permissions before reloading. In Security & access, save and check each outstanding device "
+  + "file for Zcash and any Solana shares. A passkey alone cannot restore a lost share.";
 /** Only the verified vault reports protection. Explicit Skip grants setup entry, not encryption. */
 export function deviceProtection(context = "setup", onReady = null, requirePasskey = false) {
   const preparingDevice = context === "create-first" && outcomeFirst();
@@ -748,7 +755,15 @@ export function deviceProtection(context = "setup", onReady = null, requirePassk
       : !storageOk ? "Storage is unavailable. Keep this tab open, enable persistent browser storage, and retry before relying on it as a signing device."
         : "This browser cannot enable passkey protection. Use a supported browser or authenticator."
           + (skippable ? " Or choose Skip for now to review unprotected storage." : " You can close setup, or restore an existing device from its recovery file.")) : null,
-    protectionError ? el("p", { class: "callout bad", role: "alert" }, protectionError) : null);
+    protectionError ? el("p", { class: "callout bad", role: "alert" }, protectionError) : null,
+    supported && !protectionError ? null : el("details", { class: "security-explainer" },
+      el("summary", {}, "What can I use for a passkey?"),
+      el("p", { class: "small muted" }, "Open Zigs directly over HTTPS with browser storage enabled. "
+        + "Use an updated browser and a passkey provider or security key that supports PRF encryption. "
+        + "Set up a device PIN or biometrics if your provider requires it."),
+      supported ? el("button", { class: "btn ghost sm", type: "button", onclick: () => {
+        document.querySelector('[data-key="' + protectKey + '"]')?.focus();
+      } }, "Return to passkey setup") : null));
 }
 
 export function loadingView({ walletEntry = false } = {}) {
@@ -911,6 +926,26 @@ el("span", { class: "preference-label" }, el("span", { class: "preference-title"
   el("span", { class: "preference-description" }, "Manage devices, approvals and backups in Security.")),
 el("span", { class: "preference-chevron", "aria-hidden": "true" }, icon("forward")));
 
+function businessProtectionRow() {
+  if (globalThis.zigsPrivateSession || !passkeyProtected()) return null;
+  try {
+    if (!hasBrowserBusinessProfile()) return null;
+  } catch {
+    return settingsRow("Business access", "Could not read Business protection. Check browser storage.", null);
+  }
+  return settingsRow("Business access",
+    "Your wallet has passkey protection. Business access still uses this browser’s storage key.",
+    el("button", { class: "btn sm", type: "button", "data-key": "retry-business-protection",
+      onclick: act(async () => {
+        if (!passkeyProtected() || !hasBrowserBusinessProfile()) return;
+        await ensureBusinessProfile(false);
+        if (passkeyProtected() && !hasBrowserBusinessProfile()) {
+          focusAfter("browser-settings", true);
+          showBanner("info", "Business access moved to passkey protection in this browser.");
+        }
+      }, { requestedFocusKey: "browser-settings" }) }, "Retry Business protection"));
+}
+
 // The existing account, passkey and restore controls stay outside conversation screens.
 export function browserSettings(...extra) {
   const restoreInput = el("input", {
@@ -925,10 +960,11 @@ export function browserSettings(...extra) {
   const account = settingsDisclosure("Zcash messaging account", accountNote,
     guard(personalCard, () => restoreInput.click(), walletShown() ? "h4" : "h3"));
   account.addEventListener("toggle", () => { if (!account.open) resetPersonalPick(); });
-  return settingsGroup("This browser",
+  const group = settingsGroup("This browser",
     settingsRow(passkeyProtected() ? "Lock this browser" : "Browser protection",
       passkeyProtected() ? "Use your passkey to unlock again."
         : "Protect wallet data saved in this browser with a passkey.", lockButton()),
+    businessProtectionRow(),
     settingsDisclosure("Browser status", "Engine and connection details.",
       el("p", {}, document.getElementById?.("engine-text")?.textContent || "Status unavailable.")),
     ...browserPreferenceRows(),
@@ -938,6 +974,9 @@ export function browserSettings(...extra) {
       el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
         onclick: () => restoreInput.click() }, "Choose recovery file")),
     restoreInput, account);
+  group.setAttribute("tabindex", "-1");
+  group.setAttribute("data-key", "browser-settings");
+  return group;
 }
 
 export function settingsWorkspace() {
@@ -1237,6 +1276,12 @@ function chainPlan(from, network) {
 // The parts of the dialog. The ids are the ones that the tests and the harness fill.
 const draftName = (draft) => draft.name?.trim() || (draft.ownership === "shared" ? "Shared wallet"
   : draft.ownership === "personal" ? "My wallet" : "Treasury");
+function nameNotice(draft) {
+  const name = draftName(draft);
+  const duplicate = state.groups.some(g => g.name?.trim().toLowerCase() === name.toLowerCase());
+  if (duplicate) return "A saved wallet already uses “" + name + "”. Choose a distinct name to tell them apart.";
+  return draft.name?.trim() ? "" : "If left blank, this wallet will be called “" + name + "”.";
+}
 const names = (from) => [nameField("my-name", "", from ? undefined : ui.createDraft?.label),
   el("label", { class: "field" }, el("span", {}, from ? "New wallet name" : "Wallet name"),
     el("input", { class: "input", id: "g-name", name: "name", maxlength: "40",
@@ -1249,7 +1294,9 @@ const number = (label, id, name, value, note) => el("label", { class: "field" },
 const counts = (n0, t0, note) => el("div", { class: "two" },
   number("Devices", "g-n", "n", n0, note), number("Approvals needed", "g-t", "t", t0, note));
 // Presentation controls for the same numeric fields; the form keeps its existing validation.
-function ruleCounter(label, id, name, value, help) {
+function ruleCounter(label, id, name, value) {
+  const help = globalThis.zigsFileSetup ? "Fixed at 2 for file setup."
+    : name === "n" ? "1 to 7 devices." : "1 to the device count.";
   const input = el("input", { class: "input", id, name, type: "number", min: globalThis.zigsFileSetup ? "2" : "1", max: globalThis.zigsFileSetup ? "2" : "7",
     readonly: !!globalThis.zigsFileSetup, value: String(value), "aria-describedby": id + "-help margin-text" });
   const adjust = (amount) => () => {
@@ -1521,7 +1568,9 @@ async function createFromDraft() {
     if (error.code === "price_changed") await refreshPlanCampaign();
     if (error.code === "payment_pending" && planCheckoutInvoice()) showPlanCheckout();
     else if (ui.create && ui.createDraft === d) {
-      const message = error.message || "Wallet setup could not start. Try again.";
+      const message = error.message || (review?.action === "checkout"
+        ? "Could not confirm checkout. Review your plan and payment status before retrying."
+        : "Could not confirm wallet creation. Your choices are still here. Check your saved wallets before retrying.");
       ui.createError = message;
       focusAfter("create-error", true);
     } else throw error;
@@ -1644,10 +1693,9 @@ const advancedRule = (lines) => el("div", {},
       setupProtectionReady() && !passkeyProtected() && !protectionUnverified()
         ? el("p", { class: "callout warn small", role: "status" }, unprotectedWarning(ui.walletPlanKind === "business")) : null),
     el("div", { class: "threshold-controls" },
-      el("div", { class: "threshold-counter-pair" }, ruleCounter("Devices", "g-n", "n", ui.createDraft?.n ?? 3,
-        "Devices sharing control."),
-      ruleCounter("Approvals needed", "g-t", "t", ui.createDraft?.t ?? 2,
-        "Approvals required for each payment.")),
+      el("div", { class: "threshold-counter-pair" },
+        ruleCounter("Devices", "g-n", "n", ui.createDraft?.n ?? 3),
+        ruleCounter("Approvals needed", "g-t", "t", ui.createDraft?.t ?? 2)),
       el("div", { class: "threshold-result" }, lines.rule, lines.margin, lines.ack),
       el("details", { class: "setup-threshold-info" },
         el("summary", {}, icon("info"), el("span", {}, "How approvals work"), icon("chevronDown")),
@@ -1738,7 +1786,7 @@ function hardwareSetupChoice() {
   el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, icon("key")),
   el("span", {}, el("strong", {}, "Hardware wallet preview"),
     el("span", { class: "muted", id: "hardware-entry-hint" },
-      "Pair this desktop, your phone, and a Ledger Flex.")),
+      "Pair a phone and Ledger Flex using a desktop browser with WebHID, such as Chrome.")),
   icon("chevronRight"));
 }
 async function openHardwareExamples(event) {
@@ -1747,14 +1795,15 @@ async function openHardwareExamples(event) {
   opener.disabled = true;
   let examples;
   try {
-    const { hardwareReviewExamples } = await import("./hardware-review-examples.js");
+    const { hardwareReviewExamples } = await hardwarePreview.loadReviewExamples();
     if (!opener.isConnected || ui.intentEntry !== "ownership") return;
     examples = hardwareReviewExamples({ singleScreen: true });
   } catch {
     if (!opener.isConnected) return;
+    opener.textContent = "Retry loading examples";
     opener.parentElement.querySelector(".hardware-review-load-error")?.remove();
     opener.after(el("p", { class: "callout bad hardware-review-load-error", role: "alert" },
-      "Couldn’t load the examples. Reload the page and try again."));
+      "Couldn’t load the examples. Check your connection and try again here."));
     return;
   } finally {
     opener.disabled = false;
@@ -1855,7 +1904,10 @@ function rulePreview(n, t, valid = ruleOk(n, t)) {
   diagram?.setAttribute("aria-hidden", "true");
   return el("div", { class: "intent-rule-preview", "data-rule-preview": valid ? n + ":" + t : "invalid", role: "status" },
     el("strong", {}, valid ? t + " of " + n + (n === 1 ? " device" : " devices") + " required" : BAD_RULE),
-    diagram, valid ? el("p", { class: "small muted" }, "Example approvals") : null);
+    diagram, valid ? el("p", { class: "small muted" }, "Example approvals") : null,
+    valid && n > 1 ? el("p", { class: "small muted" }, "All " + n + " devices must join setup. "
+      + (t === n ? "If one is unavailable, payments pause." : "If one is unavailable later, "
+        + (t === 1 ? "one remaining device can approve." : t + " others can still approve."))) : null);
 }
 
 function approvalChoice(key, title, detail, checked, choose, threshold) {
@@ -1931,8 +1983,8 @@ function ruleStep(lines) {
     personal ? [
       el("div", { class: "intent-rule-configuration" }, rulePreview(d.n, d.t),
         el("div", { class: "intent-rule-counts", hidden: !d.custom },
-          ruleCounter("Devices", "g-n", "n", d.n, "Devices that can approve."),
-          ruleCounter("Approvals needed", "g-t", "t", d.t, "Required for each payment."))),
+          ruleCounter("Devices", "g-n", "n", d.n),
+          ruleCounter("Approvals needed", "g-t", "t", d.t))),
       el("div", { class: "intent-rule-notice" }, lines.margin, lines.ack)]
       : el("div", { class: "intent-policy-details" },
         needsMarginAck(d.n, d.t) ? lines.ack : null,
@@ -1987,7 +2039,9 @@ function reviewStep() {
     el("div", { class: "intent-review-overview" },
       outcomeFirst() ? el("label", { class: "field intent-review-name" }, "Wallet name",
         el("input", { class: "input", id: "g-name", maxlength: "40", value: d.name ?? "", readonly: nameLocked,
+          "aria-describedby": "wallet-name-note",
           placeholder: draftName({ ...d, name: "" }), autocomplete: "off" })) : null,
+      el("span", { class: "small muted", role: "status", id: "wallet-name-note" }, nameNotice(d)),
       outcomeFirst() ? el("label", { class: "field intent-review-name" }, "Name this device",
         el("input", { class: "input", id: "my-name", maxlength: "40", value: d.label ?? "",
           placeholder: "Everyday device", autocomplete: "off" })) : null,
@@ -2185,6 +2239,8 @@ function newDialog() {
         if (d.custom && ruleOk(n, t)) { d.n = n; d.t = t; }
       } else if (id === "g-name" && (at === 0 || at === 2 || at === 3)) {
         d.name = ev.target.value;
+        const notice = form.querySelector("#wallet-name-note");
+        if (notice) notice.textContent = nameNotice(d);
       } else if (id === "my-name" && (at === 0 || at === 2 || at === 3)) {
         d.label = ev.target.value;
       }

@@ -121,7 +121,7 @@ const withRaw = (change, show) => {
 };
 {
   const tree = withRaw((raw) => ({ soldone: { 1: raw.soldone[1] } }), security);
-  assert.match(notes(tree), /Solana · Status is still being read or setup is unfinished\./,
+  assert.match(notes(tree), /SOL and USDC · Checking Solana or waiting for setup to finish\./,
     "a part that sets up has its own scope");
   assert.equal(review(tree).length, 1, "with a button to the Solana section");
   assert.equal(key(tree, "security-check-1-sol").attrs.disabled, "",
@@ -163,7 +163,7 @@ const SAME_RULE = /Zcash \+ Solana · same approval rule/;
   assert.deepEqual(chains(tree), ["Zcash · Solana", "Zcash · Solana", "Zcash · Solana"]);
   assert.match(text(one(tree, (n) => n.className === "security-overview")), SAME_RULE,
     "the signing rule covers both chains");
-  assert.equal(notes(tree).includes("Solana ·"), false, "a ready part has no scope note");
+  assert.equal(notes(tree).includes("SOL and USDC ·"), false, "a ready part has no scope note");
   assert.equal(review(tree).length, 0);
   for (const id of [1, 2, 3]) {
     assert.equal(status(tree, id), "No save or check recorded", "device " + id +
@@ -204,6 +204,20 @@ await t.putSec(gid, 1, { sol: { ...t.sec(gid, 1).sol, backupSaved: true } });
 assert.equal(status(security(), 1), "Save recorded · file unchecked",
   "a saved file is not a checked file");
 assert.match(diagnostics(), /^Solana backup files not saved: 2$/m);
+{
+  const { helpView } = await import("../app-help.js");
+  const before = globalThis.document;
+  globalThis.document = recording(before);
+  try {
+    let selected;
+    const panel = helpView(null, id => { selected = id; });
+    const link = key(panel, "help-backup-2");
+    assert.match(text(link), /Review Device 2 .*Solana backup/);
+    await click(link);
+    assert.equal(selected, 2);
+    assert.doesNotMatch(diagnostics(), /Review Device/);
+  } finally { globalThis.document = before; }
+}
 await markBackupChecked(gid, 1, "sol");
 {
   const tree = security();
@@ -253,7 +267,7 @@ noSolana(security(), "a testnet wallet with no start");
 beginGuided(t.state.gid, { solExpected: true });
 {
   const tree = security();
-  assert.match(notes(tree), /Solana · Status is still being read or setup is unfinished\./,
+  assert.match(notes(tree), /SOL and USDC · Checking Solana or waiting for setup to finish\./,
     "a wallet that expects Solana and has no start has the scope of a part that sets up");
   assert.equal(review(tree).length, 1, "a testnet wallet has its button to the Solana section");
 }

@@ -121,11 +121,14 @@ export async function boot() {
   if (db) sdb = wrapStore(db);
   if (user) { me = await user.id(); canWrite = await user.can("data.write"); }
   if (!db) {
-    showBanner("bad", "The group server is not available. Reload the page, or try again later.");
+    showBanner("bad", "The group server is not available. Joining and device updates are paused. "
+      + "Keep your private invite. Check your connection and reopen the full link when online.");
     return;
   }
-  if (!me) showBanner("bad", "This browser cannot tell who you are, so you cannot join.");
-  if (canWrite === false) showBanner("bad", "This page is read-only here. You cannot take part.");
+  if (!me) showBanner("bad", "This browser could not identify this device, so it cannot join. "
+    + "Open the private invitation directly in a browser with site storage enabled.");
+  if (canWrite === false) showBanner("bad", "This page is read-only here. You cannot join "
+    + "or send approvals. Check write access before opening the invitation again.");
   if (!storageOk) showBanner("bad", "This browser does not let the page save your key share. Keep this tab open, and use Back up.");
   // The server keeps each wallet apart, so this browser opens the wallets it has keys for.
   for (const id of [...Object.keys(gkeys), ...Object.keys(chats.list)]) {
@@ -155,6 +158,7 @@ export function cleanGroup(id, d) {
   const g = {
     ...d, id, name: typeof d.name === "string" ? d.name : "Wallet", unreadable: !validWallet(d),
     ...pinNetwork(id, d),
+    networkOmitted: d.network == null || d.network === "",
   };
   if (globalThis.zigsTorWallet && g.network !== globalThis.zigsTorWallet.network) return { ...g, unreadable: true };
   if (!signedMode(id)) return g;

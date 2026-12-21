@@ -121,6 +121,9 @@ async function checkSetupPresentation(page, interrupted) {
   await checkDeviceProgress(page, ["Test keys saved", "Test keys saved", "Test keys saved"]);
   await button(page, "Set up recovery").press("Enter");
   await checkStageFocus(page, "Save your recovery file");
+  await showSetupFixture(page, { stage: "recovery-check", verifiedNetworks });
+  await checkStageFocus(page, "Check your saved file");
+  await page.getByText(/Use zigs-test-(desktop|phone)\.zigsbackup/).waitFor();
   await showSetupFixture(page, { stage: "recovery-rehearsal", verifiedNetworks });
   await checkStageFocus(page, "Checking recovery on both devices");
   assert.equal(await finish.count(), 0);
@@ -164,6 +167,9 @@ async function pair(page) {
   await page.evaluate(() => globalThis.unplugProbe());
   await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
   await checkStageFocus(page, "Connect your Ledger");
+  const steps = page.getByRole("list", { name: "Ledger connection steps" });
+  assert.deepEqual((await steps.getByRole("listitem").allInnerTexts()).map(text => text.split(" ")[0]),
+    ["Connect", "Open", "Select"]);
   await checkSetupStep(page, "Devices");
   assert.equal(await page.getByText("Detected", { exact: true }).count(), 0);
   await button(page, "Connect Ledger").click();
@@ -230,6 +236,7 @@ async function saveRecovery(page, passphrase, role) {
   const download = await downloading;
   await header(page, "Check your saved file").waitFor();
   assert.equal(download.suggestedFilename(), "zigs-test-" + role + ".zigsbackup");
+  await page.getByText("Use " + download.suggestedFilename(), { exact: false }).waitFor();
   const buffer = await readFile(await download.path());
   assert.equal(JSON.parse(buffer).kind, "zigs-backup");
   assert.doesNotMatch(buffer.toString(), /keyPackage|receivingAddressesHash|software-seat/);

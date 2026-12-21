@@ -117,6 +117,11 @@ try {
       await page.evaluate(() => globalThis.inviteCopyFixture.draw());
       await completeCopy(page, 2);
       await checkFallback(linkField, 2);
+      await linkField.evaluate(node => node.setSelectionRange(0, 0));
+      assert.ok(await linkField.evaluate(node => node.selectionStart === node.selectionEnd));
+      await dialog.getByRole("button", { name: "Select entire link" }).press("Enter");
+      await checkFallback(linkField, 2);
+      assert.match(await dialog.locator("#setup-qr-warning").innerText(), /Check the recipient/);
       await capture("same-wallet-fallback");
       await linkField.press("Escape");
       await dialog.waitFor({ state: "hidden" });

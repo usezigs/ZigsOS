@@ -50,12 +50,13 @@ try {
       }, { scenario, theme });
       assert.deepEqual(source, { network: scenario.effective, mismatch: scenario.mismatch,
         first: scenario.first, confirmed: scenario.confirmed });
-      const warning = page.getByRole("alert").filter({ hasText: /The store shows another network|The wallet record does not match/i });
+      const warning = page.getByRole("alert").filter({ hasText: /The store shows another network|The wallet record (does not match|is missing)/i });
       if (scenario.mismatch) {
         await warning.waitFor();
         const copy = await warning.innerText();
         if (baseline) assert.match(copy, /first this browser saw/);
         else {
+          assert.match(copy, scenario.reported ? /does not match/ : /is missing its network/);
           assert.match(copy, new RegExp("Zcash " + (scenario.effective === "mainnet" ? "Mainnet" : "Testnet")));
           if (scenario.confirmed) assert.match(copy, /network confirmed by this wallet’s devices/);
           else assert.match(copy, /first network this browser recorded.*has no network confirmation/i);

@@ -124,6 +124,12 @@ assert.ok(lock && !isOff(lock), "Lock with a passkey is on without Web Locks");
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: fakePasskey() });
 await lockWithPasskey();
 assert.equal(passkeyProtected(), true, "the review uses an actually saved and checked empty vault");
+storage.set("zf-business-vault", JSON.stringify({ v: 1, cred: "browser-storage",
+  salt: "example", iv: "example", box: "example" }));
+assert.match(text(withDocument(browserSettings)), /Business access still uses this browser/);
+assert.ok(button(withDocument(browserSettings), "Retry Business protection"));
+storage.delete("zf-business-vault");
+assert.equal(button(withDocument(browserSettings), "Retry Business protection"), undefined);
 assert.equal("disabled" in continueOf(reviewTree()).attrs, false);
 for (const served of [true, false, null]) {
   for (const choice of [undefined, true, false]) {

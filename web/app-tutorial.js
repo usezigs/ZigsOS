@@ -75,7 +75,7 @@ const DIAGRAMS = {
   approval: { caption: "Example: any 2 of 3 approvals", nodes: [
     ["approvals", "Everyday phone", "Approval 1"], ["approvals", "Second device", "Approval 2"],
     ["phone", "Reserve device", "Available if needed"]],
-    note: "With a 2 of 3 rule, two devices can approve while one is unavailable." },
+    note: "All three join setup and check the address. With a 2 of 3 rule, two devices can approve while one is unavailable." },
   backup: { caption: "Keep each device recoverable", nodes: [
     ["phone", "Key share", "On your device"], ["lock", "Encrypted file", "Saved separately"],
     ["key", "Passphrase", "Kept apart from the file"]],
@@ -103,7 +103,7 @@ const DIAGRAMS = {
   ready: { caption: "Your independent devices are ready", nodes: [
     ["phone", "Everyday device", "Use normally"], ["devices", "Second device", "Use together"],
     ["security", "Reserve device", "Store safely"]],
-    note: "Use your two everyday devices together. If one becomes unavailable, your reserve device can help you access the wallet." },
+    note: "Keep the reserve device separate. Check periodically that it unlocks and opens this wallet. If an everyday device is unavailable, connect the reserve to approve with the other device. A recovery file restores a share and cannot approve by itself." },
 };
 
 export function tutorialDiagram(kind, { number = null, devices = [], rule = null,
@@ -248,7 +248,7 @@ export function setupArrangement(n, t, kind = "rule", labels = {}) {
     walletName: labels.name || (labels.ownership === "personal" ? "My wallet" : "Your shared wallet"),
     devices: Array.from({ length: n }, (_, i) => ({
       label: i === 0 ? labels.label || "This device" : "Device " + (i + 1),
-      detail: labels.compact ? null : "This device’s piece",
+      detail: labels.compact ? null : "Proposed signing device",
     })),
   });
   diagram.className += " setup-arrangement";

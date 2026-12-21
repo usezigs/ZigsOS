@@ -27,7 +27,7 @@ import { activityLog } from "./app-wallet.js";
 import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, plainOn, privateAvailability, privateDisclosure, privatePlanned,
   SOL_DISCLOSURE, sol, recheckPrivateSetup, solError, solLoad, solLoading, solOn, solPlanned,
-  solServed, solSetup,
+  canRetrySolLoad, recheckSolService, solRetry, solServed, solSetup,
 } from "./app-sol.js";
 import { quickCode, setupStage } from "./setup-model.js";
 import { RAIL_ORDER, railStage, SETUP_RAIL, setupHeader } from "./setup-wizard.js";
@@ -101,7 +101,8 @@ export function setupQrDialog() {
     el("div", { class: "setup-qr-instruction" },
       copy ? null : onboardingCue(el, "phone-invitation", "devices", "phone"),
       el("p", { class: "small muted", id: "setup-qr-warning" }, copy
-        ? "Your browser could not copy automatically. Select the text below and send it only to the device or person you intend to join."
+        ? "Your browser could not copy automatically. Check the recipient before copying. "
+          + "Send this only to the device or person you intend to join. Anyone with the link can read wallet information."
         : "Scan on your new device and open in its regular browser. "
           + "Share privately. Anyone with this code can read wallet information, interrupt setup, "
           + "or join an open slot. Keep it out of photos and public screens.")),
@@ -113,6 +114,13 @@ export function setupQrDialog() {
         readonly: true, "data-key": "setup-manual-invitation", "data-first-focus": "",
         onfocus: (ev) => ev.currentTarget.select(),
         onclick: (ev) => ev.currentTarget.select() }, text)) : null,
+    copy ? el("button", { class: "btn", type: "button", "aria-describedby": "setup-qr-warning",
+      "data-key": "setup-select-invite", onclick: event => {
+        if (!currentSetupInvite(invite)) return;
+        const field = event.currentTarget.closest("section").querySelector("textarea");
+        field.focus();
+        field.select();
+      } }, copy === "message" ? "Select entire message" : "Select entire link") : null,
     copy ? null : el("p", { class: "small muted setup-qr-wait", role: "status" },
       seat ? el("span", { class: "ring-dots", "aria-hidden": "true" }) : null, seat
       ? "Waiting for the next device to join. Keep this screen open."
@@ -150,10 +158,12 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
   const shared = f.ownership === "shared";
   const open = known ? seatIds().find((i) => !state.seats[i]) : undefined;
   const sharedBrowser = mine.length > 1;
-  const confirmed = confirmedBy(safetyNo()), complete = f.protocolReady && !f.blocked;
+  const number = safetyNo(), confirmed = confirmedBy(number), complete = f.protocolReady && !f.blocked;
+  const matched = i => mine.includes(i) ? !!number && sec(state.gid, i)?.confirmed === number
+    : confirmed.includes(i);
   const connect = phase === "connect";
   const waiting = f.blocked || complete ? [] : seatIds().filter((i) => phase === "verify"
-    ? !confirmed.includes(i) : phase === "prepare" ? seatStage(i) < 5 : !state.seats[i]);
+    ? !matched(i) : phase === "prepare" ? seatStage(i) < 5 : !state.seats[i]);
   const roleName = (i) => shared ? "Participant " + i : "Device " + i;
   const rowName = (i, here) => shared && here && !sharedBrowser ? "You" : roleName(i) + (here ? " · You" : "");
   return el("section", { class: "setup-wallet-status surface-quiet", "data-setup-phase": phase,
@@ -168,16 +178,17 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
     el("ul", { class: "setup-device-list", "aria-label": shared ? "Wallet participants" : "Participating devices" }, seatIds().map((i) => {
       const here = mine.includes(i), target = joining && i === open, seated = !!state.seats[i];
       const stage = seatStage(i);
-      const pending = !f.blocked && !complete && (target || here && (phase === "connect"
-        || phase === "verify" && !confirmed.includes(i) || phase === "prepare" && stage < 5));
+      const pending = known && !f.blocked && !complete && (target || here && (phase === "connect"
+        || phase === "verify" && !matched(i) || phase === "prepare" && stage < 5));
       const status = !known ? state.seatReadIssue ? seated ? "Last read" : "Status unverified"
         : "Reading device details…"
         : !seated ? target ? "This device · Not joined" : "Waiting to join"
-        : phase === "verify" ? confirmed.includes(i) ? "Matching number reported" : "Awaiting code comparison"
+        : phase === "verify" ? here ? matched(i) ? "Confirmed here" : "Compare and confirm here"
+          : matched(i) ? "Match reported by device" : "Awaiting device report"
           : complete ? "Wallet checked" : stage === 5 ? "Zcash address checked"
             : stage >= 3 ? "Preparing wallet" : "Joined";
       const checked = known && seated && !f.blocked && (connect
-        || (phase === "verify" ? confirmed.includes(i) : complete || stage === 5));
+        || (phase === "verify" ? matched(i) : complete || stage === 5));
       return el("li", { class: "setup-device-row" + (here || target ? " active-device" : "")
         + (pending ? " setup-device-pending" : ""),
       "data-device-seat": String(i), "data-device-role": i === 1 ? "initiator" : "joiner",
@@ -190,7 +201,7 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
       el("div", {}, el("strong", {}, rowName(i, here)),
         el("span", { class: "small muted setup-device-label" + (state.seats[i]?.name ? "" : " setup-device-label-generic"),
           title: state.seats[i]?.name || null }, state.seats[i]?.name
-          || (here ? "This browser" : seated ? "Device joined" : "Open place"))),
+          || (!known ? "Checking device" : here ? "This browser" : seated ? "Device joined" : "Open place"))),
       el("span", { class: "small setup-device-state" }, status));
     })),
     el("p", { class: "small muted" }, phase === "verify"
@@ -298,6 +309,7 @@ export function guidedSetupView(notices = []) {
     f.blocked ? el("div", { class: "callout bad", role: "alert", tabindex: "-1",
       "data-key": "stop-setup" },
       "Setup stopped at " + railStage(f.index).name + ". " + f.blocked,
+      stopReports(),
       el("p", { class: "small" }, "Stop here. Do not send funds or continue with mismatched devices. "
       + "After checking the cause with all devices, create a new wallet if the safety number or address differs."),
       newWalletButton()) : null,
@@ -443,7 +455,8 @@ function guidedVerify(f) {
 function verificationWaiting() {
   const no = safetyNo();
   const local = confirmSeatsOf().filter((i) => sec(state.gid, i).confirmed !== no);
-  if (local.length) return "This browser still needs you to compare and confirm the actual number on every device. "
+  if (local.length) return "Confirm here for " + local.map(i => "device " + i).join(", ")
+    + " after comparing the number on every device. "
     + "A remote report cannot replace your confirmation here.";
   const waiting = seatIds().filter((i) => !confirmedBy(no).includes(i));
   return waiting.length ? "Waiting for " + waiting.map(seatLabel).join(", ")
@@ -496,6 +509,22 @@ function privatePausedDetail(status, zecReady) {
     : "Private Solana is unavailable on this server.";
 }
 
+function setupServiceRetry() {
+  const status = ui.solServiceStatus;
+  const unavailable = status === 404 || status === 503;
+  const message = solError ? "Solana could not load in this browser."
+    : unavailable ? "This server is not providing Solana setup."
+    : status === "timeout" ? "The Solana connection check timed out."
+    : status === 401 || status === 403 ? "Sign in to check Solana availability."
+    : "Could not read the Solana configuration. Check your connection.";
+  const retry = solError ? canRetrySolLoad() && solRetry
+    : !globalThis.zigsTorWallet && recheckSolService;
+  return el("div", { class: "setup-preparation-retry" },
+    el("p", { class: "small muted" }, message + " Keep this wallet and its existing keys."),
+    el("button", { class: "btn", type: "button", "data-key": "retry-sol-service",
+      onclick: retry || (() => location.reload()) }, retry ? "Check Solana again" : "Reload to retry connection"));
+}
+
 function guidedPrepare(f) {
   if (f.solWanted && !sol && !privatePlanned()) solServed();
   const c = setupCounts(), [keyStage, keyText] = keyStep(c), [addressStage, addressText] = addrStep(c);
@@ -541,15 +570,13 @@ function guidedPrepare(f) {
       el("button", { class: "btn", type: "button", "data-key": "retry-private-setup",
         onclick: recheckPrivateSetup }, "Check Solana again"))
       : automatic ? null : zcashOption,
-    unavailable && !f.privateUnavailable ? el("div", { class: "setup-preparation-retry" },
-      el("p", { class: "small muted" }, "Keep this wallet and its existing keys. Retry when the service is available."),
-      el("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Reload to retry connection")) : null,
+    unavailable && !f.privateUnavailable ? setupServiceRetry() : null,
     guidedSolConsent(f),
     el("details", { class: "setup-prepare-more" }, el("summary", {}, "Setup details"),
       automatic ? zcashOption : null,
       earlyZcashBackups(f),
       el("p", { class: "small muted" }, "Keep Zigs open on each device until checks finish. No fee funding is required for initial preparation."),
-      safetyCard(), progressCard(), seatsCard([])));
+      safetyCard(), progressCard(false), seatsCard([])));
 }
 
 // Overview holds Send and Receive. A wallet whose Zcash part is checked must not wait for a
@@ -565,7 +592,7 @@ function continueWithZcash(f, unsupported) {
   return el("section", { class: "surface-quiet guided-zcash-only" },
     el("h3", {}, "Zcash is ready. " + solState),
     el("p", { class: "small muted" }, "You can open Overview and use the verified Zcash address. "
-      + (stopped || unsupported ? "Use a different wallet for SOL." : "Wait for Solana’s own address check before sending SOL here. " + BOTH_OPEN)),
+      + (stopped || unsupported ? "SOL and USDC are unavailable here." : "Wait for Solana’s own address check before sending SOL or USDC here. " + BOTH_OPEN)),
     proceed);
 }
 
@@ -849,13 +876,15 @@ function safetyCard(compact = false) {
     el("div", { class: "setup-safety-instruction" },
       compact ? onboardingCue(el, "safety-number", "laptop", "phone", "swap") : null,
       el("p", { class: "small" }, "Compare all 30 digits on every participating device. "
+        + "Read one group of five digits at a time, from left to right, starting at the top. "
         + "If someone else holds a device, compare with the person you meant to invite in person or on a call you trust. "
         + "If any digits differ, choose “Codes don’t match” and stop setup.")),
     compact ? null : walletDiagram("verify", { number: no, devices: seatIds().map(seatLabel) }),
     el("div", { class: "setup-safety-number" },
       compact ? el("p", { class: "small muted", "aria-hidden": "true" }, "30-digit safety number") : null,
       el("div", { class: "safety", role: "group", "aria-label": "30-digit verification code" },
-        no.split(" ").map((digits, i) => el("span", { class: "safety-group" }, digits + (i < 5 ? " " : ""))))),
+        no.split(" ").map((digits, i) => el("span", { class: "safety-group",
+          role: "group", "aria-label": "Group " + (i + 1) + " of 6" }, digits + (i < 5 ? " " : ""))))),
     compact ? [clashNotice, mismatch] : null,
     ...(compact ? [el("details", { class: "safety-details" },
       el("summary", {}, "About the safety number"), ...safetyHelp(null, seated))] : safetyHelp(no, seated)),
@@ -1122,11 +1151,22 @@ function setupCounts() {
 const HEX64 = /^[0-9a-f]{64}$/;
 const oldSeats = () => seatIds().filter((i) => state.dkg1[i] && !HEX64.test(state.dkg1[i].commit));
 
+function stopReports() {
+  const ids = remoteAborts();
+  if (!ids.length) return null;
+  return el("details", { class: "setup-stop-reports" },
+    el("summary", {}, "View " + ids.length + (ids.length === 1 ? " device report" : " device reports")),
+    el("p", { class: "small muted" }, "These messages come from wallet devices. "
+      + "Check the cause directly with each participant. Never share a recovery file or passphrase."),
+    ids.map(id => el("div", {}, el("strong", {}, "Device " + id),
+      el("p", { class: "small", dir: "auto" }, state.abort[id].reason))));
+}
+
 // The states that stop the key step. The first check that holds decides.
 const KEY_BLOCKS = [
   (c) => c.stopped && ["bad", c.stopped],
   (c) => c.aborts.length && ["bad", "Device " + c.aborts[0] + " stopped setup. "
-    + state.abort[c.aborts[0]].reason.slice(0, 200)],
+    + "Review the device reports before starting over."],
   (c) => c.mismatch && ["bad", "The devices made different wallet keys. Do not use this wallet. "
     + "Create a new wallet."],
   (c) => c.v2 && c.old.length && ["bad", "Device " + c.old.join(", ") + " uses an old version of "
@@ -1172,7 +1212,9 @@ function addrStep(c) {
     const seats = c.rejected.join(", ");
     return [stage, "Device " + seats + " rejected the address. Do not use this wallet."];
   }
-  if (!c.w) return [stage, c.stopped || c.aborts.length ? "Stopped: no address."
+  if (!c.w) return [stage, noAddress(c) ? "Stopped: no address. "
+    + (c.stopped ? "This browser stopped setup." : "Device " + c.aborts[0] + " stopped setup.")
+    + " Create a new wallet and check its address on every device before receiving funds."
     : c.d === c.n ? buildingText() : "Comes after the key."];
   if (!c.w.birthday) return [stage, "An older version of Zigs made this wallet. Create a new wallet."];
   const checked = c.ver + " of " + c.n;
@@ -1280,7 +1322,7 @@ function guidedConnectionNotice() {
     : "Connecting to this wallet…");
 }
 
-function progressCard() {
+function progressCard(showReports = true) {
   const c = setupCounts(), known = deviceRosterKnown();
   const [keyStage, keyText] = keyStep(c), [addrStage, addrText] = addrStep(c);
   return el("section", { class: "card card-pad" },
@@ -1293,7 +1335,8 @@ function progressCard() {
       known ? [setupStep(keyStage, 2, "Create the key together", keyText),
         setupStep(addrStage, 3, "Check the address", addrText),
         ...(solPlanned() ? solSteps(4) : [])] : null),
-    addrStage === "done" ? null : el("p", { class: "small muted" }, bothParts() ? BOTH_OPEN
+    known && showReports ? stopReports() : null,
+    addrStage === "done" || noAddress(c) ? null : el("p", { class: "small muted" }, bothParts() ? BOTH_OPEN
       : "Every device must keep Zigs open until setup finishes."),
     activityLog());
 }

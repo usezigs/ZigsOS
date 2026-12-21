@@ -28,6 +28,18 @@ let active;
 
 export { hardwareSetupPreviewAvailable } from "./app-hardware-preview.js";
 
+// Browsers can cache a failed module request until the document closes.
+let exampleAttempt = 0;
+export async function loadReviewExamples() {
+  try {
+    return await import("./hardware-review-examples.js"
+      + (exampleAttempt ? "?retry=" + exampleAttempt : ""));
+  } catch (error) {
+    exampleAttempt++;
+    throw error;
+  }
+}
+
 export function startHardwareSetupPreview(fragment = null) {
   closeHardwareSetupPreview();
   resetCreate();
@@ -88,7 +100,9 @@ function run(setup, action) {
       await job;
     } catch (error) {
       if (active !== setup) return;
-      setup.error = errors.get(error?.code) || "This step could not be verified. Close setup and try again.";
+      setup.error = errors.get(error?.code) || stages[setup.stage][1]
+        + " · Verification failed. Stop here. Closing ends this pairing session. "
+        + "Keep any saved test keys and files. Start again with the intended devices.";
     } finally {
       if (active === setup) {
         setup.busy = false;
@@ -293,7 +307,9 @@ async function checkRecovery(setup, passphrase, file) {
     file = null;
     restored = await opened;
   } catch {
-    setup.error = "The file could not be opened for this wallet and device. Check both fields.";
+    setup.error = "The file could not be opened for this wallet and device. "
+      + "Check that you selected this " + setup.role + "’s file from the current test setup "
+      + "and entered its matching passphrase.";
     focusAfter("hardware-recovery-phrase", true, { revealField: true });
     return;
   }
@@ -460,9 +476,12 @@ function stageContent(setup) {
     case "connect":
       if (setup.transport) return el("p", { class: "muted", role: "status" },
         "Ledger connected by USB. Checking the Zigs Test app.");
-      return el("p", { class: "muted" }, ledgerHidAvailable()
-        ? "Unlock the Flex, connect it by USB, and open Zigs Test."
-        : "Connect from a desktop browser that supports WebHID, such as Chrome.");
+      if (!ledgerHidAvailable()) return el("p", { class: "muted" },
+        "Connect from a desktop browser that supports WebHID, such as Chrome.");
+      return el("ol", { "aria-label": "Ledger connection steps" },
+        el("li", {}, "Connect your Flex by USB and unlock it on the device."),
+        el("li", {}, "Open Zigs Test 0.9.0 on the Flex."),
+        el("li", {}, "Select Connect Ledger here, then choose your Flex in the browser prompt."));
     case "app-checked":
       return el("p", { class: "muted" }, "Zigs Test " + setup.appVersion
         + " is compatible with this preview. Start pairing to verify the Ledger’s identity.");
@@ -497,7 +516,8 @@ function stageContent(setup) {
         "This encrypted file restores this device’s Zcash and Solana keys. Keep its passphrase separately.");
     case "recovery-check":
       return el("p", { class: "muted" },
-        "Choose the downloaded file and enter its passphrase to check it here.");
+        "Use zigs-test-" + setup.role + ".zigsbackup from this test wallet’s " + setup.role
+        + ". A filename alone cannot confirm a match. Enter its passphrase to check the file here.");
     case "recovery-rehearsal":
       return el("p", { class: "muted", role: "status" }, setup.progress === "solana"
         ? "Checking the recovered Solana keys with the other software device."
@@ -508,7 +528,9 @@ function stageContent(setup) {
         + "both test networks."), networkSetupList(setup)];
     case "recovery-interrupted":
       return el("p", { class: "callout warn", role: "status" },
-        "Your file matched this device. The two-device rehearsal could not finish.");
+        "Your file matched this device. The two-device rehearsal could not finish. "
+        + "Both devices must verify their recovered keys together on both test networks. "
+        + "Keep both files and their separate passphrases. This session has ended.");
     case "live-payment":
       return setup.livePanel ?? null;
     case "live-replacement":

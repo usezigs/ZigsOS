@@ -221,7 +221,7 @@ export async function checkWalletReviewExamples(browser, walletOrigin) {
     try {
       const examplePath = `${walletOrigin}/hardware-review-examples.js`;
       let exampleRequested = false;
-      page.on("request", request => { exampleRequested ||= request.url() === examplePath; });
+      page.on("request", request => { exampleRequested ||= request.url().split("?")[0] === examplePath; });
       await page.route("**/*", route => new URL(route.request().url()).origin === walletOrigin
         ? route.continue() : route.abort());
       const create = page.locator('[data-key="welcome-create"]');
@@ -238,14 +238,15 @@ export async function checkWalletReviewExamples(browser, walletOrigin) {
         await entry.click();
         await page.getByRole("alert").getByText("Couldn’t load the examples.", { exact: false })
           .waitFor();
-        assert.ok(await focused(entry));
+        const retry = page.getByRole("button", { name: "Retry loading examples" });
+        assert.ok(await focused(retry));
         await page.unroute(examplePath, unavailable);
         exampleRequested = false;
-        await page.reload();
-        await create.click();
+        await retry.press("Enter");
+      } else {
+        assert.equal(exampleRequested, false);
+        await entry.click();
       }
-      assert.equal(exampleRequested, false);
-      await entry.click();
       const dialog = page.getByRole("dialog", { name: "Hardware wallet examples" });
       const payment = dialog.getByRole("button", { name: "Payment review", exact: true });
       const replacement = dialog.getByRole("button", { name: "Wallet replacement", exact: true });

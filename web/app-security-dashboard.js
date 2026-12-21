@@ -36,15 +36,15 @@ export function preserveDeviceLossScenario(previous, next) {
 }
 
 const REMINDER_KEY = "zigs.backup.reminder.v1";
+const intervals = { "30d": "Every 30 days", "90d": "Every 90 days", off: "Off" };
 const getReminder = () => {
   try {
     const value = localStorage.getItem(REMINDER_KEY) ?? "90d";
-    return ["30d", "90d", "off"].includes(value) ? value : null;
+    return Object.hasOwn(intervals, value) ? value : null;
   } catch { return null; }
 };
 function checkInterval() {
   const saved = getReminder();
-  let previous = saved;
   const status = el("p", { class: "small muted", role: "status", id: "check-plan" },
     saved ? "A personal plan for this browser. No notifications are sent."
       : "Saved interval unavailable. Check browser storage and reopen this page.");
@@ -54,18 +54,51 @@ function checkInterval() {
     onchange: () => {
       try {
         localStorage.setItem(REMINDER_KEY, select.value);
-        previous = select.value;
         status.textContent = "Saved in this browser. No notifications are sent.";
       } catch {
-        select.value = previous;
-        status.textContent = "Could not save your choice. Check browser storage and try again.";
+        const requested = intervals[select.value], effective = getReminder();
+        select.value = effective ?? "";
+        status.textContent = "Could not save “" + requested + "”. "
+          + (effective ? "Current interval · " + intervals[effective] + ". Try again."
+            : "Current interval unknown. Check browser storage and reopen this page.");
       }
     },
   }, !saved ? el("option", {}, "Unavailable")
-    : [["30d", "Every 30 days"], ["90d", "Every 90 days"], ["off", "Off"]].map(([value, label]) =>
+    : Object.entries(intervals).map(([value, label]) =>
     el("option", { value, selected: value === saved }, label)));
   return el("div", { class: "security-backup-meta" },
     el("div", {}, el("strong", {}, "Backup check interval"), status), select);
+}
+
+function protectionNote(f, actions) {
+  const note = paragraph("", "security-passkey-note");
+  const show = confirmed => {
+    note.textContent = confirmed ? "Passkey protection confirmed in this browser"
+      : "Passkey protection not confirmed in this browser";
+  };
+  show(f.passkeyConfirmed);
+  if (!actions.checkProtection) return note;
+  const support = globalThis.PublicKeyCredential && globalThis.navigator?.credentials?.get;
+  const result = el("p", { role: "status", class: "small muted" });
+  const check = () => {
+    const confirmed = actions.checkProtection();
+    show(confirmed);
+    result.textContent = confirmed ? "Local protection records match. Unlock requires a working passkey."
+      : "Could not confirm local protection. Review This browser in Settings.";
+  };
+  return [note, el("details", { class: "security-explainer" },
+    el("summary", { "data-key": "security-protection-summary" }, "Check browser protection"),
+    paragraph(f.passkeyRecord ? "This session has a passkey record."
+      : "No enrollment record is available in this session. Earlier enrollment is unknown."),
+    paragraph(support ? "This browser supports passkey requests. Unlock also depends on your provider."
+      : "Passkey requests are unavailable here. Keep this session open until you have another way in."),
+    button("Recheck local protection", check, { "data-key": "security-protection-check" }), result)];
+}
+
+function reviewDevices() {
+  const first = document.querySelector(".security-signer details");
+  if (first) return reveal(first.id);
+  document.getElementById("security-signers-title")?.focus();
 }
 
 export function securityDashboard(f, actions, advanced) {
@@ -78,13 +111,15 @@ export function securityDashboard(f, actions, advanced) {
     if (next.kind === "backup") actions.backup(next.id, next.chain, ev);
     else if (next.kind === "check") actions.check(next.id, next.chain);
     else if (next.kind === "setup") actions.setup();
+    else if (next.kind === "devices") reviewDevices();
     else reveal(next.kind === "restore" ? "security-restore" : "security-files");
   };
   return el("div", { class: "security-recovery-page security-dashboard" },
-    securityOverview(f, m, primary),
+    securityOverview(f, m, primary, actions),
     el("section", { class: "security-signers", "aria-labelledby": "security-signers-title" },
       el("div", { class: "security-section-head" },
-        el("div", {}, el("h3", { id: "security-signers-title" }, "Signing devices"),
+        el("div", {}, el("h3", { id: "security-signers-title", tabindex: "-1",
+          "data-key": "security-signers" }, "Signing devices"),
           paragraph(m.valid ? f.n === 1 ? "One signing share controls this wallet. A restored copy can approve on its own."
             : f.t === f.n ? "All " + f.n + " devices must approve each transaction."
             : "Any " + f.t + " of " + f.n + " devices must approve each transaction."
@@ -100,7 +135,7 @@ export function securityDashboard(f, actions, advanced) {
           : "You need " + f.t + " of the " + f.n + " distinct shares to approve Zcash payments. Check which devices are available below.") : "Check the wallet’s configuration before relying on its recovery arrangement."),
         paragraph("Viewing access is separate from spending authority. Devices with viewing access can see this wallet’s balances and history."))),
     recoveryAccess(f, m, actions, advanced),
-    lostDeviceCheck(f),
+    lostDeviceCheck(f, m.valid),
     actions.approvals ? el("section", { class: "security-browser-link", "aria-label": "Wallet approvals" },
       icon("approvals"), paragraph("See which payments are waiting and which devices have already approved."),
       button("View payment approvals", actions.approvals, { class: "btn ghost sm" })) : null,
@@ -114,8 +149,12 @@ export function securityDashboard(f, actions, advanced) {
       button("Browser access", actions.settings, { class: "btn ghost sm" })));
 }
 
-function lostDeviceCheck(f) {
+function lostDeviceCheck(f, valid) {
   if (!f.formed) return null;
+  if (!valid) return el("section", { class: "security-scope-note" },
+    el("h4", {}, "Device-loss estimate paused"),
+    paragraph("Check the approval rule on a verified device before planning a recovery."),
+    button("View device details", reviewDevices));
   const paused = f.rosterKnown === false;
   const unavailable = new Set(), result = el("div", { role: "status", "aria-live": "polite" });
   const restore = () => button("Review restore steps", () => reveal("security-restore"));
@@ -127,9 +166,9 @@ function lostDeviceCheck(f) {
   const draw = () => {
     if (paused) return;
     const check = assessLostDevice({ threshold: f.t, deviceCount: f.n, lostIds: [...unavailable],
-      devices: f.signers.map((signer) => ({ id: signer.id, available: signer.joined,
-        verified: !signer.rosterUnknown, checkedBackup: signer.zec?.checked === true,
-        reportedBackup: signer.zec?.reported === true })) });
+      devices: f.signers.map((s) => ({ id: s.id, available: s.joined && (!s.local || s.zec.has),
+        verified: !s.rosterUnknown, checkedBackup: s.local && s.zec?.checked === true,
+        reportedBackup: !s.local && s.zec?.reported && (s.zec.saved || s.zec.checked) })) });
     const canMeetRule = check.canOfferExistingProcedure;
     const joined = check.available === 1 ? "1 joined device remains" : `${check.available} joined devices remain`;
     result.replaceChildren(...[
@@ -137,6 +176,10 @@ function lostDeviceCheck(f) {
         : "Too few devices to meet the approval rule"),
       paragraph(`${joined} in this scenario. The wallet requires ${check.threshold} approvals.`, "small"),
       canMeetRule ? null : paragraph("Restore a share with its recovery file and passphrase, or regain access to another signing device."),
+      paragraph("Unavailable devices · " + check.checkedRestores
+        + (check.checkedRestores === 1 ? " file" : " files") + " checked here · "
+        + check.reportedOnly + (check.reportedOnly === 1 ? " backup" : " backups")
+        + " reported by other devices.", "small"),
       paragraph("A backup report does not confirm that you can use the file to restore a share.", "small muted"),
       restore(),
     ].filter(Boolean));
@@ -156,7 +199,7 @@ function lostDeviceCheck(f) {
             if (event.target.checked) unavailable.add(id);
             else unavailable.delete(id);
             draw();
-          } }), `Device ${device.id}${device.label === "Device" ? "" : " · " + device.label}`);
+          } }), `Device ${device.id}${!device.label || device.label === "Device" ? "" : " · " + device.label}`);
       })), paused ? null : result);
   lossScenarios.set(scenario, { walletId: f.walletId, rule: `${f.t}/${f.n}`, unavailable,
     restore: (previous, open) => {
@@ -172,7 +215,7 @@ function lostDeviceCheck(f) {
   return scenario;
 }
 
-function securityOverview(f, m, primary) {
+function securityOverview(f, m, primary, actions) {
   const scopeText = f.solScope === "ready" ? "Zcash + Solana · same approval rule"
     : f.solScope === "none" ? "Zcash" : "Zcash · Solana status separate";
   const scopeUnknown = !["ready", "none"].includes(f.solScope);
@@ -184,8 +227,7 @@ function securityOverview(f, m, primary) {
         el("span", { class: "security-emblem", "aria-hidden": "true" }, sculptedIcon("security")),
         el("div", {},
           el("h3", { id: "wallet-security-title" }, "Security & access"),
-          paragraph(f.passkeyConfirmed === true ? "Passkey protection confirmed in this browser"
-            : "Passkey protection not confirmed in this browser", "security-passkey-note"))),
+          protectionNote(f, actions))),
       el("div", { class: "security-overview-tools" }, badge(m.label, m.tone))),
     f.rosterNotice,
     el("dl", { class: "security-metrics" },
@@ -199,12 +241,15 @@ function securityOverview(f, m, primary) {
       : "Device records are still loading or awaiting checks. Signing availability and recovery status are not established yet.",
     "security-scope-note") : null,
     scopeUnknown ? el("div", { class: "security-scope-note" },
-      paragraph("Solana · " + ({ pending: "Status is still being read or setup is unfinished.",
+      paragraph("ZEC · " + (f.zecReady && !rosterUnknown && m.valid && !f.blocked
+        ? "Zcash address checks complete." : "Address checks unconfirmed.")),
+      paragraph("SOL and USDC · " + ({ pending: "Checking Solana or waiting for setup to finish.",
         stopped: "Setup stopped. Do not use the Solana part.",
-        unavailable: "Status could not be read. Reload to retry." }[f.solScope] || "Status unavailable.")),
+        unavailable: "Solana failed to load. Device shares and backup coverage are unknown."
+          + (f.retrySolana ? "" : " Reload to retry.") }[f.solScope] || "Status unavailable.")),
       paragraph((rosterUnknown ? "" : "Zcash files checked here: " + m.chainCounts[0].checked + ". ")
         + "The total recovery-file requirement is not established yet."),
-      actionsSolana(f)) : null,
+      f.retrySolana ? button("Retry loading Solana", f.retrySolana) : actionsSolana(f)) : null,
     el("div", { class: "security-overview-footer" },
       el("div", { class: "security-overview-message" },
         m.critical ? el("div", { class: "security-notice security-notice--bad", role: "alert" },
@@ -284,7 +329,9 @@ function recoveryFileRow(s, chain, actions) {
   return el("div", { class: "security-file-row" },
     el("span", { class: "security-file-mark", "aria-hidden": "true" }, icon(chain)),
     el("div", { class: "security-file-copy" }, el("strong", {}, label),
-      el("span", {}, recoveryFileStatus(f, local))),
+      el("span", {}, recoveryFileStatus(f, local)),
+      local && f.has && f.restored ? el("span", {}, "Share restored in this browser") : null,
+      !local ? el("span", {}, "File access and restoration unverified here") : null),
     el("div", { class: "security-file-actions" },
       local && f.has && !f.unknown && !f.missing ? [
         button("Back up", (ev) => actions.backup(s.id, chain, ev), {
@@ -313,8 +360,9 @@ function recoveryAccess(f, m, actions, advanced) {
     checkInterval(),
     el("div", { class: "security-access-list" },
       disclosure("security-files", "download", "Back up & check files", "Save your shares. Check the files you keep.",
-        paragraph("Backups and file checks are optional. For recovery without the original browsers, keep files for at least "
-          + f.t + " distinct devices for each chain, together with their separate passphrases. Extra copies of one share do not add another device."),
+        paragraph(m.valid ? "Backups and file checks are optional. For recovery without the original browsers, keep files for at least "
+          + f.t + " distinct devices for each chain, together with their separate passphrases. Extra copies of one share do not add another device."
+          : "Check the approval rule on a verified device to find out how many files you need."),
         f.rosterKnown === false ? paragraph("Check the device records to review recovery progress.", "small muted")
           : el("div", { class: "security-chain-progress" }, m.chainCounts.map((c) => paragraph(CHAIN[c.chain] + " · " + c.checked
             + (c.localTotal === null ? " checked here" : " of " + c.localTotal + " checked here")))),
@@ -342,7 +390,7 @@ function recoveryAccess(f, m, actions, advanced) {
           "aria-describedby": "security-restore-timing" }),
         advanced.invite,
         el("details", { class: "security-explainer" }, el("summary", {}, "If a device is lost"),
-          paragraph(advanced.lost))),
+          paragraph(m.valid ? advanced.lost : "Keep all working devices and recovery files. Verify the approval rule on an existing device."))),
       disclosure("security-advanced", "settings", "Advanced wallet management", "Change devices or review the wallet configuration.",
         paragraph("Changing devices or the approval rule requires a replacement wallet. Read the chain-specific limits before continuing."),
         advanced.management,

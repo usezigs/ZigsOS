@@ -98,8 +98,13 @@ export function damagedCard(heading = "h2") {
   const canSave = !!personalDamaged && !!salvageBackup(personalDamaged, personalEnv());
   return el("section", { class: "card card-pad" }, el(heading, {}, ACCOUNT_TITLE),
     el("div", { class: "callout bad", role: "alert" }, personalError),
-    canSave ? el("p", { class: "small muted" }, "Back up account saves the seed and the "
-      + "contacts that Zigs can read.") : null,
+    el("p", { class: "small muted" }, canSave
+      ? "Choose Back up account first. It saves the seed and the contacts that Zigs can read."
+      : "Keep this browser’s data. Look for the encrypted messaging account backup "
+        + "and its separate passphrase."),
+    el("p", { class: "small muted" }, "In another trusted browser without a messaging account, "
+      + "open Settings → Recover access. Check the restored address and balance before "
+      + "removing anything here. A wallet device file cannot restore this account."),
     personalDamaged ? accountActions(DAMAGED_WARNING, canSave) : null);
 }
 

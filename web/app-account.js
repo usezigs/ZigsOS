@@ -302,7 +302,9 @@ export async function restoreAccount(b, encrypted) {
       + "account.");
   }
   await claimAccount(() => restoredPersonal(readBackup(b, personalEnv()), newRoom().key),
-    "This browser could not save the restored account, so it was not used.");
+    "This browser could not save the restored account, so it was not used. "
+      + "Keep the original file and passphrase. Check site storage permissions or free up "
+      + "space without clearing Zigs data. Try Recover access again in Settings.");
   resetPersonalPick();
   startAccount();
   showBanner("ok", "Restored the personal account. It syncs from block " + fmtInt(personal.birthday)

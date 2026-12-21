@@ -294,6 +294,14 @@ assert.equal(page.state.pending, false, "report signature checks add no authoriz
 snapshots[0].next(snapshot({}));
 assert.deepEqual(guide.setupReports(), {}, "deleted reports do not leave a completion claim");
 held.keyPackage = { signing_share: "c".repeat(64) };
+const digest = crypto.subtle.digest;
+try {
+  crypto.subtle.digest = async () => { throw new Error("Synthetic local read failure"); };
+  await assert.rejects(guide.markBackupChecked(gid, 1, "zec"), /Device 1 on Zcash/);
+  assert.equal(guide.guidedState().backups[0].zecChecked, false);
+} finally {
+  crypto.subtle.digest = digest;
+}
 assert.equal(guide.guidedState().backups[0].zec, false,
   "a changed local share invalidates the previously checked flag");
 await guide.retryGuidedReports();

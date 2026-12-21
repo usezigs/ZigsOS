@@ -49,17 +49,19 @@ function solStatus() {
 // The Solana counts show for a part that exists, and for one that is not read yet.
 const solFacts = (facts) => (["not started", "unavailable"].includes(solStatus()) ? [] : facts);
 
+function unsavedZcash() {
+  return localSeats().filter(i => {
+    const seat = sec(state.gid, i);
+    return seat?.keyPackage && !seatBackedUp(seat);
+  });
+}
 function deviceFacts() {
   const here = localSeats();
-  const unsaved = here.filter((i) => {
-    const s = sec(state.gid, i);
-    return s.keyPackage && !seatBackedUp(s);
-  });
   return [["Approval rule", state.g.t + " of " + state.g.n + " devices"],
     ["Devices joined", seatIds().filter((i) => state.seats[i]).length],
     ["Devices in this browser", here.length],
     ["Devices that checked the address", verifiedCount()],
-    ["Zcash backup files not saved", unsaved.length],
+    ["Zcash backup files not saved", unsavedZcash().length],
     ...solFacts([["Solana backup files not saved", solCount(() => solUnsaved().length)]])];
 }
 
@@ -82,7 +84,28 @@ function faqAnswer(question, answer) {
   return disclosure;
 }
 
-export function helpView(setupRow = null) {
+// Device-specific shortcuts stay outside the shareable diagnostics text.
+function backupLinks(review) {
+  if (!review) return null;
+  const zec = unsavedZcash();
+  const solana = solUnread() ? [] : solUnsaved();
+  const devices = [...new Set([...zec, ...solana])];
+  const gid = state.gid;
+  return el("div", { class: "security-chain-progress" },
+    el("p", { class: "small muted" }, "This browser may hold shares for only some joined "
+      + "devices. If fewer devices checked the address than joined, review each device "
+      + "before sharing the address."),
+    el("button", { class: "btn sm", type: "button", "data-key": "help-address-checks",
+      onclick: () => { if (gid === state.gid) review(); } }, "Review address checks"),
+    devices.map(id => {
+      const chain = zec.includes(id) ? solana.includes(id) ? "Zcash and Solana" : "Zcash" : "Solana";
+      return el("button", { class: "btn sm", type: "button", "data-key": "help-backup-" + id,
+        onclick: () => { if (gid === state.gid) review(id); } },
+      "Review Device " + id + " · " + chain + " backup");
+    }));
+}
+
+export function helpView(setupRow = null, reviewBackup = null) {
   return settingsGroup("About", setupRow,
     settingsRow("Zcash payment privacy", "Compare what others can see with a shielded or transparent recipient.",
       el("button", { class: "btn sm", type: "button", "aria-haspopup": "dialog", "data-key": "help-zcash-lesson",
@@ -95,6 +118,6 @@ export function helpView(setupRow = null) {
         el("p", { class: "small muted" }, DIAGNOSTICS_NOTE),
         el("div", { class: "log", tabindex: "0", role: "region", "aria-label": "Diagnostics text",
           "data-key": "diagnostics" }, diagnostics()),
-        el("div", {}, copyBtn(diagnostics, "Copy diagnostics"))]
+        el("div", {}, copyBtn(diagnostics, "Copy diagnostics")), backupLinks(reviewBackup)]
         : el("p", { class: "small muted" }, "Open a wallet to view its diagnostics.")));
 }

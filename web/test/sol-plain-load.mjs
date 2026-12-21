@@ -72,7 +72,9 @@ assert.equal(JSON.parse(await deviceBackupText(1)).solana, undefined,
   "an unavailable Solana part is never claimed in a Zcash-only file");
 t.ui.backup = null;
 assert.equal(attached, 1, "and neither loaded again");
-assert.match(pageText("recovery"), /Solana · Status could not be read\. Reload to retry\./,
+const recovery = pageText("recovery");
+assert.match(recovery, /SOL and USDC · Solana failed to load\./);
+assert.match(recovery, /Device shares and backup coverage are unknown\. Reload to retry\./,
   "the Security page says that it could not read the part");
 assert.match(diagnostics(), /^Solana part: could not read$/m, "so do the diagnostics");
 assert.match(diagnostics(), /^Solana backup files not saved: could not read$/m);

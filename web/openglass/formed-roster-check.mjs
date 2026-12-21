@@ -26,7 +26,7 @@ async function mount(context, page, theme) {
     const formed = { address: "utest1" + "q".repeat(180), birthday: 4528000 };
     const device = i => ({ uid: "synthetic-device-" + i, name: "Example device " + i });
     setSecrets({ [wallets[0].id + ":1"]: { uid: device(1).uid, keyPackage: {},
-      backupSaved: true, checkedWallet: JSON.stringify(formed) } });
+      backupSaved: false, checkedWallet: JSON.stringify(formed) } });
     for (const wallet of wallets) delete signPins["version:" + wallet.id];
     if (sol) sol.open = () => {};
     onLink({ state: "open" });
@@ -163,6 +163,21 @@ try {
       });
       await settleOverview(page);
       assert.ok(await isFocused(restore), "Retry completion respects a focus move before paint");
+
+      await call("tab", "settings");
+      await page.locator("#panel-settings summary").filter({ hasText: /^Diagnostics/ }).press("Enter");
+      await page.locator('[data-key="help-backup-1"]').press("Enter");
+      await settleOverview(page);
+      const signer = security.locator("#security-signer-1 summary").first();
+      assert.ok(await isFocused(signer), "Diagnostics leads to the exact device");
+      await signer.press("Enter");
+      assert.ok(await security.locator('[data-key="security-backup-1-zec"]').isVisible());
+      await call("tab", "settings");
+      const diagnostics = page.locator("#panel-settings summary").filter({ hasText: /^Diagnostics/ });
+      if (!await diagnostics.evaluate(node => node.parentElement.open)) await diagnostics.press("Enter");
+      await page.locator('[data-key="help-address-checks"]').press("Enter");
+      await settleOverview(page);
+      assert.ok(await isFocused(security.locator("#security-signers-title")));
 
       await call("fail");
       await restore.press("Enter");

@@ -215,6 +215,17 @@ try {
     && reply.error?.message === "Unlock Zigs and connect again.")),
     "a locked wallet rejects a new connection without publishing the interrupted review");
   await page.evaluate(async () => {
+    (await import("/app-keystore.js")).setLocked({ damaged: true });
+    (await import("/app-loop.js")).draw();
+  });
+  const locked = page.locator(".lock-card");
+  check(/recovery file and separate passphrase.*permanently remove signing access/s.test(await locked.innerText())
+    && await locked.getByRole("button", { name: "Unlock", exact: true }).count() === 0,
+    "damaged storage explains recovery and deletion risks before the deletion review");
+  await locked.getByRole("button", { name: "Review recovery and deletion" }).click();
+  await locked.getByRole("button", { name: "Keep locked data" }).click();
+  await locked.getByRole("button", { name: "Review recovery and deletion" }).waitFor();
+  await page.evaluate(async () => {
     (await import("/app-keystore.js")).setLocked(null);
     (await import("/app-loop.js")).draw();
   });

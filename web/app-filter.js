@@ -37,7 +37,8 @@ export const changedSigners = () => seatIds().filter((i) => {
 // keeps the stored documents in `raw` and puts into `state` only those whose signature verifies.
 // A document without a result yet counts as absent, and the reactor waits until all results are in.
 export const NO_SIGNING_SEAT = "This browser cannot sign, so it cannot take part in this wallet. "
-  + "Use a current Chrome, Edge, Firefox or Safari.";
+  + "Use a current Chrome, Edge, Firefox or Safari over HTTPS to join and approve. "
+  + "Check wallet activity on an enrolled device until this browser can verify signatures.";
 export const NO_SEAT_KEY = "This browser has no signing key for a device of this wallet, "
   + "so it cannot write to this wallet.";
 

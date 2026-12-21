@@ -173,9 +173,10 @@ export function recheckPrivateSetup() {
 // mainnet-private, read back from storage. A failed write refuses, and the tab forgets its own
 // copy, so a later save of zf-signpins does not store it either.
 const NO_PIN = "This browser could not save that it accepts the private Solana wallet. Nothing "
-  + "was started.";
+  + "was started. Check browser storage permissions and accept again on this device.";
 const OTHER_PART = "A device of this wallet in this browser holds a Solana part of another "
-  + "network or mode, so the private Solana wallet was not accepted.";
+  + "network or mode, so the private Solana wallet was not accepted. Check the original "
+  + "wallet and network with the other devices before continuing.";
 // The label of a seat secret. Round 1 writes it before the seat publishes soldkg1 (ceremony.js),
 // and it stays after a stop. A part with no label is the pool on Devnet.
 const labelHeld = (s) => s?.cluster ?? (holdsPart(s) ? "devnet" : null);
@@ -223,15 +224,28 @@ export const solPlanned = (g = state.g) =>
   g?.solana === true && (g.network || "testnet") === "testnet" && walletVersion(g) === 3;
 // Does this server serve Solana? undefined: not asked yet, null: asked, then true or false. The
 // create dialog offers the Solana part only on a server that answers.
+export function recheckSolService() {
+  if (ui.solServed !== false || globalThis.zigsTorWallet) return;
+  delete ui.solServed;
+  solServed();
+  render();
+}
+
 export function solServed() {
   if (globalThis.zigsTorWallet) return false;
   if (ui.solServed === undefined) {
     ui.solServed = null;
     // The small body is read to its end: a cancelled request counts as a failed one (S19).
-    globalThis.fetch("/sol/config.json", { cache: "no-store" }).then((r) => {
+    const signal = globalThis.AbortSignal?.timeout?.(15000);
+    globalThis.fetch("/sol/config.json", { cache: "no-store", signal }).then(async (r) => {
+      await r.text();
       ui.solServed = r.ok;
-      return r.text();
-    }).catch(() => { if (ui.solServed === null) ui.solServed = false; }).finally(render);
+      ui.solServiceStatus = r.status;
+    }).catch(() => {
+      if (ui.solServed !== null) return;
+      ui.solServed = false;
+      ui.solServiceStatus = signal?.aborted ? "timeout" : "offline";
+    }).finally(render);
   }
   return ui.solServed === true;
 }
@@ -269,7 +283,8 @@ export const SOL_DISCLOSURE = "Solana Devnet: a program owns the funds of the gr
   + "With local proving off, a payment is refused and Helius makes no proof. The Zigs server "
   + "operator can link this wallet to these addresses by timing. Each device funds its own fee "
   + "address, and that funding shows who sent the SOL. Every device sees the whole Solana "
-  + "history of the wallet. Program upgrades are managed separately from wallet approvals.";
+  + "history of the wallet. Program upgrades are managed separately from wallet approvals. "
+  + "Private Solana payments, withdrawals and moves to the program address need local proving.";
 // The wallet list with the create dialog open. Inside an open wallet the dialog does not show.
 export const newWallet = () => { openGroup(null); openCreate(); render(); };
 // The seats of this browser with a Solana key share whose backup file was not saved. A stopped
@@ -400,6 +415,7 @@ const SOL_DOWN = "Solana did not load. Check your connection, then reload the pa
 let setupSummary = null, pendingCount = null, pendingRows = null, loadingCount = null;
 let olderCount = null, activityRows = null, activityWaits = null, collections = null;
 let importFailed = false;
+export const canRetrySolLoad = () => !!solError && !importFailed && !plainShown() && solOn();
 const SOL_RETRY = "Solana did not load. Check your connection, then press Try again.";
 /** The tab text of a failed load. `retry`: Try again can mend it (a failure after the import). */
 export const failText = (error, retry) => (retry ? SOL_RETRY : error);
@@ -558,7 +574,8 @@ function publicSendEntry() {
   const gid = state.gid;
   if (!plainShown()) return el("div", { class: "send-inline send-unavailable", role: "status" },
     el("p", { class: "muted" }, ui.plainServed === false
-      ? "Public Solana payments are unavailable on this server."
+      ? "Public Solana payments are unavailable on this server. Public SOL and USDC "
+        + "receiving is also unavailable here."
       : "Checking availability for public Solana payments…"));
 
   const ready = plainSetup()?.status === "ready";
@@ -971,13 +988,14 @@ function acceptCard() {
 }
 function unservedTab() {
   const status = privateAvailability();
-  if (status === "disabled") return el("p", { class: "small" }, UNSERVED);
-  const text = status === "checking" ? "Checking Private Solana availability…"
+  const text = status === "disabled" ? UNSERVED
+    : status === "checking" ? "Checking Private Solana availability…"
     : status === "denied" ? PRIVATE_DENIED : PRIVATE_INDETERMINATE;
   return el("div", { style: "display:grid;gap:8px" },
     el("p", { class: "small", role: "status" }, text),
-    status === "checking" ? null : el("div", {}, el("button", { class: "btn", type: "button",
-      "data-key": "retry-private-tab", onclick: recheckPrivateSetup }, "Check Solana again")));
+    status === "checking" || globalThis.zigsTorWallet ? null : el("div", {},
+      el("button", { class: "btn", type: "button", "data-key": "retry-private-tab",
+        onclick: recheckPrivateSetup }, "Check Solana again")));
 }
 const MODE_TABS = { accept: acceptCard, unserved: unservedTab };
 /** Does wallet `gid` show the Solana tab of the pool? Also a private wallet that it explains. */
@@ -1056,7 +1074,8 @@ export function solDetails(surface) {
   return el("p", { class: "small" }, "Open Solana to load the details for this wallet.");
 }
 const NET_UNCONFIRMED = "This browser does not know yet which network the people of this wallet "
-  + "confirmed. Open the wallet, wait until your device shows Address checked, then try again.";
+  + "confirmed. Open the wallet, wait until your device shows Address checked, then try again. "
+  + "Look under Signing devices in Security & access for any pending address checks.";
 async function plainRestore(b, encrypted) {
   await plainLoad();
   if (!plainSol) throw new Error("Solana did not load.");
@@ -1091,8 +1110,9 @@ async function plainRoute(b) {
 const OTHER_MODE = "This Solana backup is for another network or mode. It was not used.";
 const NO_PRIVATE_START = "Device 1 of this wallet did not start a private Solana wallet, so this "
   + "file was not used.";
-const START_UNKNOWN = "This browser could not check the Solana start of this wallet in time. Wait "
-  + "a moment, then open the file again.";
+const START_UNKNOWN = "This browser could not check the Solana start of this wallet in time. "
+  + "Check that Device 1 started Solana setup for this wallet. Keep your original file, "
+  + "check your connection, then open the file again.";
 const PRIVATE_NOT_ASKED = "This browser does not know yet whether this server serves the private "
   + "Solana wallet. Wait a moment, then open the file again.";
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

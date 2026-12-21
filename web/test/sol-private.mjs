@@ -205,9 +205,12 @@ const wait = await rig.wallet({ name: "Waits", network: "mainnet" });
   // Without the probe the tab says that this server does not serve it, and nothing opens.
   await probeWith(404);
   assert.equal(solMode(wait), "unserved");
-  assert.equal(textOf(drawn(() => solTab())),
-    "This server does not serve the private Solana wallet, so it does not open here.");
-  await probeWith(200);
+  const disabled = drawn(() => solTab());
+  assert.match(textOf(disabled), /This server does not serve the private Solana wallet/);
+  probe.status = 200;
+  button(disabled, "Check Solana again").on.click(EV);
+  await waitFor("recheck in the same wallet", () => solMode(wait) === "private");
+  assert.equal(t.state.gid, wait);
 }
 step("the Solana tab shows the accept card with the disclosure, and the unserved text");
 

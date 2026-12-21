@@ -36,9 +36,13 @@ function recoveryCounts(f, valid, files, chains) {
 
 const missingMaterial = (f) => f.rosterKnown !== false && f.signers.find((s) => s.local
   && (f.formed && !s.zec.has || s.sol?.missing));
-const missingText = (s) => s ? "Device " + s.id
-  + " has signing material missing from this browser. Restore its matching recovery file; "
-  + "joining alone does not make a device available." : "";
+function missingText(s) {
+  if (!s) return "";
+  const asset = s.sol?.missing ? (s.zec.has ? "Solana" : "Zcash and Solana") : "Zcash";
+  return "Device " + s.id + " has signing material missing from this browser for " + asset
+    + ". It cannot approve here for that network. Check the original device or restore its "
+    + "matching recovery file. A backup report alone does not make a device available.";
+}
 
 function securityStatus(critical, counts, concentrated) {
   if (critical) return { label: "Action needed", tone: "bad" };
@@ -88,18 +92,19 @@ export function deriveSecurityDashboard(f) {
   return { valid, ...counts, held, concentrated, critical,
     ...securityStatus(critical, counts, concentrated),
     concentration: concentrationText(f, held, valid),
-    next: nextAction(critical, missing, files, counts.localComplete),
+    next: valid ? nextAction(critical, missing, files, counts.localComplete)
+      : { kind: "devices", label: "Review signing devices" },
     rule: valid ? f.t + " of " + f.n + " required" : "Rule unavailable" };
 }
 
 function remoteFileStatus(file) {
-  if (!file?.reported) return "Not reported";
+  if (!file?.reported) return "No device report · file access unknown";
   if (file.checked) return "Reported checked";
   return file.saved ? "Reported saved · not checked" : "No file reported saved";
 }
 
 function localFileStatus(file) {
-  if (!file?.has) return "Share not ready";
+  if (!file?.has) return "Setup pending · cannot approve here";
   if (file.checked) return "Checked in this browser";
   if (file.saved && file.restored) return "Save or restore recorded · file unchecked";
   if (file.saved) return "Save recorded · file unchecked";

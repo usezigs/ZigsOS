@@ -1537,6 +1537,19 @@ assert.equal(solPlanned(null), false);
     assert.ok(pageText().includes(waiting), "a refusal shows saved Zcash and waiting Solana");
     // The Zcash part is checked and Solana waits. The wallet opens on Overview.
     const dataKey = (key) => findNode(pageTree(), (n) => n.attrs?.["data-key"] === key);
+    assert.match(pageText(), /This server is not providing Solana setup/);
+    const retry = dataKey("retry-sol-service");
+    const refused = answer;
+    retry.on.click();
+    assert.equal(ui.solServed, null);
+    assert.notEqual(answer, refused);
+    const inFlight = answer;
+    retry.on.click();
+    assert.equal(answer, inFlight, "Repeated taps share one service check");
+    answer(new Response("Access denied", { status: 403 }));
+    await waitFor("the second service refusal", () => ui.solServed === false);
+    assert.match(pageText(), /Sign in to check Solana availability/);
+    assert.match(pageText(), /SOL and USDC are unavailable here/);
     assert.ok(dataKey("guided-zcash-only"), "Prepare offers Continue with Zcash");
     assert.equal(byText(pageTree(), "Open Overview"), null, "and the guide itself stays shut");
     await dataKey("guided-zcash-only").on.click({ preventDefault() {} });
@@ -1674,7 +1687,7 @@ assert.match(pageText(), /Send this link to your other device2 devices to join/,
   const previous = t.ui.tab;
   t.ui.tab = "messages";
   try {
-    assert.match(pageText(), new RegExp("The group server stores them sealed\\. It sees when each "
+    assert.match(pageText(), new RegExp("The server stores encrypted copies\\. It sees when each "
       + "message is sent, how many there are, their padded sizes, and the IP addresses that "
       + "connect\\."),
       "the Messages note names the time, the count, the sizes and the IP addresses");
@@ -1726,7 +1739,7 @@ assert.match(pageText(), /Send this link to your other device2 devices to join/,
     const open = appState.state.cid;
     appState.state.cid = cid;
     try {
-      assert.match(textOf(chatView()), new RegExp("The group server stores them sealed\\. It sees "
+      assert.match(textOf(chatView()), new RegExp("The server stores encrypted copies\\. It sees "
         + "when each message is sent, how many there are, their padded sizes, the IP addresses "
         + "that connect, and that you and your contact use this chat\\."),
       "the chat note names what the group server sees");
@@ -2366,8 +2379,8 @@ async function walkSteps(fields, times, fresh = true) {
   assert.match(pageText(), /Zcash \+ Solana · same approval rule/,
     "a ready Devnet part gives Security the rule of both chains");
   assert.match(pageText(),
-    new RegExp("New device files include Zcash and Solana together.*" +
-      "For older separate files, restore Zcash first, then Solana"));
+    new RegExp("A new file includes both Zcash and Solana if both were ready when you saved it.*" +
+      "For separate files, restore Zcash first, then Solana"));
   assert.match(pageText(), /Keep the devices that still work/, "the Security text says device");
   assert.doesNotMatch(pageText(), /Keep the signers|restore signers/);
   assert.match(pageText(), /Device · 1/, "a device with no name reads Device");
@@ -3100,7 +3113,7 @@ assert.equal(quickCode(null), null);
     assert.equal(field.attrs["aria-invalid"], undefined, "the field starts valid");
     assert.equal(field.attrs["aria-describedby"], "join-help", "the field starts with its hint");
     assert.match(textOf(byId(first, "join-help")),
-      /private invitation to review the wallet and its approval rule/);
+      /private invite to check the wallet and approval rule.*Keep the link private/);
     assert.equal(byId(first, "join-error"), null, "no error before a paste");
 
     // An empty or bad paste shows its error next to the field, and opens nothing.

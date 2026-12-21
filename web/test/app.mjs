@@ -6828,6 +6828,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(named(sick, "button", "Create account"), undefined);
     assert.notEqual(named(sick, "button", "Back up account"), undefined);
     assert.match(textOf(sick), /saves the seed and the contacts that Zigs can read/);
+    assert.match(textOf(sick), /another trusted browser.*Check the restored address and balance/);
     assert.notEqual(named(sick, "button", "Remove from this browser"), undefined);
     t.ui.backup = { personal: true, made: false, busy: false };
     assert.equal(await live(() => t.saveAccountBackup("this is a long test passphrase")), true);

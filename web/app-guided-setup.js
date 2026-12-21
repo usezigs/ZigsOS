@@ -141,8 +141,7 @@ function fingerprint(gid, seat, chain) {
     render();
     return next.hash;
   }).catch(() => {
-    issues.set(gid, "This browser could not check the local share identity. "
-      + "The saved file and wallet keys are unchanged.");
+    next.failed = true;
     return null;
   });
   fingerprints.set(key, next);
@@ -266,8 +265,17 @@ export async function markBackupChecked(gid, seat, chain) {
   }
   const no = checkedSafety();
   if (!no && groupVersion() !== 1) throw new Error("Wait for the wallet's safety number.");
+  // Retry a failed local read only when the user explicitly checks the file again.
+  const key = gid + ":" + seat + ":" + chain;
+  if (fingerprints.get(key)?.failed) fingerprints.delete(key);
   const beforeFingerprint = fingerprint(gid, seat, chain);
   const hash = await beforeFingerprint?.promise;
+  if (beforeFingerprint?.failed && gid === state.gid) {
+    const network = chain === "zec" ? "Zcash" : "Solana";
+    throw new Error("This browser could not check the local share identity for Device " + seat
+      + " on " + network + ". The recovery check could not finish. "
+      + "Keep the original recovery file and its separate passphrase. Check the file again.");
+  }
   if (!hash || gid !== state.gid || shareText(gid, seat, chain) !== beforeFingerprint.text
     || no !== checkedSafety() || !localSeats().includes(seat) || seatCheck(seat) !== true) {
     throw new Error("This device's share changed. Check the file again.");

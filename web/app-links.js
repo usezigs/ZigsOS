@@ -11,7 +11,9 @@ import { routePaymentRequest } from "./app-shared-wallet-tools.js";
 import { routeBusinessInvite } from "./app-business-invite.js";
 import { hardwarePreview, hardwareSetupPreviewAvailable } from "./app-hardware-preview.js";
 
-const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link.";
+const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link. "
+  + "Have the sender copy the entire link, including everything after #, and send it privately. "
+  + "Never share the link or its secret with support.";
 export const setHash = (h) => { try { history.replaceState(null, "", h); } catch {} };
 export async function prepareFileInvite() {
   if (lockedVault || !globalThis.zigsFileSetup || !location.hash.includes(".")) return;
@@ -113,7 +115,9 @@ function routeHardwarePreview() {
   if (hardwarePreview && hardwareSetupPreviewAvailable()) {
     openGroup(null);
     hardwarePreview.startHardwareSetupPreview(fragment);
-  } else showBanner("bad", "The hardware wallet preview is unavailable in this browser.");
+  } else showBanner("bad", "The hardware wallet preview is unavailable in this browser. "
+    + "Start in the local hardware test preview on a desktop browser that supports WebHID. "
+    + "Use the new private invitation on your phone.");
   return true;
 }
 

@@ -269,6 +269,30 @@ async function enlargedDevice() {
 }
 
 async function recoveryChecks() {
+  const missing = await page.evaluate(async () => {
+    const { securityDashboard } = await import("/app-security-dashboard.js");
+    const device = { id: 1, local: true, joined: true, zec: { has: true, restored: true } };
+    const peer = { id: 2, joined: true, zec: { reported: true, checked: true } };
+    const facts = { n: 2, signers: [device, peer], solScope: "stopped", formed: true,
+      zecReady: true, passkeyRecord: true };
+    const panel = securityDashboard(facts, {}, { lost: "Unknown threshold" });
+    const available = securityDashboard({ ...facts, t: 2 }, { checkProtection: () => false }, {});
+    available.querySelector('[data-key="security-protection-check"]').click();
+    const scenario = available.querySelector("[data-device-loss-scenario]");
+    const input = scenario.querySelector('input[value="2"]');
+    input.checked = true;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return { paused: panel.textContent.includes("Device-loss estimate paused"),
+      invalid: /undefined|Unknown threshold|could meet the approval rule/.test(panel.textContent),
+      next: panel.querySelector(".security-primary").textContent,
+      status: scenario.textContent, details: available.textContent };
+  });
+  assert.ok(missing.paused && !missing.invalid);
+  assert.equal(missing.next, "Review signing devices");
+  assert.match(missing.status, /0 files checked here · 1 backup/);
+  assert.match(missing.details, /Share restored in this browser/);
+  assert.match(missing.details, /ZEC · Zcash address checks complete.*SOL and USDC · Setup stopped/s);
+  assert.match(missing.details, /has a passkey record.*Could not confirm local protection/s);
   const notes = await page.evaluate(async () => {
     const { securityDashboard } = await import("/app-security-dashboard.js");
     const facts = { n: 1, t: 1, signers: [], rosterKnown: false, rosterIssue: "failed",
@@ -295,7 +319,7 @@ async function recoveryChecks() {
     } finally { Storage.prototype.setItem = save; }
   });
   assert.equal(await interval.inputValue(), "30d");
-  assert.match(await page.locator("#check-plan").innerText(), /Could not save/);
+  assert.match(await page.locator("#check-plan").innerText(), /Could not save.*Off.*Every 30 days/);
   const unavailable = await page.evaluate(async () => {
     const { securityDashboard } = await import("/app-security-dashboard.js");
     const read = Storage.prototype.getItem;

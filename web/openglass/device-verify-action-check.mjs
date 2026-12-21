@@ -39,6 +39,12 @@ async function mount(context, page, theme) {
     ui.tab = "overview";
     document.documentElement.dataset.theme = theme;
     globalThis.deviceVerificationFixture = {
+      reported() { state.confirm[1] = { number }; state.confirm[2] = { number }; draw(); },
+      reports() {
+        state.abort = { 2: { reason: "Example reason " + "a".repeat(220) + " end" },
+          3: { reason: "Another device report" } };
+        draw();
+      },
       clash() { state.confirm[2] = { number: "99999 00000 99999 00000 99999 00000" }; draw(); },
       noSeat() { setSecrets({}); draw(); },
       stopped() { return Object.keys(state.abort).length > 0; },
@@ -73,6 +79,7 @@ try {
           early: follows(".safety-details") && follows("#safety-full"), fits: document.documentElement.scrollWidth <= innerWidth + 1 };
       });
       assert.equal(dimensions.digits, "123456789012345678901234567890");
+      assert.equal(await page.getByRole("group", { name: /^Group [1-6] of 6$/ }).count(), 6);
       assert.ok(dimensions.still && dimensions.early && dimensions.fits && dimensions.gap >= 0 && dimensions.gap <= 24);
       assert.ok(await match.isDisabled());
       await acknowledgement.check();
@@ -89,12 +96,24 @@ try {
       assert.ok(await hittable(mismatch));
       assert.equal(await acknowledgement.isChecked(), false);
       assert.equal(await page.evaluate(() => globalThis.deviceVerificationFixture.stopped()), false);
+      await page.evaluate(() => globalThis.deviceVerificationFixture.reported());
+      const roster = page.locator(".setup-device-list");
+      assert.match(await roster.locator('[data-device-seat="1"]').innerText(), /Compare and confirm here/i);
+      assert.match(await roster.locator('[data-device-seat="2"]').innerText(), /Match reported by device/i);
+      assert.ok(await match.isDisabled());
       await page.evaluate(() => globalThis.deviceVerificationFixture.clash());
       await page.getByRole("alert").filter({ hasText: "confirmed another number" }).waitFor();
       assert.equal(await match.count(), 0);
       assert.equal(await mismatch.count(), 1);
       await page.evaluate(() => globalThis.deviceVerificationFixture.noSeat());
       assert.equal(await mismatch.count(), 0);
+      await page.evaluate(() => globalThis.deviceVerificationFixture.reports());
+      const reports = page.locator(".setup-stop-reports");
+      assert.equal(await reports.count(), 1);
+      assert.doesNotMatch(await reports.innerText(), /Example reason/);
+      await reports.locator("summary").press("Enter");
+      assert.match(await reports.innerText(), /Example reason a{220} end.*Another device report/s);
+      assert.ok(await reports.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
     } finally { await context.close(); }

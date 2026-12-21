@@ -90,6 +90,11 @@ async function personalRules(page, width, label, capturePresets) {
     assert.equal(await counts.locator("#g-t").inputValue(), String(t));
     assert.equal(await illustration.locator(".security-node").count(), n);
     assert.equal(await illustration.locator(".example-selected").count(), t);
+    if (n > 1) {
+      const explanation = await illustration.innerText();
+      assert.ok(explanation.includes("All " + n + " devices must join setup"));
+      assert.match(explanation, n === t ? /payments pause/ : /can (still )?approve/);
+    }
     await checkRuleHelp(page, n, t);
   };
 
@@ -102,6 +107,8 @@ async function personalRules(page, width, label, capturePresets) {
   }
 
   await chooseRadio(page, custom);
+  assert.match(await counts.locator("#g-n-help").innerText(), /1 to 7 devices/);
+  assert.match(await counts.locator("#g-t-help").innerText(), /1 to the device count/);
   await devices.press("ArrowUp");
   await expectRule(4, 2);
   assert.ok(await custom.isChecked(), "keyboard editing retains the custom rule");
@@ -295,7 +302,22 @@ async function journey(ownership, count, width, height, theme, plans) {
     const walletName = page.getByRole("textbox", { name: "Wallet name" });
     const named = ownership === "shared" ? "Example group" : "Example wallet";
     await settleOverview(page);
+    await walletName.fill("");
+    const notice = review.locator("#wallet-name-note");
+    assert.equal(await walletName.getAttribute("aria-describedby"), "wallet-name-note");
+    assert.ok((await notice.innerText()).includes(ownership === "shared" ? "Shared wallet" : "My wallet"));
+    await page.evaluate(async () => {
+      const { state } = await import("/app-state.js");
+      state.groups.push({ id: "local-example", name: "Example duplicate" });
+    });
+    await walletName.fill(" example DUPLICATE ");
+    assert.match(await notice.innerText(), /saved wallet already uses/);
+    await page.evaluate(async () => {
+      const { state } = await import("/app-state.js");
+      state.groups = state.groups.filter(g => g.id !== "local-example");
+    });
     await walletName.fill(named);
+    assert.equal(await notice.textContent(), "");
     await page.waitForFunction(async (name) => {
       const { ui } = await import("/app-state.js");
       return document.querySelector("#g-name")?.value === name && ui.createDraft?.name === name;

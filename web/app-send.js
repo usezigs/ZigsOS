@@ -359,8 +359,10 @@ function firstReceiveAssets(moved) {
   const mode = solMode(), status = solSetup()?.status;
   const expectsSolana = !plainOn() && (privatePlanned() || solPlanned() || guidedRecord()?.solExpected
     || ["private", "accept", "unserved"].includes(mode));
-  const solNote = mode === "unserved" || ["unavailable", "stopped", "differs"].includes(status)
-    ? "Private Solana is unavailable here."
+  const solNote = mode === "unserved" ? ui.privateServed === null ? "Checking Private Solana availability…"
+    : "Private Solana is unavailable on this connection. Open Solana to check again."
+    : status === "stopped" || status === "differs" ? "Solana setup stopped for this wallet. Do not send SOL or USDC here."
+    : status === "unavailable" ? "This wallet cannot receive private SOL here."
     : "A private SOL address appears when Solana setup is complete and verified.";
   const scope = receiveScope();
   const change = (asset, focus) => () => {
@@ -679,7 +681,8 @@ function publicReceiveAsset(moved) {
   const gid = state.gid, tab = ui.tab;
   const available = plainShown(), ready = plainSetup()?.status === "ready";
   const note = moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-    : !available ? (ui.plainServed === false ? "Public Solana receiving is unavailable on this server."
+    : !available ? (ui.plainServed === false ? "Public Solana receiving is unavailable on this server. "
+      + "You also cannot send public SOL or USDC here."
       : "Checking availability for public Solana receiving…")
     : ready ? "Receive only SOL and USDC on Solana Mainnet. The receiving address and amount are public on chain."
       : "Open Solana to check whether this wallet is ready to receive.";
