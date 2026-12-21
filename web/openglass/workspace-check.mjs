@@ -111,6 +111,14 @@ try {
   await nav("manual-batch");
   await page.getByRole("button", { name: "Add recipient", exact: true }).click();
   check(await page.locator(".ws-payment").count() === 2, "Manual batch adds recipients");
+  await page.getByRole("button", { name: "Add recipient", exact: true }).click();
+  await page.locator("#ws-payment-amount-2").fill("1.25");
+  await page.getByRole("button", { name: "Remove recipient 2" }).press("Enter");
+  check(await page.locator("#ws-payment-amount-1:focus").inputValue() === "1.25",
+    "Removing the middle recipient focuses the following amount with its draft intact");
+  await page.getByRole("button", { name: "Remove recipient 2" }).press("Enter");
+  check(await page.locator("#ws-payment-amount-0:focus").count() === 1,
+    "Removing the last recipient focuses the preceding amount");
   await page.getByRole("button", { name: "SOL", exact: true }).click();
   check(await page.getByRole("button", { name: "Yes", exact: true }).isDisabled(), "SOL batching remains unsupported");
   await nav("team");
