@@ -224,6 +224,18 @@ function fundingCosts(order, minimum, minimumMatchesShortfall) {
       && term("Minimum USDC from swap", units(minimum, 6, "USDC")));
 }
 
+function compareMinimum(minimum, shortfall) {
+  if (shortfall === null) return null;
+  if (minimum === null) return p("Minimum payout unavailable. Check the quote before funding.");
+  if (minimum < shortfall) {
+    return p("At the minimum payout, you’d still need " + units(shortfall - minimum, 6, "USDC")
+      + " for the card payment. Review the card value before funding.");
+  }
+  return p(minimum === shortfall ? "The minimum payout covers the shortfall exactly."
+    : "The minimum payout covers the shortfall with " + units(minimum - shortfall, 6, "USDC")
+      + " left over.");
+}
+
 function fundingDetails(order, open) {
   const source = order.fundingSource;
   const expiry = time(order.validUntil);
@@ -726,6 +738,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     return [title("Review funding"),
       fundingBreakdown(order, balance, shortfall, minimumMatchesShortfall),
       fundingCosts(order, minimum, minimumMatchesShortfall),
+      asset !== "USDC" && compareMinimum(minimum, shortfall),
       fundingSteps(asset),
       fundingDetails(order, openDetails),
       p(publicTransfers + providerVisibility + " The card issuer sees your card account address and card activity.", "cards-preview-disclosure"),

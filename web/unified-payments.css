@@ -826,7 +826,7 @@
 #panel-swap .swap-grid:has(> .swap-support[hidden]) {
   grid-template-columns:minmax(0,1fr);
 }
-#panel-swap .swap-execution-notice { align-items:start; font:var(--font-meta); }
+#panel-swap .swap-execution-notice { align-items:start; font:500 .9375rem/1.5 var(--sans); }
 #panel-swap .swap-execution-notice > .symbol { margin-top:2px; }
 .swap-support[hidden] { display:none !important; }
 .move-dialog .card-head {

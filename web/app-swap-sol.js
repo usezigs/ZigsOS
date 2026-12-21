@@ -125,10 +125,9 @@ function mismatch(status, ask, own) {
     [s.amountIn !== ask.lamports, "The swap takes another amount than this send."],
     [Date.parse(s.deadline) !== Date.parse(ask.deadline),
       "The deadline of the swap is not the one of the proposal."],
-    [usdc ? s.amountOut !== ask.amountOut || s.minAmountOut !== ask.minAmountOut
-      : out === null || out <= 0n, usdc
-      ? "The quoted USDC payout or minimum differs from the proposal."
-      : "The swap has no valid ZEC payout amount."],
+    [usdc && s.amountOut !== ask.amountOut, "The quoted USDC payout differs from the proposal."],
+    [usdc && s.minAmountOut !== ask.minAmountOut, "The minimum USDC payout differs from the proposal."],
+    [!usdc && (out === null || out <= 0n), "The swap has no valid ZEC payout amount."],
   ].find(([bad]) => bad);
   return wrong ? wrong[1] : null;
 }
@@ -148,17 +147,24 @@ export async function checkSolSwap(ask, provider = new NearIntentsSwapProvider()
   if (usdc) {
     const { poolUsdcAddress, poolUsdcAmounts } = await import("./sol/swap.js");
     const addresses = [ask.deposit, ask.recipient, ask.refundTo];
-    if (ask.mode !== "private" || ask.confidentiality !== "public"
-      || !addresses.every(poolUsdcAddress) || new Set(addresses).size !== addresses.length
-      || !poolUsdcAmounts(ask.amountOut, ask.minAmountOut)) {
-      return { why: "The private SOL to USDC proposal has invalid payout terms." };
+    if (ask.mode !== "private" || ask.confidentiality !== "public") {
+      return { why: "Private SOL to USDC requires a public withdrawal and public routing." };
+    }
+    if (!addresses.every(poolUsdcAddress) || new Set(addresses).size !== addresses.length) {
+      return { why: "Check the SOL deposit, USDC recipient and refund addresses. "
+        + "Each must be a distinct, valid Solana address." };
+    }
+    if (!poolUsdcAmounts(ask.amountOut, ask.minAmountOut)) {
+      return { why: "Check the USDC payout and minimum. Both must be positive and the "
+        + "minimum cannot exceed the quoted payout." };
     }
   } else if (!own.address) return { why: own.reason + " This browser did not approve." };
   if (ask.refundTo !== own.refundTo) return { why: NOT_OPEN };
   const status = await provider.swapStatus(ask.deposit).catch(() => null);
   if (!status) return { why: "NEAR Intents did not give the state of the swap. Try again." };
   const why = mismatch(status, ask, own);
-  if (why) return { why: why + " This browser did not approve." };
+  if (why) return { why: "Swap review stopped. Check the existing proposal in Approvals "
+    + "and the deposit in Swap before starting again. " + why + " This browser did not approve." };
   if (usdc) return { lines: [
     "This public withdrawal pays " + swapDecimal(ask.lamports, SOL) + " SOL to the NEAR Intents deposit address " + ask.deposit + ".",
     "Quoted payout: " + swapDecimal(ask.amountOut, USDC) + " USDC. Minimum payout: "

@@ -110,7 +110,9 @@ export function createSwapPrivacyExplainer() {
   el('div', { class: 'swap-modal-content' }, stageDescription, stageFacts, boundary,
     paragraph('Price estimates send the pair, amount and slippage through Zigs with public sample '
       + 'addresses. Requesting a deposit address sends the wallet’s payout and refund addresses too. '
-      + 'The Zigs server sees the requesting device’s IP address.'), refund,
+      + 'The Zigs server sees the requesting device’s IP address.'),
+    el('details', { class: 'swap-privacy-access' },
+      el('summary', {}, 'Where would a refund go?'), refund),
     paragraph('For real swaps, recovery receipts are encrypted in this browser. They help resume '
       + 'tracking; a receipt alone cannot prove that the payout reached the wallet.')));
   const more = el('button', { type: 'button', class: 'swap-privacy-more', 'data-interface-control': '',
@@ -190,7 +192,7 @@ export function createSwapPrivacyExplainer() {
       destinationStage(route)];
     film.route(route);
     caption.textContent = route.estimateOnly ? 'Illustrative route · estimates only'
-      : 'How visibility changes along the route';
+      : 'Who can see your payment at each step';
     boundary.textContent = route.to === 'zec'
       ? 'The public deposit and provider visibility remain. Shielded delivery still needs a funded test.'
       : 'The deposit and ' + route.to.toUpperCase() + ' payout are public on their respective chains.';

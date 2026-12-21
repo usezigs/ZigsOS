@@ -221,6 +221,54 @@ try {
       await privacy.click();
     }
   }
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  assert.equal(await page.locator('.swap-titleline .swap-context-tag').innerText(), 'Mainnet swap');
+  await privacy.click();
+  await page.locator('.swap-privacy-stop').nth(2).click();
+  const explainer = page.locator('.swap-privacy-explainer');
+  assert.ok(await explainer.evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'privacy at 200%');
+  await explainer.locator('.swap-privacy-more').press('Enter');
+  const refundHelp = page.locator('.swap-privacy-access');
+  await refundHelp.locator('summary').press('Enter');
+  assert.match(await refundHelp.innerText(), /public fee address|public Solana address/);
+  await page.keyboard.press('Escape');
+  await privacy.click();
+  await button('Quote details').click();
+  const hops = page.locator('.swap-details-route');
+  assert.equal(await hops.locator('li').count(), 3);
+  assert.match(await hops.innerText(), /Pay · SOL.*\s+Via NEAR Intents\s+Receive · ZEC/);
+  await page.keyboard.press('Escape');
+  const editor = page.locator('#swap-amount');
+  await editor.fill('0');
+  assert.equal(await editor.getAttribute('aria-invalid'), 'true');
+  await editor.fill('1');
+  await review.click();
+  assert.ok(await nearReview.evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'review at 200%');
+  const payout = nearReview.locator('.swap-review-address summary').first();
+  const fragment = await payout.innerText();
+  assert.ok((await payout.getAttribute('aria-label')).includes(fragment));
+  await payout.press('Enter');
+  assert.ok(await nearReview.getByText('u1' + 'q'.repeat(105), { exact: true }).isVisible());
+  await page.keyboard.press('Escape');
+  for (const [side, current] of [['pay', 'SOL'], ['receive', 'ZEC']]) {
+    await button('Choose asset to ' + side).click();
+    const picker = page.getByRole('dialog');
+    const search = picker.getByRole('searchbox');
+    assert.match(await picker.locator('.swap-asset-choice[aria-pressed=true]').innerText(), new RegExp(current));
+    assert.ok(await picker.evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'picker at 200%');
+    await search.fill('Solana USDC');
+    assert.equal(await picker.locator('.swap-asset-choice').count(), 1);
+    await search.fill('usd coin solana');
+    assert.equal(await picker.locator('.swap-asset-choice').count(), 1);
+    await search.fill('no matching asset');
+    assert.equal(await picker.getByRole('status').innerText(), 'No assets match your search.');
+    await button('Clear search').press('Enter');
+    assert.ok(await search.evaluate(n => n === document.activeElement && !n.value));
+    assert.equal(await picker.locator('.swap-asset-choice').count(), 3);
+    await page.keyboard.press('Escape');
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
   await button('Choose asset to receive').click();
   await button('USDC on Solana').click();
   assert.ok(await page.getByText('SOL to USDC is available for estimates only.').isVisible());
@@ -259,6 +307,7 @@ try {
     const refresh = button('Refresh quote');
     await refresh.waitFor();
     assert.ok(await review.isDisabled(), 'the estimate error stops review');
+    assert.equal(await amount.getAttribute('aria-invalid'), 'false', 'a provider outage is not a field error');
     await refresh.click();
     await review.click();
     assert.equal(await amount.inputValue(), width === 390 ? '2' : '1.5');
@@ -311,12 +360,15 @@ try {
     await unknown.scrollIntoViewIfNeeded();
     await page.screenshot({ path: resolve(output, `proposal-outcome-unknown-${width}-${theme}.png`) });
   }
+  assert.match(await deposit.innerText(), /Receipt saved in this browser.*Resume tracking/);
+  await button('Return to open swap').press('Enter');
+  assert.ok(await deposit.evaluate(n => document.activeElement === n));
   await deposit.getByRole('button', { name: 'Hide tracking', exact: true }).click();
   await deposit.waitFor({ state: 'hidden' });
   const saved = page.getByRole('region', { name: 'Saved swaps' });
   assert.ok(await saved.getByText(/Payment proposal outcome unknown/).isVisible());
   assert.ok(await saved.getByText(/Provider was waiting for a deposit/).isVisible());
-  assert.ok(await saved.getByRole('button', { name: /^Resume SOL to ZEC swap/ }).isEnabled());
+  assert.ok(await saved.getByRole('button', { name: /^Resume tracking · SOL to ZEC/ }).isEnabled());
 
   await page.evaluate(() => globalThis.swapFlowFixture.trackPrivateSol(true));
   await propose.click();

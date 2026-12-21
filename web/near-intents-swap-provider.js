@@ -27,7 +27,8 @@ const MESSAGES = Object.freeze({
   'unavailable': 'NEAR Intents did not give a quote. Refresh the quote to try again.',
   'off': 'Live swaps are off on this server.',
   'unverified': "The provider quote could not be authenticated. No payment was " +
-    "proposed. Refresh the quote to try again.",
+    "proposed. Request a fresh quote. Zigs must verify the provider signature, "
+    + "destinations, amounts and deadline before showing a deposit address.",
   'confidential-unavailable': NEAR_CONFIDENTIAL_UNAVAILABLE,
   'routing-unavailable': NEAR_ROUTING_UNAVAILABLE,
 });

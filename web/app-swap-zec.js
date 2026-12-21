@@ -89,7 +89,8 @@ function refundReason(t) {
       + " of " + t.of + " devices published one. Each device must open this wallet once in the "
       + "web app: the iPhone and Mac apps cannot publish a key yet.";
   }
-  return "The refund address of this wallet is not ready. " + (t.error || "Open the wallet again.");
+  return "The Solana payout address is ready. The transparent ZEC refund address is missing. "
+    + (t.error || "Open the wallet again.");
 }
 
 /**
@@ -132,7 +133,8 @@ const SWAPPY = /\b(swap|near\s*intents|1click)\b/i;
 const lookalike = (ss) => typeof ss.note === "string" && SWAPPY.test(ss.note)
   && Array.isArray(ss.payees) && ss.payees.some((p) => /^t/.test(p?.to ?? ""));
 const LOOKALIKE = "The note names a swap, but it is not the note of the Swap page, so this "
-  + "browser cannot check the swap. It did not approve. Propose the swap again from the Swap page.";
+  + "browser cannot check the swap. It did not approve. Check Approvals and the deposit "
+  + "in Swap before proposing another payment.";
 
 // The one payee of a swap payment: one transparent output with no memo.
 function payeeOf(ss) {
@@ -187,9 +189,8 @@ async function swapRefusal(ss, payBy, provider, given) {
   if (!p) return "A swap payment has one recipient and no memo.";
   if (payBy - Date.now() < SWAP_MARGIN_MS) return LATE;
   const own = given ?? await ownAddresses();
-  if (!own.recipient || !own.refundTo) {
-    return "This browser cannot read the Solana address or the refund address of this wallet.";
-  }
+  if (!own.recipient) return "Check this wallet’s Solana payout address and finish Solana setup.";
+  if (!own.refundTo) return "Check this wallet’s transparent ZEC refund address on each device.";
   const status = await provider.swapStatus(p.to).catch(() => null);
   if (!status) return "NEAR Intents did not give the state of the swap. Try again.";
   return mismatch(status, own, p, payBy, swapPolicy(ss.note).confidentiality);
@@ -210,7 +211,8 @@ export async function checkSwap(ss, provider = new NearIntentsSwapProvider(), ow
     return;
   }
   const why = await swapRefusal(ss, payBy, provider, own);
-  if (why) throw new Error(why + " This browser did not approve.");
+  if (why) throw new Error("Swap review stopped. Check Approvals and the deposit in Swap "
+    + "before proposing another payment. " + why + " This browser did not approve.");
 }
 
 // The swap of the deposit address of each swap payment, read once for its review: null while the
@@ -221,7 +223,8 @@ const SOL = SWAP_ASSETS.find((a) => a.key === "sol");
 function quoteLine(s, own) {
   if (s === null) return "Reading the quote of NEAR Intents…";
   if (s.to !== "sol" || !s.recipient || !/^\d+$/.test(s.amountOut ?? "")) {
-    return "NEAR Intents did not give a quote to SOL for this deposit address.";
+    return "NEAR Intents could not confirm a ZEC to SOL quote for this deposit address. "
+      + "Each address belongs to one quote. Do not reuse it. Check the existing swap first.";
   }
   const whose = own == null ? "" : s.recipient === own ? ", the Solana address of this wallet"
     : ". That is not the Solana address of this wallet";

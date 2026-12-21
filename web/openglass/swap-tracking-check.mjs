@@ -46,12 +46,12 @@ async function mount(from, theme) {
         refundTo: from === "sol" ? sol : source.zec.refundTo, recipient: from === "sol" ? zec : sol,
         deadline: new Date(now + 3600000).toISOString(), correlationId: "synthetic-receipt" },
       status: { status: "PENDING_DEPOSIT", swap: { confidentiality: "public" }, originTxs: [], destinationTxs: [] } };
-    globalThis.tracking.update = (status, { receipt, expired, differentRoute, failedRead } = {}) => {
+    globalThis.tracking.update = (status, { receipt, expired, differentRoute, failedRead, originTxs = [], destinationTxs = [] } = {}) => {
       const live = view.model.value.live;
       live.statusError = failedRead ? "Synthetic read failure" : "";
       globalThis.tracking.receipt = receipt;
       live.status = { status, swap: status === "unknown" ? {} : { confidentiality: differentRoute ? "basic" : "public" },
-        originTxs: [], destinationTxs: [],
+        originTxs, destinationTxs,
         ...(status === "REFUNDED" ? { refundedAmount: "97500000", refundReason: "DEADLINE_EXCEEDED" } : {}) };
       if (expired) now = Date.parse(live.swap.deadline) + 1000;
       view.setContext(source);
@@ -120,6 +120,8 @@ try {
       const fund = deposit.getByRole("button", { name: from === "sol" ? "Propose the payment" : "Review deposit payment", exact: true });
       if (!baseline) {
         assert.equal(await fund.isEnabled(), true, "a matching, active fixture quote has its existing funding action");
+        assert.match(await deposit.innerText(), /60 min to deposit cutoff at last check/);
+        assert.match(await deposit.innerText(), /2026-01-15 13:00:00 UTC/);
         await update("PENDING_DEPOSIT", { failedRead: true });
         assert.match(await statusText(), /Provider status unavailable/);
         assert.equal(await fund.isDisabled(), true);
@@ -146,6 +148,17 @@ try {
         assert.match(await progress.locator('[aria-current="step"]').innerText(), /Deposit confirmation/i);
         assert.equal(await fund.isVisible(), false);
         assert.equal(await deposit.getByRole("alert").count(), 0, "the fixture's route report matches the quote");
+      }
+      if (!baseline) {
+        const originTxs = ["af".repeat(32), "bb".repeat(32)];
+        const destinationTxs = ["cc".repeat(32)];
+        await update("PROCESSING", { originTxs, destinationTxs });
+        const rows = deposit.locator(".swap-tx-id");
+        assert.deepEqual(await rows.allTextContents(), [...originTxs, ...destinationTxs]);
+        await rows.nth(1).focus();
+        await update("PROCESSING", { originTxs, destinationTxs });
+        assert.ok(await rows.nth(1).evaluate(row => row === document.activeElement));
+        assert.ok(await deposit.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
       }
       await update("PROCESSING");
       if (!baseline) assert.match(await progress.locator('[aria-current="step"]').innerText(), /Provider processing/);

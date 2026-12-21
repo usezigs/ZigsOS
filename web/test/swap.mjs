@@ -803,7 +803,7 @@ try {
   const swapTitle = walk(root, (n) => n.tag === 'h1');
   assert.deepEqual(swapTitle.map((n) => [n.id, text(n)]),
     [[root.getAttribute('aria-labelledby'), 'Swap']], 'the h1 Swap names the swap page root');
-  assert.match(view(), /Powered byNEAR Intents/);
+  assert.match(view(), /Swap quotes and routing byNEAR Intents/);
   assert.doesNotMatch(view(), /Swap preview|Post-quantum swap|Simulate swap/);
   assert.match(view(), /ZEC starts in the shielded pool/,
     'the explainer starts at the shielded source');
@@ -952,7 +952,7 @@ try {
   assert.equal(modal.open, false, 'the review closes');
   const deposit = root.querySelector('#swap-deposit');
   assert.equal(deposit.hidden, false, 'the deposit screen shows');
-  for (const row of [UNTESTED, 'Send exactly0.0175 SOL (17,500,000 lamports)',
+  for (const row of [UNTESTED, 'Send exactly0.0175 SOLBase units · ' + (17500000).toLocaleString() + ' lamports',
     'To this address' + DEPOSIT, '1970-01-01 00:30:00 UTC', 'Refund address' + REFUND, 'PayoutAbout 0.00133 ZEC, at least 0.0013167 ZEC',
     'Receive toSavings · ' + UA, 'Quote IDc-1', 'Quote signatureed25519:5wQ',
     'Status: Waiting for your deposit.', SWAP_TAG]) {
@@ -1096,7 +1096,7 @@ try {
   assert.deepEqual(pro.log.open.at(-1), { from: 'zec', amountAtomic: '17500000', slippageBps: 50,
     recipient: REFUND, refundTo: T3, confidentiality: 'basic' }, 'the swap asks with the two addresses of the wallet');
   const deposit = root.querySelector('#swap-deposit');
-  for (const row of ['Live swap: ZEC to SOL', 'Pay exactly0.175 ZEC (17,500,000 zatoshi)',
+  for (const row of ['Live swap: ZEC to SOL', 'Pay exactly0.175 ZECBase units · ' + (17500000).toLocaleString() + ' zatoshi',
     'To this address' + T1, 'Refund address' + T3, 'PayoutAbout 0.000133 SOL, at least',
     'Each device asks NEAR Intents for this swap before it approves']) {
     assert.ok(text(deposit).includes(row), 'the deposit screen from ZEC shows ' + row.slice(0, 40));
@@ -1226,7 +1226,7 @@ try {
   const deposit = root.querySelector('#swap-deposit');
   for (const part of ['Live swap: SOL to ZEC', 'Send of this wallet',
     'Each device asks NEAR Intents for this swap before it approves',
-    'Pay exactly0.0175 SOL (17,500,000 lamports)', 'To this address' + DEPOSIT,
+    'Pay exactly0.0175 SOLBase units · ' + (17500000).toLocaleString() + ' lamports', 'To this address' + DEPOSIT,
     'Refund address' + REFUND, 'Receive toSavings · ' + UA]) {
     assert.ok(text(deposit).includes(part), 'the deposit of the group shows ' + part.slice(0, 40));
   }
@@ -1386,8 +1386,8 @@ try {
   const other = { note, payees: [{ to: T3, amount: 5 }] };
   swapReview(other, { swapStatus: async () => { throw new Error('down'); } }, REFUND);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(swapReview(other, near(quoted), REFUND)[1],
-    'NEAR Intents did not give a quote to SOL for this deposit address.');
+  assert.match(swapReview(other, near(quoted), REFUND)[1],
+    /could not confirm a ZEC to SOL quote for this deposit address.*Do not reuse it/);
   assert.equal(swapReview({ note: 'Rent', payees: ss.payees }, near(quoted), REFUND), null);
   asked.length = 0;
   await checkSwap(ss, near(swapOk), own);
@@ -1425,6 +1425,10 @@ try {
   await refused('an amount as text', { ...ss, payees: [{ to: T1, amount: '200000' }] },
     near(swapOk));
   await refused('no own refund address', ss, near(swapOk), { recipient: REFUND });
+  await assert.rejects(checkSwap(ss, near(swapOk), { recipient: REFUND }),
+    /Check Approvals.*transparent ZEC refund address/);
+  await assert.rejects(checkSwap(ss, near(swapOk), { refundTo: T1 }),
+    /Solana payout address/);
   const { state: page } = await import('../app-state.js');
   assert.notEqual(page.g?.network, 'mainnet', 'the fixture: no mainnet wallet is open');
   await refused('no mainnet wallet, so no own addresses', ss, near(swapOk), null);

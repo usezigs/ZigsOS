@@ -103,13 +103,13 @@ const intent = intentHex('withdraw', { recipient: '5c'.repeat(32), amount: 17500
 const session = { swap: poolSwapMark(deposit, deadline, 'basic'), intent,
   expiry: String(expiry), by: 1 };
 assert.equal(poolSwapProblem(session, now), null);
-assert.match(poolSwapProblem({ ...session, swap: 'bad' }, now), /does not match/);
+assert.match(poolSwapProblem({ ...session, swap: 'bad' }, now), /swap reference does not match/);
 assert.match(poolSwapProblem({ ...session, swap: poolSwapMark(refundTo, deadline, 'basic') }, now),
-   /does not match/);
+   /deposit address does not match/);
 const lateIntent = intentHex('withdraw', { recipient: '5c'.repeat(32), amount: 17500000n,
    expiry: expiry + 1, inputs: 1, outputs: 1 });
 assert.match(poolSwapProblem({ ...session, intent: lateIntent, expiry: String(expiry + 1) },
-   now), /does not match/);
+   now), /withdrawal expiry does not match/);
 assert.match(poolSwapProblem(session, Date.parse(deadline) - 30 * 60_000), /window closed/);
 const checked = [];
 const controller = { wallet: { cluster: 'mainnet', label: 'mainnet-private' },

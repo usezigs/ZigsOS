@@ -40,10 +40,14 @@ export function poolUsdcSwapMark({ depositAddress, deadline, confidentiality, re
   return mark;
 }
 
-const withdrawalFits = (ss, swap, intent) => intent?.kind === "withdraw"
-  && base58(intent.recipient) === swap.deposit
-  && Number(intent.expiry) * 1000 <= swap.cutoff
-  && Number(ss.expiry) === Number(intent.expiry);
+function withdrawalMismatch(ss, swap, intent) {
+  if (!swap) return "swap reference";
+  if (intent?.kind !== "withdraw") return "withdrawal type";
+  if (base58(intent.recipient) !== swap.deposit) return "deposit address";
+  const expiry = Number(intent.expiry);
+  if (expiry * 1000 <= swap.cutoff && Number(ss.expiry) === expiry) return null;
+  return "withdrawal expiry";
+}
 const supportsSwap = (swap) => swap.explicit && nearExecutionMode(swap.confidentiality);
 
 function validPoolUsdcTerms(deposit, recipient, amountOut, minAmountOut) {
@@ -82,8 +86,10 @@ export function poolSwapOf(ss) {
 export function poolSwapProblem(ss, now = Date.now()) {
   if (ss?.swap === undefined) return null;
   const swap = poolSwapOf(ss), intent = decodeIntent(ss.intent);
-  if (!swap || !withdrawalFits(ss, swap, intent)) {
-    return "The swap mark, deposit or withdrawal expiry does not match. Propose the swap again.";
+  const field = withdrawalMismatch(ss, swap, intent);
+  if (field) {
+    return "The " + field + " does not match the reviewed swap. Check the existing "
+      + "withdrawal and deposit in Swap before proposing another payment.";
   }
   if (!supportsSwap(swap)) {
     return "This proposal does not pin a supported routing mode. Review a new swap.";
