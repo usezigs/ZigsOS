@@ -70,10 +70,9 @@ function requestTotal(req) {
   return el("span", { class: "small muted" }, words);
 }
 
-// The name and the message of a payee are text from the sender. The card cuts them and says that
-// the app did not check them.
-function requestClaims(p) {
-  const rows = [["Name", quoted(p.label)], ["Message", quoted(p.message)]].filter((r) => r[1]);
+// Keep the card compact. The copy disclosure shows the full, unchecked sender text.
+function requestClaims(p, format = quoted) {
+  const rows = [["Name", format(p.label)], ["Message", format(p.message)]].filter((r) => r[1]);
   if (!rows.length) return null;
   return el("div", { class: "req-claims" },
     el("span", { class: "small faint" }, "From the request, not checked"),
@@ -139,6 +138,7 @@ function copyPreview(req, id) {
     req.payees.map((p, i) => el("div", { class: "payee-item" },
       memoRow("Recipient " + (i + 1), p.to),
       memoRow("Amount", p.amount == null ? "Payer chooses" : zatText(p.amount) + " ZEC"),
+      requestClaims(p, memoShown),
       p.memo ? memoRow("Memo", p.memo) : null)));
   const fallback = () => {
     preview.open = true;

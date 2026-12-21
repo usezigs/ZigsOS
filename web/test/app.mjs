@@ -1484,7 +1484,11 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     c = card(claim("Verified by your signers " + "x".repeat(300), "a\nb\nc\nd\ne"), "yes");
     assert.match(textOf(c), /From the request, not checked/);
     assert.match(textOf(c), /NameVerified by your signers x+…/);
-    assert.equal(textOf(c).includes("x".repeat(150)), false, "the name is cut");
+    const summary = all(c, x => x.className === "req-claims")[0];
+    assert.equal(textOf(summary).includes("x".repeat(150)), false, "the card name is cut");
+    const full = textOf(all(c, x => x.className === "req-preview")[0]);
+    assert.ok(full.includes("NameVerified by your signers " + "x".repeat(300)));
+    assert.ok(full.includes("Messagea\nb\nc\nd\ne"));
     assert.match(textOf(c), /Messagea\nb\nc…/, "the message has at most 3 lines");
     assert.equal(textOf(card(t.requestOf(`zcash:${other}?amount=1`, false), "yes"))
       .includes("not checked"), false, "no claim, no note");
