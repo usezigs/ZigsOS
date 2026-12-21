@@ -636,6 +636,10 @@ function batchAuthority(batch, prepare, review) {
     el("div", {}, el("dt", {}, "Your Business duties"), el("dd", {}, duties)),
     el("div", {}, el("dt", {}, "Approval rule per payment"), el("dd", {}, rule)));
 }
+function sameRetryKind(parent, retry) {
+  // Payouts can be saved as reusable batches under the same ID.
+  return parent.kind === retry.kind || (parent.kind === "payout" && retry.kind === "template");
+}
 function retryReview(w, batch, prepareAllowed) {
   const failed = batch.rows.filter(row => row.status === "failed-final" && row.failureConfirmed === true);
   const existing = batch.retryId || w.data?.records.find(record => record.retryOf === batch.id)?.id;
@@ -646,10 +650,11 @@ function retryReview(w, batch, prepareAllowed) {
   const open = async (id, source = batch) => {
     const { batch: target } = await call({ type: "batch.get", id });
     if (workspace() !== w || w.selected !== batch) return;
-    const linked = id === original ? target.retryId === batch.id
-      : target.retryOf != null ? target.retryOf === batch.id : source.retryId === id;
-    if (!linked || target.id !== id || id === batch.id
-      || target.walletId !== batch.walletId || target.kind !== batch.kind) {
+    const linked = id === original
+      ? target.retryId === batch.id && sameRetryKind(target, batch)
+      : sameRetryKind(batch, target)
+        && (target.retryOf != null ? target.retryOf === batch.id : source.retryId === id);
+    if (!linked || target.id !== id || id === batch.id || target.walletId !== batch.walletId) {
       throw new Error("Couldn’t verify the link between these batches. Refresh the original batch.");
     }
     if (source !== batch) updateWorkspaceBatch(w, source, false);

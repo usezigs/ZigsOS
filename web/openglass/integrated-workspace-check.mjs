@@ -180,7 +180,9 @@ try {
         return { batch: globalThis.partialPayout || { ...batch, queueUnknown: false } };
       }
       if (command.type === "batch.get" && command.id === "edited-retry") {
-        return { batch: { ...batch, id: command.id, revision: 2, status: "draft",
+        const reusable = globalThis.savedAsTemplate;
+        return { batch: { ...batch, id: command.id, revision: 2,
+          kind: reusable ? "template" : "payout", status: reusable ? "template" : "draft",
           label: "Edited retry", rows: [batch.rows[2]], totals: { ZEC: "50000000" } } };
       }
       if (command.type === "batch.submit" && !globalThis.firstSubmission) {
@@ -440,6 +442,13 @@ try {
   await retry.waitFor();
   check(await page.evaluate(() => !globalThis.__integratedCommands.includes("batch.retry")),
     "A saved retry without a backlink opens both ways without creating a new batch");
+  await page.evaluate(() => { globalThis.savedAsTemplate = true; });
+  await retry.click();
+  await payout.getByRole("heading", { name: "Edited retry" }).waitFor();
+  await payout.getByRole("button", { name: "Open original batch" }).click();
+  await retry.waitFor();
+  check(await page.evaluate(() => globalThis.__integratedCommands.slice(-2).join() === "batch.get,batch.get"),
+    "A payout retry saved as a template can still navigate back using only reads");
   await select("payroll");
   await page.getByRole("button", { name: "Prepare pay run" }).click();
   await page.getByLabel("CSV content (optional)").fill("label,asset,route,address,amount,recipientId\nExample,SOL,sol-public,11111111111111111111111111111111,1,");
