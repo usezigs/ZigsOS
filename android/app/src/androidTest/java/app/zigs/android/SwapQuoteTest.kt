@@ -64,6 +64,14 @@ class SwapQuoteTest {
                 val pending = LiveSwapJournal(SharedWallet({}, checkNotNull(stored), client, worker), provider)
                     .records().first { it.quote.deposit == quote.deposit }
                 assertEquals(quote, pending.quote)
+                journal.update(quote, LiveSwapProgress(LiveSwapStatus.Incomplete, depositedAmount = "125000001"))
+                journal.update(quote, LiveSwapProgress(LiveSwapStatus.RefundReported, refundedAmount = "124000000"))
+                journal.update(quote, LiveSwapProgress(LiveSwapStatus.RefundReported))
+                val restored = journal.records().first { it.quote.deposit == quote.deposit }.progress
+                assertEquals("125000001", restored.depositedAmount)
+                assertEquals("124000000", restored.refundedAmount)
+                journal.update(quote, restored.copy(refundedAmount = "0"))
+                assertEquals("0", journal.records().first { it.quote.deposit == quote.deposit }.progress.refundedAmount)
                 exchange("/swap-live-mode", "status-substituted")
                 assertThrows(WalletFlowError::class.java) { runBlocking { provider.status(quote) } }
                 exchange("/swap-live-mode", "paid")

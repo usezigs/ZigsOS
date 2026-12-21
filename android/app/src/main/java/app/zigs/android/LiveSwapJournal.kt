@@ -90,7 +90,8 @@ internal class LiveSwapJournal(private val wallet: SharedWallet, private val pro
         if (progress.status == LiveSwapStatus.Unknown && before.text("status") != LiveSwapStatus.Unknown.name) return
         val next = before.copyDoc().put("status", progress.status.name)
             .put("originTxs", JSONArray(progress.originTxs)).put("destinationTxs", JSONArray(progress.destinationTxs))
-            .put("depositedAmount", progress.depositedAmount).put("refundedAmount", progress.refundedAmount)
+            .putOpt("depositedAmount", progress.depositedAmount)
+            .putOpt("refundedAmount", progress.refundedAmount)
         if (next.toString() != before.toString()) wallet.saveLocal(storage to saved.copyDoc().put(quote.deposit, next))
     }
 
