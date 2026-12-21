@@ -840,7 +840,9 @@ export function layers() {
   try {
     const qr = setupQrDialog();
     if (qr) return [scrim(closeSetupQr), qr];
-    return ui.newChat ? [scrim(() => ui.newChat = false), newChatDialog()] : buildLayers();
+    return ui.newChat ? [scrim(() => {
+      if (!busy.has("new-chat")) ui.newChat = false;
+    }), newChatDialog()] : buildLayers();
   }
   catch (e) { log("unreadable layer: " + (e && e.message ? e.message : e)); return []; }
 }
@@ -938,6 +940,15 @@ function clearLayerFocus(field) {
 function showComposer(field) {
   const composer = field?.closest?.(".messages-workspace .composer");
   if (!composer) return;
+  if (composer.matches(".req-form")) {
+    const box = field.getBoundingClientRect(), frame = composer.getBoundingClientRect();
+    const dock = document.querySelector(".tab-bar")?.getBoundingClientRect();
+    const bottom = dock?.height ? dock.top : window.innerHeight;
+    if (box.top < Math.max(0, frame.top) || box.bottom > Math.min(bottom, frame.bottom)) {
+      field.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    return;
+  }
   const visual = window.visualViewport;
   const height = visual?.height ?? window.innerHeight, top = visual?.offsetTop ?? 0;
   const target = composer.getBoundingClientRect().height + 32 <= height ? composer : field;
@@ -946,7 +957,7 @@ function showComposer(field) {
     target.scrollIntoView?.({ block: "nearest" });
 }
 document.addEventListener("focusin", (ev) => {
-  if (!ev.target.matches?.("input,textarea,select")) return;
+  if (!ev.target.matches?.("input,textarea,select,.req-form button")) return;
   requestAnimationFrame(() => {
     if (document.activeElement !== ev.target) return;
     clearLayerFocus(ev.target);

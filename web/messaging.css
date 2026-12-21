@@ -127,6 +127,23 @@
 .messages-thread>.chat .messages-composer,.messages-thread-body>.chat .messages-composer {
   margin:0 -24px -20px; }
 .messages-workspace .composer { gap:10px; border:0; padding-top:0; min-width:0; }
+.messages-composer .composer-wrap > form:not(.req-form) { display:none; }
+.messages-composer .composer-wrap { grid-template-columns:minmax(0,1fr); }
+.messages-composer .req-form {
+  max-block-size:min(56dvh,36rem);
+  overflow:auto;
+  scroll-padding-block:12px;
+  padding:12px;
+}
+.req-form .composer-row,.req-card .payee,.req-card .card-head { flex-wrap:wrap; }
+.req-form .field,.req-form select,.req-card .req-actions > * { min-width:0; max-width:100%; }
+.req-destination,.req-preview .memo-text { overflow-wrap:anywhere; user-select:text; }
+.req-destination { font-family:var(--mono); }
+.req-preview > summary { padding-block:12px; cursor:pointer; }
+.req-preview .payee-item { display:grid; gap:6px; padding-block:10px; }
+.req-preview .memo-line { display:grid; gap:4px; }
+.messages-details-body .preference-notifications { flex-wrap:wrap; }
+.messages-details-body .preference-notifications button { height:auto; white-space:normal; }
 .messages-workspace .composer,.messages-workspace .composer textarea { scroll-margin-block:16px; }
 .messages-workspace .composer textarea { min-height:72px; max-height:180px; padding:14px 15px;
   border-radius:var(--r-md); background:var(--messages-canvas); resize:vertical; font:400 15px/23px var(--sans); }

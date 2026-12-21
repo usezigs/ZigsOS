@@ -101,9 +101,9 @@ try {
     await capture("revoked-conversation", width);
     if (baseline) continue;
 
-    const turnOff = details.getByRole("button", { name: "Turn off notifications in Zigs", exact: true });
+    const turnOff = details.getByRole("button", { name: /Turn off notifications in Zigs for all relay chats while Zigs is open/ });
     await turnOff.focus(); await page.keyboard.press("Enter");
-    const blocked = details.getByRole("button", { name: "Enable notifications", exact: true });
+    const blocked = details.getByRole("button", { name: /Enable notifications for all relay chats while Zigs is open/ });
     await blocked.waitFor();
     assert.equal(await blocked.getAttribute("aria-disabled"), "true");
     assert.equal(await blocked.evaluate(element => element === document.activeElement), true);

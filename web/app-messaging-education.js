@@ -27,9 +27,9 @@ const PAGES = Object.freeze([
   },
   {
     eyebrow: "Know the protection",
-    title: "Another layer. A future step.",
-    copy: "Today, on-chain text is protected by Zcash memo encryption. Advanced application encryption could add separate chat keys and hybrid post-quantum protection in a future release.",
-    note: "Advanced encryption is unavailable. It requires protocol development and independent security review before release.",
+    title: "Zcash encrypts the memo.",
+    copy: "On-chain messages use Zcash memo encryption. Anyone who can read the receiving account’s memos can read the message.",
+    note: "Future option · Separate chat keys and hybrid post-quantum protection are unavailable. They require protocol development and independent security review.",
     graphic: "layers",
   },
 ]);

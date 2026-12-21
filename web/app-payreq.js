@@ -1,5 +1,5 @@
 // Payment requests: logic, card and form.
-import { memoShown } from "./payees.js";
+import { memoShown, zatText } from "./payees.js";
 import { checkText } from "./chat.js";
 import {
   cardState, payeeBlocker, payeeRows, quoted, readRequest, REQUEST_NET, requestNote, requestPayees,
@@ -8,18 +8,20 @@ import {
 import { busy, ready, state, ui } from "./app-state.js";
 import { S, short } from "./app-kit.js";
 import { Z } from "./app-engine.js";
-import { mySeatSecrets } from "./app-keystore.js";
+import { chats, mySeatSecrets } from "./app-keystore.js";
 import {
   curNet, MAINNET_ON, netName, netOf, NETWORKS,
 } from "./app-chain.js";
-import { closeSession, openGroup } from "./app-groups.js";
+import { closeSession, openGroup, openSession } from "./app-groups.js";
+import { openChat } from "./app-links.js";
+import { openContact, personal } from "./app-account.js";
 import {
   act, copyBtn, el, groupName, guard, memoRow, money, netBadge, normalized, payeeNormalized,
 } from "./app-dom.js";
 import { myVerified } from "./app-dkg.js";
 import { moveAddress, sendBlocker } from "./app-payments.js";
 import { seatPicker, TRUST } from "./app-thread.js";
-import { render } from "./app-loop.js";
+import { focusAfter, messagingAccountScope, render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 
 // A message or a memo whose whole text is a ZIP 321 URI shows as a card (web/requests.js). The
@@ -128,11 +130,55 @@ function proposeSource(req, o) {
   return { select: null, why: sendBlocker() || "" };
 }
 
+function copyPreview(req, id) {
+  const preview = el("details", { class: "req-preview", "data-disclosure-key": "copy-request-" + id },
+    el("summary", {}, "What gets copied?"),
+    el("p", { class: "small muted" }, "Anyone with the link can read the addresses, amounts, "
+      + "memos and any names or messages in the request. Your local sender and signature "
+      + "labels stay here."),
+    req.payees.map((p, i) => el("div", { class: "payee-item" },
+      memoRow("Recipient " + (i + 1), p.to),
+      memoRow("Amount", p.amount == null ? "Payer chooses" : zatText(p.amount) + " ZEC"),
+      p.memo ? memoRow("Memo", p.memo) : null)));
+  const fallback = () => {
+    preview.open = true;
+    const link = el("textarea", { class: "input", readonly: true, "aria-label": "Request link" });
+    link.value = req.uri;
+    preview.querySelector("textarea")?.remove();
+    preview.append(link);
+    link.focus();
+    link.select();
+  };
+  return { preview, button: copyBtn(req.uri, "Copy request", "btn sm", fallback) };
+}
+
+function reviewReason(req, o, why) {
+  if (!why) return null;
+  const help = req.blocker ? " Ask the sender for a new request with a supported address."
+    : o.verdict === "wait" ? " Review will be available after the check if the wallet can pay."
+      : " Check the paying wallet’s network, address and available balance.";
+  return el("p", { id: "req-why-" + o.id, class: "small muted", tabindex: "0" }, why + help);
+}
+
+function reviewFromWallet(req, o, select) {
+  if (!select) return proposeRequest(req, o, state.gid);
+  const paid = paidBy(req);
+  const chosen = proposeWallets(req.net).find(g => g.id === select.value);
+  if (!chosen || paid.has(normalized(moveAddress(chosen.id)))) {
+    select.setCustomValidity("Choose an available wallet on the request’s network.");
+    select.reportValidity();
+    select.addEventListener("input", () => select.setCustomValidity(""), { once: true });
+    return;
+  }
+  proposeRequest(req, o, chosen.id);
+}
+
 // `o`: id (of the message), name (of the sender), verdict (the sender check, or "memo"), dm, and
 // mine (the message is from this browser).
 export function requestCard(req, o) {
   if (req.error) return requestError(req);
   const { select, why: where } = proposeSource(req, o);
+  const copy = copyPreview(req, o.id);
   const st = cardState(req, o.verdict, where), [cls, mark] = TRUST[o.verdict];
   return el("div", { class: "to-box req-card" },
     el("div", { class: "card-head" },
@@ -146,13 +192,35 @@ export function requestCard(req, o) {
       el("span", { class: "memo-text" }, o.name, " · ",
         el("span", { class: "vmark " + cls }, mark))),
     st.warning ? el("div", { class: "callout bad" }, st.warning) : null,
+    copy.preview,
+    select ? el("p", { class: "small muted" }, "Review opens the selected wallet. "
+      + "Cancel in Send to return here. Payment still requires approval.") : null,
+    reviewReason(req, o, st.why),
     el("div", { class: "req-actions" }, select,
       el("button", {
         class: "btn primary sm", type: "button", disabled: !!st.why,
-        onclick: () => proposeRequest(req, o, select ? select.value : state.gid),
+        "data-key": "req-review-" + o.id,
+        "aria-describedby": st.why ? "req-why-" + o.id : null,
+        onclick: () => reviewFromWallet(req, o, select),
       }, "Review in Send"),
-      copyBtn(req.uri, "Copy request")),
-    st.why ? el("p", { class: "small faint" }, st.why) : null);
+      copy.button));
+}
+
+function requestReturn(id) {
+  if (!id) return null;
+  const { gid, sid, cid, contact } = state, tab = ui.tab;
+  const account = contact != null && messagingAccountScope();
+  return () => {
+    if (cid && chats.list[cid]) openChat(cid);
+    else if (account && messagingAccountScope() === account
+      && personal?.contacts.some(c => c.index === contact)) openContact(contact);
+    else if (gid && state.groups.some(g => g.id === gid)) {
+      if (gid !== state.gid) openGroup(gid);
+      if (sid) openSession(sid);
+    } else return;
+    ui.tab = tab;
+    focusAfter("req-review-" + id, true, { fallback: "messages-thread-title", scroll: true });
+  };
 }
 
 // Opens the Send form with the payees of a request. The normal checks and approvals apply. The
@@ -162,7 +230,7 @@ export function proposeRequest(req, o, gid) {
   const room = o.dm || gid === state.gid ? "" : groupName(state.gid);
   ui.note = requestNote(o.name, o.verdict, { mine: o.mine, room });
   ui.listError = ""; ui.priority = false; ui.after = null;
-  openSend({ sendFor: gid });
+  openSend({ sendFor: gid, requestReturn: requestReturn(o.id) });
   if (gid === state.gid) { closeSession(); render(); return; }
   ui.tab = "overview";
   openGroup(gid);
@@ -181,6 +249,7 @@ function roomRequestWhy() {
 // In a wallet room, the request pays the open wallet. Only the wallet thread offers it.
 export const roomRequest = () => ({
   why: roomRequestWhy,
+  addressCheck: () => !state.g.movedTo && !myVerified(),
   choices: () => roomRequestWhy() ? []
     : [{ id: state.gid, name: state.g.name, address: state.wallet.address,
       net: netName(state.g) }],
@@ -208,7 +277,8 @@ export function dmChoices() {
 // The wallet that the request pays: a choice in a chat, the open wallet in a room. The form holds
 // the id of the wallet, never a position in the list, because the list can change while the person
 // types. A single wallet has a hidden field, so submitRequest checks it in the same way.
-const MISSING_WALLET_MSG = "The selected wallet is no longer available. Choose a wallet.";
+const MISSING_WALLET_MSG = "The selected wallet is no longer available with the same address "
+  + "and network. Choose again and check the destination.";
 let requestFormSeq = 0;
 let selectedTarget = null;
 
@@ -224,17 +294,18 @@ export function closeRequestForm() {
   selectedTarget = null;
 }
 
-function requestTarget(choices, kind, field, droppedPrevious, onPick) {
+function requestTarget(choices, kind, selected, droppedPrevious, onPick) {
   const label = (c) => c.name + " (" + NETWORKS[c.net].label + ")";
   if (choices.length > 1 || (choices.length === 1 && droppedPrevious)) {
     const options = choices.map((c) => el("option", { value: c.id }, label(c)));
     const hint = el("span", { class: droppedPrevious ? "hint bad" : "hint" },
       droppedPrevious ? MISSING_WALLET_MSG : "");
     const select = el("select", {
-      class: "input", id: "req-to-" + kind, name: "to", oninput: onPick, onchange: onPick,
+      class: "input", "data-key": "req-to-" + kind, name: "to", oninput: onPick, onchange: onPick,
       ...(droppedPrevious ? { "aria-invalid": "true" } : {}),
     }, options);
     if (droppedPrevious) { select.selectedIndex = -1; select.value = ""; }
+    else if (selected) select.value = selected.id;
     return {
       node: el("label", { class: "field" }, el("span", {}, "Pay to"), select, hint),
       select, hint,
@@ -248,59 +319,99 @@ function requestTarget(choices, kind, field, droppedPrevious, onPick) {
   };
 }
 
+function sameDestination(a, b) {
+  return a.id === b.id && a.net === b.net && a.address === b.address;
+}
+
+function receivingWallet(kind, choices, submit, disabled) {
+  const instance = ui.requestInstance || 0;
+  // Keep the selection here, outside generic id-based form restoration. A changed
+  // address under the same wallet id requires a fresh, deliberate choice.
+  const previous = selectedTarget?.kind === kind && selectedTarget.instance === instance;
+  const selected = previous
+    ? choices.find(c => selectedTarget.choice && sameDestination(c, selectedTarget.choice))
+    : choices[0];
+  const dropped = previous && !selected;
+  const destination = el("p", { class: "small req-destination", role: "status" });
+  const show = choice => {
+    if (choice || previous) {
+      selectedTarget = { kind, instance, choice: choice && { ...choice } };
+    }
+    destination.textContent = choice ? NETWORKS[choice.net].label + " · " + choice.address : "";
+    submit.disabled = disabled || !choice;
+  };
+  const sync = () => {
+    const choice = choices.find(c => c.id === target.select.value);
+    show(choice);
+    target.hint.textContent = choice ? "" : MISSING_WALLET_MSG;
+    target.hint.className = choice ? "hint" : "hint bad";
+    target.select.setAttribute("aria-invalid", String(!choice));
+  };
+  const target = requestTarget(choices, kind, selected, dropped, sync);
+  show(selected);
+  return [target.node, destination].flat();
+}
+
+function requestAmount(kind, amount) {
+  const mode = el("select", { id: "req-mode-" + kind, class: "input", name: "amountMode" },
+    el("option", { value: "fixed" }, "I set the amount"),
+    el("option", { value: "open" }, "The payer chooses the amount"));
+  const sync = () => {
+    amount.disabled = mode.value === "open";
+    amount.required = !amount.disabled;
+    if (amount.disabled) amount.value = "";
+  };
+  sync();
+  mode.addEventListener("input", sync);
+  mode.addEventListener("change", sync);
+  return el("label", { class: "field" }, el("span", {}, "Who sets the amount?"), mode);
+}
+
 export function requestForm(o) {
   const choices = o.request.choices(), why = o.request.why(), sending = busy.has(o.key);
   const instance = ui.requestInstance || 0;
-  const choiceIds = new Set(choices.map((c) => c.id));
-  const droppedPrevious = !!selectedTarget && selectedTarget.kind === o.kind
-    && selectedTarget.instance === instance && !choiceIds.has(selectedTarget.id);
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label),
     input, el("span", { class: "hint", id: input.id + "-hint" }, hint));
   const text = (id, extra) => el("input", {
     class: "input", id: id + o.kind, type: "text", autocomplete: "off",
     "aria-describedby": id + o.kind + "-hint", ...extra,
   });
-  let target = null, submitBtn = null;
   const baseDisabled = !Z || !!why || !choices.length || sending;
-  const syncTarget = () => {
-    if (!target?.select || !submitBtn) return;
-    const picked = target.select.value;
-    const valid = choiceIds.has(picked);
-    if (valid) selectedTarget = { kind: o.kind, instance, id: picked };
-    const missing = !valid;
-    submitBtn.disabled = baseDisabled || missing;
-    if (target.hint) {
-      target.hint.textContent = missing ? MISSING_WALLET_MSG : "";
-      target.hint.className = missing ? "hint bad" : "hint";
-    }
-    target.select.setAttribute?.("aria-invalid", String(missing));
-  };
-  target = requestTarget(choices, o.kind, field, droppedPrevious, syncTarget);
-  submitBtn = el("button", {
-    class: "btn primary", type: "submit", disabled: baseDisabled || droppedPrevious,
+  const submitBtn = el("button", {
+    class: "btn primary", type: "submit", disabled: baseDisabled,
   }, sending ? "Sending…" : "Send request");
-  if (droppedPrevious && target.hint) {
-    target.hint.textContent = MISSING_WALLET_MSG;
-    target.hint.className = "hint bad";
-    target.select?.setAttribute?.("aria-invalid", "true");
-  }
+  const amount = text("req-amt-", {
+    name: "amt", inputmode: "decimal", placeholder: "0.00", "aria-label": "Amount in ZEC",
+  });
   return el("form", {
     class: "composer req-form",
     "data-request-instance": String(instance),
     onsubmit: act((ev) => submitRequest(ev.target, o)),
   },
-  el("h3", {}, "Request a payment"), why ? el("p", { class: "hint bad" }, why) : null, target.node,
+  el("h3", { "data-key": "request-title", tabindex: "-1" }, "Request a payment"),
+  why ? el("p", { class: "hint bad" }, why) : null,
+  why && o.request.addressCheck?.() ? el("button", { class: "btn sm", type: "button",
+    onclick: () => {
+      closeRequestForm();
+      ui.settingsNavOpen = true;
+      ui.tab = "recovery";
+      focusAfter("security-signers", true, { fallback: "guided-setup", scroll: true });
+      render();
+    } }, "Review address checks") : null,
+  ...receivingWallet(o.kind, choices, submitBtn, baseDisabled),
   el("p", { class: "small muted" }, "The payer reviews "
     + "the details before deciding to pay."),
-  field("Amount in ZEC (optional)", text("req-amt-", {
-    name: "amt", inputmode: "decimal", placeholder: "The payer chooses the amount",
-    "aria-label": "Amount in ZEC (optional)",
-  }), "Leave it empty to let the payer choose the amount."),
+  requestAmount(o.kind, amount),
+  field("Amount in ZEC", amount, "Choose who sets the amount above."),
   field("Memo (optional)", text("req-memo-", { name: "memo", "aria-label": "Memo (optional)" }),
     "The payer can send this memo with the payment."),
   el("div", { class: "composer-row" }, seatPicker(o, "req-as-" + o.kind),
     el("button", {
-      class: "btn", type: "button", onclick: () => { closeRequestForm(); render(); },
+      class: "btn", type: "button", onclick: () => {
+        closeRequestForm();
+        focusAfter("actions-" + o.kind, true, { scroll: true });
+        render();
+      },
     }, "Cancel"),
     submitBtn),
   el("p", { class: "small faint" }, o.request.fine));
@@ -311,6 +422,9 @@ function chosenWallet(form, o) {
   const id = form.elements.to ? form.elements.to.value : "";
   const choice = o.request.choices().find((c) => c.id === id);
   if (!choice) throw new Error(o.request.why() || "Choose a wallet again.");
+  if (form.elements.amountMode && (!selectedTarget?.choice || selectedTarget.kind !== o.kind
+    || selectedTarget.instance !== Number(form.dataset.requestInstance)
+    || !sameDestination(choice, selectedTarget.choice))) throw new Error(MISSING_WALLET_MSG);
   return choice;
 }
 
@@ -321,7 +435,10 @@ export async function submitRequest(form, o) {
   const originInstance = rawInst !== undefined && rawInst !== null
     ? Number(rawInst) : (ui.requestInstance || 0);
   const choice = chosenWallet(form, o);
-  const made = requestPayees(choice.address, form.elements.amt.value, form.elements.memo.value);
+  const mode = form.elements.amountMode?.value;
+  const amount = mode === "open" ? "" : form.elements.amt.value;
+  if (mode === "fixed" && !amount.trim()) throw new Error("Enter the requested amount in ZEC.");
+  const made = requestPayees(choice.address, amount, form.elements.memo.value);
   if (made.error) throw new Error(made.error);
   const r = checkText(Z.makeRequest(S(made.payees), REQUEST_NET[choice.net]));
   if (r.error) throw new Error(r.error);

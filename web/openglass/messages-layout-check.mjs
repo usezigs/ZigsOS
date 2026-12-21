@@ -30,6 +30,74 @@ function clipped() {
     return [];
   });
 }
+async function requestChecks() {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    const { keys, state, gid, address, paint } = globalThis.__messagingFixture;
+    state.wallet.address = address;
+    keys.sec(gid, 1).checkedWallet = JSON.stringify(state.wallet);
+    paint();
+  });
+  const actions = page.locator('.messages-actions > summary');
+  const draft = page.locator('.messages-composer textarea').first();
+  await draft.fill('Keep this message');
+  await actions.click();
+  await page.getByRole('button', { name: 'Request a payment', exact: true }).click();
+  await settle();
+  const form = page.locator('.req-form');
+  const mode = form.locator('select[name=amountMode]');
+  const amount = form.locator('input[name=amt]');
+  const submit = form.getByRole('button', { name: 'Send request' });
+  check(await form.evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'request fits at 320px');
+  check(await form.locator('.req-destination').innerText().then(s => s.startsWith('Testnet · utest1')),
+    'checked receiving network and address shown');
+  check(await submit.isEnabled(), 'checked address enables the request');
+  await amount.fill('0.125');
+  await mode.selectOption('open');
+  check(await amount.isDisabled() && await amount.inputValue() === '', 'open request clears amount');
+  await mode.selectOption('fixed');
+  check(await amount.evaluate(n => n.validity.valueMissing), 'fixed request needs a new amount');
+  await amount.fill('0.25');
+  await amount.focus();
+  await page.evaluate(() => {
+    const { keys, state, gid, paint } = globalThis.__messagingFixture;
+    state.wallet.address = 'utest1' + 'replacement'.repeat(10);
+    keys.sec(gid, 1).checkedWallet = JSON.stringify(state.wallet);
+    paint();
+  });
+  // Live updates keep the active keyboard. The whole form redraws on focusout.
+  await amount.blur();
+  await settle();
+  check(await amount.inputValue() === '0.25', 'a wallet update keeps the typed amount');
+  const target = form.locator('select[name=to]');
+  check(await target.inputValue() === '' && await submit.isDisabled(), 'changed address blocks submission');
+  check(await form.locator('.req-destination').innerText() === '', 'old address cleared');
+  await target.selectOption({ index: 0 });
+  check(await submit.isEnabled() && (await form.locator('.req-destination').innerText()).includes('replacement'),
+    'explicit reselection reveals the new address and restores submission');
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  for (const [width, height] of [[320, 400], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await settle();
+    await amount.focus();
+    await submit.focus();
+    await settle();
+    check(await form.evaluate(n => n.scrollWidth <= n.clientWidth + 1), width + ' enlarged request fits');
+    const hit = await submit.evaluate(n => {
+      const r = n.getBoundingClientRect();
+      const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return n.contains(at) ? null : [r.top, r.bottom, at?.className];
+    });
+    check(!hit, width + ' enlarged request submit is reachable ' + JSON.stringify(hit));
+  }
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await settle();
+  check(await draft.inputValue() === 'Keep this message', 'request cancellation preserves message');
+  check(await actions.evaluate(n => n === document.activeElement), 'return to conversation actions');
+  await draft.fill('');
+}
 async function matrix(scene) {
   await page.goto(OVERVIEW_ORIGIN);
   await openBrowserWallet(page);
@@ -94,6 +162,7 @@ async function matrix(scene) {
       check(fits, width + 'px Network messages fits at double text size');
     }
   }
+  if (scene === 'team') await requestChecks();
   if (['team', 'direct', 'contact'].includes(scene)) {
     await page.setViewportSize({ width: 1366, height: 600 }); await settle();
     const log = page.locator('.messages-workspace .chat-log').first();

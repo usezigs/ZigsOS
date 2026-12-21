@@ -2057,8 +2057,10 @@ const lostText = (t, sol) => "Keep the devices that still work, and do not delet
   + "first restore devices from their files. Zigs cannot go around the approval rule. A lost "
   + "device can still hold its key share, so move the funds when you can.";
 
+const providerHost = () => new URL(chain?.url || curNet().servers[0]).host;
+
 function settingsTab() {
-  const host = chain?.url ? new URL(chain.url).host : new URL(curNet().servers[0]).host;
+  const host = providerHost();
   const openSub = (tab) => () => {
     ui.settingsNavOpen = true;
     ui.tab = tab;
@@ -2263,7 +2265,7 @@ function privacyText(host) {
 
 // The setting that lets this browser read memos. It names the leak: the light-wallet server learns
 // which transactions pay this wallet.
-function memoSwitch(host) {
+export function memoSwitch(host = providerHost()) {
   const gid = state.gid, on = readsMemos(gid);
   const details = settingsDisclosure("Incoming payment memos", "Privacy & Data · this wallet on this browser.",
     el("p", { class: "small" }, "To read incoming memos, Zigs requests each paying transaction from a blockchain data provider. "

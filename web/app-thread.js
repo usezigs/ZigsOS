@@ -7,7 +7,7 @@ import { Z } from "./app-engine.js";
 import { chats } from "./app-keystore.js";
 import { seatMine } from "./app-seats.js";
 import { chatLink, chatMessage, openChat, senderNote } from "./app-links.js";
-import { curChain, curNet, explorerText, netName, readsMemos, spanMs } from "./app-chain.js";
+import { curChain, curNet, explorerText, netName, spanMs } from "./app-chain.js";
 import { changedSigners } from "./app-filter.js";
 import { canWrite, db, openSession } from "./app-groups.js";
 import {
@@ -24,7 +24,7 @@ import {
 } from "./app-payreq.js";
 import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, render } from "./app-loop.js";
-import { ON_CHAIN } from "./app-wallet.js";
+import { memoSwitch, ON_CHAIN } from "./app-wallet.js";
 import { messagingInboxBack, relayConnectionNotice, relayUnavailable } from "./app-messaging-workspace.js";
 import { icon } from "./app-icons.js";
 import { messageNotificationControl } from "./app-settings-ui.js";
@@ -48,11 +48,13 @@ export function messagesCard(titled = true) {
 export function teamConversation(notices = []) {
   return el("section", { class: "messages-thread", "aria-label": "Wallet conversation" },
     conversationHeader(state.g?.name || "Wallet conversation", "Wallet conversation · Encrypted relay · "
-      + curNet().label + " · " + state.g.t + "-of-" + state.g.n),
+      + curNet().label),
     el("div", { class: "messages-thread-tools" }, conversationDetails(FINE,
       "Device signatures show continuity with a key this browser has seen. They do not verify a person’s identity.",
-      readsMemos(state.gid) ? null : el("p", { class: "small muted" },
-        "Reading payment memos is off. Manage this separately in Settings."))),
+      [el("h3", {}, "Wallet payments"), el("p", { class: "small muted" },
+        state.g.t + " of " + state.g.n + " devices must approve a payment. "
+          + "Chat messages cannot approve payments."),
+      memoSwitch()])),
     ...notices, relayConnectionNotice(rooms[state.gid]), messagesCard(false));
 }
 
@@ -73,7 +75,7 @@ function conversationDetails(audience, identity, extra = null) {
     el("div", { class: "messages-details-body" },
       el("h3", {}, "Who can read this?"), el("p", { class: "small muted" }, audience),
       el("h3", {}, "Sender identity"), el("p", { class: "small muted" }, identity), extra,
-      messageNotificationControl(scope + ":notifications"), el("p", { class: "small faint" },
+      messageNotificationControl(scope + ":notifications", true), el("p", { class: "small faint" },
         "Notifications apply to all relay chats while Zigs is open. Message text is never included.")));
 }
 
@@ -81,8 +83,10 @@ function conversationDetails(audience, identity, extra = null) {
 export function discussion(ss) {
   const thread = "pay:" + ss.id;
   return el("section", { class: "chat-section" }, el("span", { class: "label" }, "Discussion"),
-    el("p", { class: "small muted" }, "Anyone with the wallet invite can read this discussion. Messages here stay separate from the payment memo."),
-    rooms[state.gid] || chat[state.gid] ? chatLog(thread) : null, walletComposer(thread));
+    rooms[state.gid] || chat[state.gid] ? chatLog(thread) : null,
+    el("p", { class: "small muted" }, "Anyone with the wallet invite can read this discussion. "
+      + "Messages here stay separate from the payment memo sent to the recipient."),
+    walletComposer(thread));
 }
 
 function chatLog(thread) {
@@ -91,7 +95,7 @@ function chatLog(thread) {
     ? el("div", { class: "empty" }, el("h3", {}, "No messages yet"),
       el("p", { class: "small muted" }, "A shared space to plan, ask and keep everyone in the loop."))
     : el("p", { class: "small faint" }, "No messages about this payment yet.");
-  if (rooms[gid]) addHistoryStatus(items, gid, chat[gid]?.some((m) => m.thread === thread));
+  if (rooms[gid]) addHistoryStatus(items, gid, chat[gid]?.filter(m => m.thread === thread));
   const id = (wallet ? "log-wallet-" + gid : "log-pay-" + gid + "-" + thread.slice(4));
   return [logBox(id, wallet ? "Messages" : "Discussion", items, none),
     wallet && memoMessages().length ? el("p", { class: "small faint" },
@@ -99,14 +103,18 @@ function chatLog(thread) {
 }
 
 // Keep history status inside the log so it can refresh while the mobile keyboard stays open.
-function addHistoryStatus(items, id, retained) {
+function addHistoryStatus(items, id, messages) {
+  const retained = messages?.length;
   const status = messageHistoryState(id);
   if (status === "loading") items.push(retained ? el("p", { class: "small muted" }, "Loading messages…")
     : stateSkeleton("messages", "Loading messages…"));
   if (status === "checking") items.push(el("p", { class: "small muted" }, "Checking for newer messages…"));
   if (status === "unavailable") items.push(el("div", { class: "callout" },
     el("p", {}, "Message history unavailable."),
-    retained ? el("p", { class: "small muted" }, "Showing previously read messages.") : null));
+    el("p", { class: "small muted" }, retained
+      ? "Showing previously read messages. Latest shown · "
+        + when(messages.reduce((last, m) => Math.max(last, m.at), 0))
+      : "Earlier messages may be missing. Check the relay connection and reopen this conversation.")));
 }
 
 // Messages of one thread, with the payment events of the wallet thread, oldest first.
@@ -173,7 +181,8 @@ function eventItem(e) {
 }
 
 export const TRUST = {
-  yes: ["ok", "✓ Device signature matches"], wait: ["", "Checking…"], no: ["bad", "Not verified"],
+  yes: ["ok", "✓ Device signature matches · Identity unverified"],
+  wait: ["", "Checking…"], no: ["bad", "Not verified"],
   changed: ["bad", "Key changed. Not verified."], unknown: ["bad", "Unknown sender. Not verified."],
   memo: ["bad", "Not verified"],
 };
@@ -228,6 +237,7 @@ function messageBox(o) {
   return el("textarea", {
     class: "input", id: "chat-text-" + o.kind, name: "text", rows: "2", disabled: !!o.why,
     "data-account-scope": o.accountScope,
+    "aria-describedby": quick ? "chat-keys-" + o.kind : null,
     onkeydown: o.plan ? null : sendOnEnter, "aria-label": o.to,
     onfocus: (ev) => {
       const field = ev.currentTarget;
@@ -236,7 +246,7 @@ function messageBox(o) {
         if (document.activeElement === field) field.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       });
     },
-    placeholder: o.to + (quick ? ". Enter sends, Shift+Enter adds a line" : ""),
+    placeholder: o.to,
   });
 }
 
@@ -254,7 +264,9 @@ export function composer(o) {
     box, o.plan ? planLine(o.plan, box, "chat-plan-" + o.kind) : null,
     el("div", { class: "composer-row" }, seatPicker(o, "chat-as-" + o.kind), requestToggle(o),
       sendButton(o, sending)),
-    el("p", { class: "small faint" }, o.fine));
+    el("p", { class: "small faint" }, !o.plan && !coarse()
+      ? el("span", { id: "chat-keys-" + o.kind }, "Enter sends, Shift+Enter adds a line. ") : null,
+    o.fine));
   return asking(o) ? el("div", { class: "composer-wrap" }, form, requestForm(o)) : form;
 }
 
@@ -266,10 +278,15 @@ function requestToggle(o) {
   const open = asking(o);
   const button = el("button", {
     class: "btn", type: "button", disabled: !!o.why, "aria-expanded": String(open),
-    onclick: () => { if (open) closeRequestForm(); else openRequestForm(o.kind); render(); },
+    onclick: () => {
+      if (open) closeRequestForm();
+      else { openRequestForm(o.kind); focusAfter("request-title", true, { scroll: true }); }
+      render();
+    },
   }, "Request a payment");
   return el("details", { class: "messages-actions", "data-disclosure-key": "actions:" + o.kind },
-    el("summary", { "aria-label": "Conversation actions", title: "Conversation actions" }, icon("plus")), button);
+    el("summary", { "aria-label": "Conversation actions", title: "Conversation actions",
+      "data-key": "actions-" + o.kind }, icon("plus")), button);
 }
 
 export function seatPicker(o, id) {
@@ -337,7 +354,7 @@ export function chatView() {
 function chatCard(cid) {
   const msgs = chat[cid], kind = "dm-" + cid;
   const items = (msgs || []).map((m) => guard(dmItem, m, cid));
-  addHistoryStatus(items, cid, msgs?.length > 0);
+  addHistoryStatus(items, cid, msgs);
   const none = el("p", { class: "small faint" }, "No messages yet.");
   const alert = chatWarning(chatPins, cid, chatMembers[cid], msgs || []);
   return el("section", { class: "card card-pad chat" },
@@ -384,20 +401,27 @@ export function leaveBox(cid) {
   if (!ui.leave) return el("div", {}, btn("leave-ask", "btn sm", ask(true), "Leave chat"));
   const again = contactOf(cid) ? " You cannot join this chat again." : "";
   return el("div", { class: "callout bad", role: "alert" },
-    el("p", {}, "Leave this chat? It is removed from this browser only. The sealed messages stay "
-      + "on the group server." + again),
+    el("p", {}, "Leave this chat? You’ll lose access to its history in this browser. "
+      + "Encrypted messages stay on the relay. This only removes the chat here." + again),
     el("div", { class: "dialog-actions" }, btn("leave-no", "btn", ask(false), "Keep chat"),
       btn("leave-yes", "btn danger", act(() => leaveChat(cid)), "Leave chat")));
 }
 
 export function newChatDialog() {
-  const close = () => { ui.newChat = false; render(); };
+  const pending = busy.has("new-chat");
+  const close = () => { if (!busy.has("new-chat")) { ui.newChat = false; render(); } };
   return dialogForm({
     class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "chat-title",
-    onsubmit: act(async () => { ui.newChat = false; await createChat(); }),
+    onsubmit: act(async () => {
+      if (busy.has("new-chat") || !Z || !db || canWrite === false) return;
+      busy.add("new-chat");
+      render();
+      try { await createChat(); ui.newChat = false; }
+      finally { busy.delete("new-chat"); }
+    }),
   },
   el("div", { class: "card-head" }, el("h2", { id: "chat-title" }, "New direct chat"),
-    el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: close },
+    el("button", { class: "icon-btn", type: "button", "aria-label": "Close", disabled: pending, onclick: close },
       icon("close"))),
   nameField("chat-name", "your contact"),
   el("div", { class: "callout", id: "chat-invite-help" },
@@ -406,11 +430,11 @@ export function newChatDialog() {
   el("p", { class: "hint", id: "chat-create-availability" }, !Z
     ? "Zigs is still getting ready before it can create a link. Check Browser status."
     : !db ? "The relay connection is unavailable. Wait for it to reconnect before creating a link."
-      : canWrite === false ? "This browser cannot create a chat with the current relay access."
+      : canWrite === false ? "This browser has read-only relay access. Restore write permission to create an invite."
         : "Messages use the encrypted relay and have no blockchain fee."),
   el("div", { class: "dialog-actions" },
-    el("button", { class: "btn", type: "button", onclick: close }, "Cancel"),
+    el("button", { class: "btn", type: "button", disabled: pending, onclick: close }, "Cancel"),
     el("button", { class: "btn primary", type: "submit",
       "aria-describedby": "chat-invite-help chat-create-availability",
-      disabled: !Z || !db || canWrite === false }, "Create invite link")));
+      disabled: pending || !Z || !db || canWrite === false }, pending ? "Creating link…" : "Create invite link")));
 }

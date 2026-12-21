@@ -88,7 +88,7 @@ try {
     };
     const thread = page.locator(".messages-thread");
     const history = parent => parent.getByText("Message history unavailable.", { exact: true });
-    const retained = parent => parent.getByText("Showing previously read messages.", { exact: true });
+    const retained = parent => parent.getByText(/Showing previously read messages\. Latest shown · .+\d/);
     const pending = parent => parent.getByText("Loading messages…", { exact: true });
     const empty = parent => parent.getByText(/No messages (yet|about this payment yet)/);
     const assertState = async (area, state) => {
@@ -101,6 +101,7 @@ try {
     await capture("wallet-loading");
     await call("fail", "wallet");
     await assertState(thread, "failed");
+    if (!baseline) await thread.getByText(/Earlier messages may be missing/).waitFor();
     assert.equal(await empty(thread).count(), 0);
     await capture("wallet-first-failure");
     await call("read", "wallet", false);

@@ -28,7 +28,7 @@ export const settingsDisclosure = (title, description, ...content) => el("detail
 el("div", { class: "preference-detail" }, ...content));
 
 let notificationPending = false, notificationError = "";
-export function messageNotificationControl(key) {
+export function messageNotificationControl(key, inThread = false) {
   const supported = "Notification" in window;
   const permission = supported ? Notification.permission : "unsupported";
   const blocked = permission === "denied";
@@ -53,13 +53,14 @@ export function messageNotificationControl(key) {
   const permissionHelp = permission === "default" && ui.notify && !notificationPending
     ? "Turn off notifications in Zigs, then enable again to request browser permission." : "";
   const help = permissionHelp || (!enabled && supported ? notificationError : "");
+  const scope = inThread ? " for all relay chats while Zigs is open" : "";
   return el("div", { class: "preference-notifications" },
     el("span", { class: "preference-state", role: "status", id: key + "-status" }, status),
     supported ? el("button", { "data-glass": "button", class: "btn sm", type: "button", onclick: toggle,
       "data-key": key, "aria-disabled": disabled ? "true" : null,
-      "aria-label": ui.notify ? "Turn off notifications in Zigs" : "Enable notifications",
+      "aria-label": (ui.notify ? "Turn off notifications in Zigs" : "Enable notifications") + scope,
       "aria-describedby": key + "-status" + (help ? " " + key + "-help" : ""),
-    }, ui.notify ? "Turn off" : "Enable") : null,
+    }, (ui.notify ? "Turn off" : "Enable") + scope) : null,
     help ? el("p", { class: permissionHelp ? "preference-notification-help" : "preference-error",
       id: key + "-help", role: permissionHelp ? null : "alert" }, help) : null);
 }

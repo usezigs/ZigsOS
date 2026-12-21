@@ -23,13 +23,12 @@ struct Bubble: View {
                 Avatar(text: initials(info.name), mine: false, size: 30)
             }
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(info.name).font(.nativeCaption.weight(.semibold)).lineLimit(1)
-                    Text(when(m.at)).font(.nativeCaption).foregroundStyle(Color.mist)
-                    if info.trust == .yes {
-                        Text("✓ Verified").font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.good)
-                    }
+                Text(verbatim: info.name).font(.nativeCaption.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(when(m.at)).font(.nativeCaption).foregroundStyle(Color.mist)
+                if info.trust == .yes {
+                    Text("Device signature matches · Identity unverified")
+                        .font(.nativeCaption).foregroundStyle(Color.good)
                 }
                 if let label = trustLabels[info.trust] { Badge(text: label, kind: .bad) }
                 Text(verbatim: m.text).font(.nativeSubheadline).textSelection(.enabled)
@@ -73,36 +72,57 @@ private struct EventRow: View {
     }
 }
 
-/// The log of one thread, oldest first, in a box that scrolls. It stays at its end when new
-/// messages come. Only the log redraws when messages change: the composer is a sibling with its
+/// The log follows new messages while the reader is at the end.
+/// Only the log redraws when messages change: the composer is a sibling with its
 /// own state, so a draft and the keyboard stay.
 struct MessageLog: View {
     var empty = "No messages yet."
     let items: [LogItem]
     let info: (ChatMessage) -> BubbleInfo
-    @State private var shown = 100
+    @State private var windowStart: Int?
+    @State private var firstVisible: String?
+    @State private var following = true
 
     var body: some View {
+        let start = min(windowStart ?? max(0, items.count - 100), max(0, items.count - 1))
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if items.count > shown {
-                        Button("Show earlier messages") { shown += 100 }.font(.nativeCaption)
+            VStack(alignment: .leading, spacing: 8) {
+                if let latest = items.last {
+                    Text("Showing \(start + 1)–\(items.count) of \(items.count) loaded")
+                        .font(.nativeCaption).foregroundStyle(Color.mist)
+                    if start > 0 {
+                        Button("Show earlier messages") { windowStart = max(0, start - 100) }
                     }
-                    if items.isEmpty {
-                        Text(empty).font(.nativeSubheadline).foregroundStyle(Color.mist)
+                    if !following {
+                        Button("Jump to latest") { proxy.scrollTo(latest.id, anchor: .bottom) }
                     }
-                    ForEach(items.suffix(shown)) { row($0) }
+                } else {
+                    Text(empty).font(.nativeSubheadline).foregroundStyle(Color.mist)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if !items.isEmpty {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 14) {
+                            ForEach(items.dropFirst(start)) { item in row(item) }
+                            Color.clear.frame(height: 1)
+                                .onAppear { following = true }
+                                .onDisappear {
+                                    following = false
+                                    if windowStart == nil { windowStart = start }
+                                }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .frame(maxHeight: 380)
+                    .defaultScrollAnchor(.bottom)
+                    .scrollPosition(id: $firstVisible, anchor: .top)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: items.last?.id) { _, id in
+                        if following, let id { proxy.scrollTo(id, anchor: .bottom) }
+                    }
+                }
             }
-            .frame(maxHeight: 380)
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: items.last?.id) { _, id in
-                if let id { proxy.scrollTo(id, anchor: .bottom) }
-            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .modifier(InsetSurface())
         .accessibilityLabel("Messages")
@@ -219,7 +239,12 @@ struct WalletThread: View {
                                mine: model.localSeats.contains(m.seat), trust: model.roomTrust(m))
                 }
             }
-            Composer(placeholder: "Message to the signers", why: model.roomWhy,
+            if thread != "wallet" {
+                Text("Anyone with the wallet invite can read this discussion. "
+                    + "Messages here stay separate from the payment memo sent to the recipient.")
+                    .font(.nativeCaption)
+            }
+            Composer(placeholder: "Message to this wallet", why: model.roomWhy,
                      seats: model.sendSeats) { text, seat in
                 try await model.sendRoomMessage(text, thread: thread, seat: seat ?? 0)
             }
@@ -254,8 +279,6 @@ struct Discussion: View {
     var body: some View {
         Card {
             Text("Discussion").font(.nativeHeadline)
-            Text("Anyone with the wallet invite can read this discussion. Messages here stay separate from the payment memo.")
-                .font(.nativeCaption)
             WalletThread(thread: "pay:" + sid, empty: "No messages about this payment yet.")
         }
     }
@@ -312,6 +335,21 @@ struct ChatsCard: View {
     }
 }
 
+private struct ChatNamePreview: View {
+    let name: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name.isEmpty ? "Your contact sees a default label" : "Your contact sees in Zigs")
+            if !name.isEmpty { Text(verbatim: String(name.prefix(40))).fontWeight(.medium) }
+            if name.count > 40 { Text("The full name is shared. Zigs displays the first 40 characters.") }
+            Text("This nickname is shared. It does not verify your identity.")
+                .foregroundStyle(Color.mist)
+        }
+        .font(.nativeCaption)
+    }
+}
+
 /// A contact link waits here until the person taps "Join chat".
 struct JoinChatCard: View {
     @Environment(GroupModel.self) private var model
@@ -327,6 +365,8 @@ struct JoinChatCard: View {
                 .font(.nativeSubheadline).foregroundStyle(Color.mist)
             TextField("Any nickname · shown to your contact", text: $model.name)
                 .textFieldStyle(.roundedBorder)
+                .disabled(joining)
+            ChatNamePreview(name: model.name)
             HStack {
                 Button("Cancel") { model.declineChat(cid) }.buttonStyle(InstrumentButtonStyle())
                     .controlSize(.large).disabled(joining)
@@ -356,6 +396,8 @@ struct NewChatSheet: View {
             Form {
                 Section("Your name") {
                     TextField("Any nickname · shown to your contact", text: $model.name)
+                        .disabled(working)
+                    ChatNamePreview(name: model.name)
                 }
                 Section {
                     Text("You get a contact link. Send it to one person. Then the two of you "
@@ -365,17 +407,21 @@ struct NewChatSheet: View {
             }
             .instrumentScreen().nativeSheetSizing()
             .navigationTitle("New chat")
+            .interactiveDismissDisabled(working)
             .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.disabled(working)
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create", action: create).disabled(working)
+                    Button(working ? "Creating…" : "Create", action: create).disabled(working)
                 }
             }
         }
     }
 
     private func create() {
+        guard !working else { return }
         working = true
         Task {
             do {
@@ -393,6 +439,20 @@ private let chatFine = "Your contact, and anyone else who has the contact link, 
     + "messages. Keep the link private. The server stores encrypted copies. It sees when you "
     + "write, and that your two devices use this chat."
 
+struct InvitationLinkReview: View {
+    let link: String
+
+    var body: some View {
+        DisclosureGroup("Inspect full invitation link") {
+            Text(verbatim: link)
+                .font(.nativeCaption.monospaced())
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .privacySensitive()
+        }
+    }
+}
+
 /// The contact link, until the contact has joined.
 private struct ChatInviteCard: View {
     @Environment(GroupModel.self) private var model
@@ -406,7 +466,7 @@ private struct ChatInviteCard: View {
             Text("Send this link to one person through a private channel. Until they open it, "
                  + "anyone who has the link can join the chat.")
                 .font(.nativeSubheadline).foregroundStyle(Color.mist)
-            Text(link).font(.nativeCaption.monospaced()).lineLimit(2).truncationMode(.middle)
+            InvitationLinkReview(link: link)
             HStack {
                 ShareLink(item: model.chatInvite(link)) {
                     Label("Share", systemImage: "square.and.arrow.up")
@@ -415,6 +475,8 @@ private struct ChatInviteCard: View {
                     .controlSize(.large)
             }
             DisclosureGroup("Show QR code", isExpanded: $showQR) {
+                Text("Waiting for a contact. Anyone who scans this code can join and read the chat.")
+                    .font(.nativeCaption)
                 QRCode(text: link, purpose: "Chat invitation QR code. You can also copy the link.").frame(maxWidth: 240).frame(maxWidth: .infinity)
             }
             .font(.nativeSubheadline)
@@ -426,17 +488,25 @@ struct ChatScreen: View {
     @Environment(GroupModel.self) private var model
     let cid: String
     @State private var leaving = false
+    @State private var showingDetails = false
     @Environment(\.nativeHome) private var home
 
     var body: some View {
         if model.chat.book.list[cid] == nil {
-            ContentUnavailableView("Chat not found", systemImage: "bubble.left")
+            ContentUnavailableView {
+                Label("Chat unavailable", systemImage: "bubble.left")
+            } description: {
+                Text("This device no longer has access to this conversation or its history.")
+            } actions: {
+                Button("Back to chats") { model.path = [] }
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if model.chat.members[cid] != nil && model.contactId(cid) == nil {
                         ChatInviteCard(cid: cid)
                     }
+                    Button("Contact and privacy") { showingDetails = true }
                     conversation
                     Button("Leave chat", role: .destructive) { leaving = true }
                         .font(.nativeSubheadline)
@@ -453,6 +523,7 @@ struct ChatScreen: View {
             }
             .navigationTitle(model.contactName(cid))
             .inlineTitle()
+            .sheet(isPresented: $showingDetails) { contactDetails }
             .confirmationDialog("Leave this chat?", isPresented: $leaving,
                                 titleVisibility: .visible) {
                 Button("Leave chat", role: .destructive) { leave() }
@@ -465,8 +536,39 @@ struct ChatScreen: View {
     }
 
     private var leaveText: String {
-        "It is removed from this \(deviceName) only. The sealed messages stay on the group server."
+        "This \(deviceName) will lose access to the chat and its history. "
+            + "Encrypted messages stay on the relay. Leaving does not remove your contact’s access."
             + (model.contactId(cid) == nil ? "" : " You cannot join this chat again.")
+    }
+
+    private var contactDetails: some View {
+        NavigationStack {
+            Form {
+                Section("Contact nickname") {
+                    Text(verbatim: model.contactName(cid)).textSelection(.enabled)
+                    if let member = model.contactId(cid),
+                       let key = model.chat.chatPins.all[cid + ":" + member] {
+                        Text("Invitation claimed · Saved device signing key")
+                        Text(verbatim: key).font(.nativeCaption.monospaced()).textSelection(.enabled)
+                        if model.chat.members[cid]?[member]?.signPk != key {
+                            Text("The current key is missing or changed.").foregroundStyle(Color.bad)
+                        }
+                        Text("Compare this key through a trusted channel. A match identifies a key, "
+                            + "not the person behind a nickname.")
+                    } else {
+                        Text("No contact signing key saved yet.")
+                    }
+                }
+                Section("Who can read this chat") { Text(chatFine) }
+            }
+            .navigationTitle("Contact and privacy")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingDetails = false }
+                }
+            }
+        }
+        .nativeSheetSizing()
     }
 
     private var conversation: some View {
@@ -477,7 +579,11 @@ struct ChatScreen: View {
         return Card {
             Text("Messages").font(.nativeHeadline)
             if let warning { Text(warning).font(.nativeSubheadline).foregroundStyle(Color.bad) }
-            MessageLog(empty: msgs == nil && !crowded ? "Loading messages…" : "No messages yet.",
+            if crowded, let last = msgs?.last {
+                Text("Last message available here · \(when(last.at))").font(.nativeCaption)
+            }
+            MessageLog(empty: crowded ? "No history available on this device."
+                       : msgs == nil ? "Loading messages…" : "No messages yet.",
                        items: (msgs ?? []).map(LogItem.message)) { m in
                 let mine = m.from == model.chat.book.list[cid]?.member
                 let name = mine ? "You" : m.from == model.contactId(cid) ? model.contactName(cid)

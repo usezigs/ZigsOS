@@ -1271,7 +1271,7 @@ export function endSend() {
   dropReview();
   Object.assign(ui, {
     send: false, sendPage: false, after: null, draftFailed: false, manualBatch: false,
-    businessPayment: null, requestPayment: null, earnContext: null,
+    businessPayment: null, requestPayment: null, earnContext: null, requestReturn: null,
     zecMakePublic: null, zecMakePublicGid: null,
     sendZecSide: "private",
   });
@@ -1282,7 +1282,7 @@ export function openSend(fields) {
   dropReview();
   Object.assign(ui, {
     sendPage: false, after: null, manualBatch: false, businessPayment: null, requestPayment: null,
-    earnContext: null,
+    earnContext: null, requestReturn: null,
     zecMakePublic: null, zecMakePublicGid: null, sendZecSide: "private", ...fields, send: true,
   });
 }
@@ -1463,7 +1463,9 @@ export function dismissSendDialog() {
     Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec" });
     return;
   }
+  const resume = !lockedVault && ui.sendFor === state.gid && ui.requestReturn;
   endSend();
+  if (resume) resume();
 }
 const closeSend = () => { dismissSendDialog(); render(); };
 const closeX = () => el("button", {
@@ -1701,7 +1703,9 @@ export function sendDialog({ inline = false } = {}) {
         dialogTitle("send-title", ui.zecMakePublic ? "Make public ZEC" : "Send ZEC"), closeX()),
     inline ? null : paymentJourney(el, "send"),
     sendNotice(),
-    inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
+    inline ? null : el("p", { class: "small muted" }, ui.requestReturn
+      ? "Pay from " + groupName(state.gid) + " · " + net.label + ". Cancel to return to the request."
+      : "Enter a recipient and amount. Review the payment before requesting approvals."),
     inline ? el("div", { class: "send-composer-grid" },
       el("div", { class: "send-entry-card" },
         why ? el("p", { class: "callout send-blocker-notice", id: "why-send", role: "status" }, why) : null,

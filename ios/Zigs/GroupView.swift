@@ -313,12 +313,14 @@ struct InviteCard: View {
             HStack { Text("Invite your signers").font(.title3.weight(.semibold)); Spacer(); Badge(text: open == 1 ? "1 seat open" : "\(open) seats open", kind: .warn) }
             Text("Send this link to each signer through a private channel. It contains the wallet's secret: anyone who has it can take an open seat.")
                 .font(.nativeSubheadline).foregroundStyle(Color.mist)
-            Text(link).font(.nativeCaption.monospaced()).lineLimit(2).truncationMode(.middle)
+            InvitationLinkReview(link: link)
             HStack {
                 ShareLink(item: message) { Label("Share", systemImage: "square.and.arrow.up") }.primaryButton()
                 CopyButton(text: link, label: "Copy link").buttonStyle(InstrumentButtonStyle())
             }
             DisclosureGroup("Show QR code", isExpanded: $showQR) {
+                Text("Only show this code to the intended signers. Anyone who scans it can take an open seat.")
+                    .font(.nativeCaption)
                 QRCode(text: link, purpose: "Wallet invitation QR code. You can also copy the link.").frame(maxWidth: 240).frame(maxWidth: .infinity)
             }
             .font(.nativeSubheadline)

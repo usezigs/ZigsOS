@@ -1315,13 +1315,18 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   assert.equal(JSON.stringify([...data]), saved, "Review in Send writes nothing to the store");
   t.proposeRequest(one, { name: "You (device 1)", verdict: "yes", mine: true }, gid);
   assert.equal(t.ui.note, "Request from the proposer", "an approver is not \"You\"");
+  t.state.groups = [t.state.g];
   const roomName = t.groupName(gid);
-  t.proposeRequest(one, { name: "Bob (device 2)", verdict: "yes" }, B);
+  t.ui.tab = "messages";
+  t.proposeRequest(one, { id: "m1", name: "Bob (device 2)", verdict: "yes" }, B);
   await waitFor("wallet B", () => t.state.gid === B);
   assert.deepEqual([t.ui.send, t.ui.note, t.ui.pay.length],
     [true, "Request from Bob (device 2) in " + roomName, 1],
     "the form stays for the wallet that it was made for, and the note names the room");
-  t.openGroup(gid);
+  const { dismissSendDialog } = await import("../app-send.js");
+  dismissSendDialog();
+  assert.deepEqual([t.state.gid, t.ui.tab, t.ui.requestReturn], [gid, "messages", null],
+    "cancelling Send returns to the requesting wallet and drops the return callback");
   assert.deepEqual([t.ui.send, t.ui.note, t.ui.pay], [false, "", null], "another wallet drops it");
   await waitFor("wallet A again", () => t.state.sessions.length > 0 && !t.state.pending);
 
@@ -1460,6 +1465,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     c = card(okReq, "wait");
     assert.deepEqual(callouts(c), []);
     assert.equal(named(c, "button", "Review in Send").attrs.disabled, "");
+    assert.equal(named(c, "button", "Review in Send").attrs["aria-describedby"], "req-why-m1");
     assert.match(textOf(c), /Wait until the app has checked the sender\./);
     c = card(okReq, "memo", false, "a memo");
     assert.match(textOf(c), /Froma memo · Not verified/);
@@ -1467,6 +1473,9 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     c = card(mixed, "yes");
     assert.match(textOf(c), /The payer chooses some amounts/);
     assert.match(textOf(c), /MemoOctober rent/);
+    const preview = all(c, x => x.className === "req-preview")[0];
+    assert.ok(textOf(preview).includes(other) && textOf(preview).includes(addr));
+    assert.match(textOf(preview), /Amount1\.5 ZECMemoOctober rent.*AmountPayer chooses/);
     c = card(t.requestOf(`zcash:${other}`, false), "yes");
     assert.match(textOf(c), /The payer chooses the amount.*The payer chooses the amount/);
     // The name and the message are text from the sender. The card cuts them and says so.
@@ -1525,7 +1534,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.ok(named(form, "button", "Request a payment"), "the toggle");
     assert.match(textOf(form), /Pays to Team/);
     assert.equal(named(form, "button", "Send request").attrs.disabled, undefined);
-    assert.match(textOf(form), /Leave it empty to let the payer choose the amount\./);
+    assert.match(textOf(form), /Who sets the amount\?I set the amountThe payer chooses the amount/);
     form = composer(t.roomRequest(), "Not now.");
     assert.equal(named(form, "button", "Request a payment").attrs.disabled, "");
     assert.equal(named(form, "button", "Send request"), undefined, "off while the composer is off");
@@ -1615,6 +1624,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     t.state.groups = [team, savings, treasury];
 
     // The form names each wallet with its network, and holds the id of the wallet.
+    t.openRequestForm("wallet-x");
     form = composer(t.chatRequest());
     const toSelect = all(form, (x) => x.tag === "select" && x.attrs.name === "to")[0];
     assert.deepEqual(optionsOf(toSelect),
@@ -1713,7 +1723,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
     sub = named(rf, "button", "Send request");
     assert.equal(sel.value, "", "removed wallet is not silently replaced");
-    assert.equal(sub.attrs.disabled, "", "submit is disabled when previous selection disappears");
+    assert.equal(sub.disabled, true, "submit is disabled when previous selection disappears");
     assert.match(textOf(rf), /selected wallet is no longer available/i);
     sel.value = gid;
     sel.on.change();
@@ -1729,7 +1739,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
     sub = named(rf, "button", "Send request");
     assert.ok(sel, "shrinking from 2 wallets to 1 keeps an explicit select instead of substituting");
-    assert.equal(sub.attrs.disabled, "", "submit stays disabled until the remaining wallet is picked");
+    assert.equal(sub.disabled, true, "submit stays disabled until the remaining wallet is picked");
     assert.match(textOf(rf), /selected wallet is no longer available/i);
     t.state.groups = [team, treasury];
     t.openRequestForm("dm-sel");
@@ -1739,6 +1749,27 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     sel.value = "";
     sel.on.input();
     assert.equal(sub.disabled, true, "invalid restored value disables submit");
+    const receiving = { id: gid, name: "Team", net: "testnet", address: other };
+    const targetOpts = { ...selOpts(), request: { choices: () => [receiving], why: () => "" } };
+    t.openRequestForm("dm-sel");
+    rf = t.requestForm(targetOpts);
+    const shownAddress = () => all(rf, x => x.className === "small req-destination")[0].textContent;
+    assert.equal(shownAddress(), "Testnet · " + other, "full receiving address is visible");
+    const pending = fields(gid, "1", "");
+    pending.dataset = { requestInstance: String(t.ui.requestInstance) };
+    pending.elements.amountMode = { value: "fixed" };
+    receiving.address = third;
+    await assert.rejects(t.submitRequest(pending, targetOpts), /same address and network/);
+    rf = t.requestForm(targetOpts);
+    assert.equal(shownAddress(), "", "old address cleared after a change");
+    assert.equal(named(rf, "button", "Send request").disabled, true);
+    sel = all(rf, x => x.tag === "select" && x.attrs.name === "to")[0];
+    sel.value = gid;
+    sel.on.change();
+    assert.equal(named(rf, "button", "Send request").disabled, false);
+    assert.equal(shownAddress(), "Testnet · " + third);
+    receiving.net = "mainnet";
+    await assert.rejects(t.submitRequest(pending, targetOpts), /same address and network/);
     t.closeRequestForm();
     t.state.groups = [team, savings, treasury];
 
