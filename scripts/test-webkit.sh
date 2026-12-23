@@ -34,6 +34,7 @@ else
 fi
 tar "${metadata[@]}" -cf - \
   web/*.{js,html,css} web/package.json web/{assets,fonts,pkg,sol,vendor} \
+  web/hardware/*.js \
   web/dev/metal-orbs/*.js web/dev/metal-orbs/vendor \
   web/openglass/*.mjs web/openglass-dist/{app.css,app.js,emblem-3d.js} \
   web/test/{android-site-bridge,sol-receive-fixture}.mjs \
