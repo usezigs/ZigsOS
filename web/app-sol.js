@@ -889,6 +889,18 @@ function fromShared(what, read, none) {
 /** True when the public side of this private wallet is open and its keys are set up. */
 export const sharedReady = () =>
   fromShared("setup", (p) => p.setup()?.status === "ready", false);
+/** Verified shared public Solana receive address of this private wallet, or null. */
+export function sharedReceiveInfo() {
+  if (globalThis.zigsPrivateSession || !sharedReady()) return null;
+  const address = fromShared("address", (p) => p.address(), null);
+  const cluster = sharedCluster();
+  if (!address || !cluster) return null;
+  return {
+    address,
+    cluster,
+    network: cluster === "mainnet" ? "Solana Mainnet" : "Solana Devnet",
+  };
+}
 let sharedAsset = null;
 function syncSharedAsset(what, asset) {
   if (what !== "send" || (asset !== "sol" && asset !== "usdc") || asset === sharedAsset) return;

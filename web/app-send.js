@@ -36,7 +36,7 @@ import {
 } from "./app-wallet.js";
 import {
   canOpenPrivateAddSol, openPublicSolana, plainOn, plainSetup, plainShown, privateAddSolFundingInfo, privatePlanned, solMode, solOn, solPlanned,
-  sol, solReceiveInfo, solSendComposer, solSetup,
+  sharedReceiveInfo, sol, solReceiveInfo, solSendComposer, solSetup,
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
@@ -129,6 +129,7 @@ export function closeReceive() {
   ui.receive = false;
   ui.receiveTab = "zec";
   ui.receiveQr = null;
+  ui.receiveSide = null;
   ui.receiveZecSide = "private";
   ui.receiveReqAmt = {};
 }
@@ -202,6 +203,55 @@ function shieldedReceiveDestination(asset, first = false) {
 
 /** Verified destination for first receipt, scoped to the current wallet and network. */
 export const firstReceiveDestination = asset => shieldedReceiveDestination(asset, true);
+
+const receiveSide = () => (ui.receiveSide?.gid === state.gid ? ui.receiveSide.side : "private");
+
+function sharedReceiveDestination() {
+  const moved = !!state.g?.movedTo;
+  const available = !moved && !publicReceiveOn() && firstReceiveScopeValid();
+  const info = available ? sharedReceiveInfo() : null;
+  const mainnet = netName(state.g) === "mainnet";
+  const expectedCluster = mainnet ? "mainnet" : "devnet";
+  const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
+  const matches = info?.network === expectedNetwork && info.cluster === expectedCluster;
+  return { network: info?.network || expectedNetwork, address: matches ? info.address : null };
+}
+
+function receiveSideSwitch(asset) {
+  const side = receiveSide(), scope = receiveScope();
+  const pick = (id, text) => el("button", {
+    class: "receive-side-btn" + (side === id ? " is-active" : ""),
+    type: "button", "aria-pressed": String(side === id),
+    "data-key": "receive-side-" + asset + "-" + id,
+    onclick: () => {
+      if (side === id || lockedVault || !ui.receive || receiveScope() !== scope
+        || !sharedReceiveDestination().address) return;
+      receiveGeneration++;
+      receiveQrTarget = null;
+      ui.receiveQr = null;
+      ui.receiveSide = { gid: state.gid, side: id };
+      render();
+    },
+  }, text);
+  return el("div", { class: "receive-side-switch", role: "group",
+    "aria-label": asset.toUpperCase() + " balance side" },
+    pick("private", "Private"),
+    pick("public", "Public"));
+}
+
+function solanaReceivePanel(asset, moved, publicSol) {
+  if (publicSol) return publicReceiveAsset(moved);
+  const ticker = asset.toUpperCase();
+  const shared = sharedReceiveDestination();
+  const pub = !!shared.address && receiveSide() === "public";
+  const dest = pub ? shared : shieldedReceiveDestination("sol");
+  const label = (pub ? "Public " : "Private ") + ticker + " address";
+  const unavailable = moved
+    ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+    : openSolanaSetup;
+  const opts = shared.address ? { pub, sideSwitch: receiveSideSwitch(asset) } : null;
+  return receiveAsset(asset, label, dest, unavailable, opts);
+}
 
 function publicZecReceiveDestination() {
   if (globalThis.zigsPrivateSession || addrHidden() || !firstReceiveScopeValid()) return null;
@@ -328,21 +378,15 @@ export function receiveDialog() {
   }, icon("close"));
   const title = el("div", { class: "receive-heading" },
     el("div", { class: "receive-title-line" },
-      el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
-      el("span", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid))));
+      el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" },
+        first ? "Receive your first deposit" : "Receive"),
+      el("span", { class: "receive-network-label", id: "recv-wallet" },
+        state.g.name || groupName(state.gid))));
   const activeTab = ui.receiveTab || "zec";
   const tabBar = first ? null : receiveTabs(activeTab);
   const activePanel = activeTab === "zec"
     ? receiveZecPanel(moved)
-    : activeTab === "sol"
-      ? (publicSol ? publicReceiveAsset(moved)
-        : receiveAsset("sol", "Private SOL address", shieldedReceiveDestination("sol"),
-          moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-            : openSolanaSetup))
-      : (publicSol ? publicReceiveAsset(moved)
-        : receiveAsset("usdc", "Private USDC address", shieldedReceiveDestination("sol"),
-          moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-            : openSolanaSetup));
+    : solanaReceivePanel(activeTab, moved, publicSol);
   const layer = el("div", {
     class: "dialog receive-dialog receive-unified" + (first ? " first-receive" : ""), role: "dialog", "aria-modal": "true",
     "aria-labelledby": "recv-title", "aria-describedby": "recv-wallet",
@@ -501,13 +545,18 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
     cue ? onboardingCue(el, ...cue) : null);
 }
 
-function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
+const destinationOf = (asset, first, pub) =>
+  (pub ? sharedReceiveDestination() : shieldedReceiveDestination(asset, !!first));
+
+function receiveAsset(asset, label, { network, address }, unavailable, opts = null) {
+  const pub = Boolean(opts?.pub), sideSwitch = opts?.sideSwitch ?? null;
+  const first = opts && !sideSwitch ? opts : null;
   const wide = typeof window !== "undefined" && window.innerWidth >= 900;
   const shown = !!address && (ui.receiveQr === asset || (ui.receiveQr == null && wide));
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
   const active = () => {
     if (lockedVault || !ui.receive || receiveScope() !== scope) return false;
-    const current = shieldedReceiveDestination(asset, !!first);
+    const current = destinationOf(asset, first, pub);
     return current.address === address && current.network === network;
   };
   const toggle = () => {
@@ -522,16 +571,19 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     el("details", { class: "receive-full-toggle" },
       el("summary", {}, "Show full address"),
       el("code", { class: "receive-full-address", "data-receive-address": asset }, address))) : null;
-  const qrPanel = address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
-    shown ? qrBox(address, network + " private receive address QR code", 168) : null,
+  const qrAlt = network + (pub ? " public" : " private") + " receive address QR code";
+  const qrPanel = address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code",
+    hidden: !shown },
+    shown ? qrBox(address, qrAlt, 168) : null,
     shown ? el("span", { class: "receive-qr-caption" }, network) : null) : null;
   const detailsCol = el("div", { class: "receive-asset-details" },
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
+    sideSwitch,
     first?.before,
-    asset === "usdc" ? el("p", { class: "small receive-only" },
+    !pub && asset === "usdc" ? el("p", { class: "small receive-only" },
       "Private USDC cannot be moved to a public account in Zigs. Send it only to another private Solana address.") : null,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
-    address && !first ? receiveLearnMore(asset, scope) : null,
+    address && !first ? receiveLearnMore(asset, scope, pub) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : shortPreview || el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : receiveUnavailable(unavailable, scope),
@@ -543,7 +595,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
         "aria-controls": "receive-code-" + asset, onclick: toggle },
       qrLabel(shown, asset.toUpperCase()))) : null);
   const foot = address && !first ? el("div", { class: "receive-asset-foot" },
-    receiveRequestAmount(asset, address, "private", active)) : null;
+    receiveRequestAmount(asset, address, pub ? "public" : "private", active, network)) : null;
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-" + asset + "-title" },
     el("div", { class: "receive-asset-stage" }, qrPanel, detailsCol),
@@ -552,7 +604,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     }) : null, foot);
 }
 
-function receiveRequestAmount(asset, address, side, active) {
+function receiveRequestAmount(asset, address, side, active, network) {
   const ticker = asset.toUpperCase();
   const reqKey = [state.gid, asset, side, address].join(":");
   const scope = receiveScope();
@@ -560,6 +612,7 @@ function receiveRequestAmount(asset, address, side, active) {
   const resume = draft && draft.scope !== scope;
   const saved = resume ? "" : draft?.value || "";
   const uriOf = (v) => asset === "zec" ? zecReceiveRequestUri(address, v)
+    : side === "public" ? sol?.paymentRequests?.publicSolanaRequestUri(asset, address, v, network) ?? ""
     : sol?.paymentRequests?.privateSolanaRequestUri(asset, address, v) ?? "";
   let currentUri = uriOf(saved);
   const inputId = "receive-req-" + asset + "-" + side + "-" + receiveGeneration;
@@ -618,20 +671,26 @@ function zecReceiveRequestUri(address, amount) {
   return toZat(amount) ? "zcash:" + address + "?amount=" + amount.replace(",", ".") : "";
 }
 
-function receiveLearnMore(asset, scope) {
+function receiveLearnMore(asset, scope, pub = false) {
   const zec = asset === "zec", ticker = asset.toUpperCase();
-  const key = "receive-learn-" + asset;
+  const key = "receive-learn-" + asset + (pub ? "-public" : "");
+  const note = pub
+    ? "Any Solana wallet or exchange can send to this address. The address, sender, and amount "
+      + "are public on chain. Spending needs " + state.g.t + " of " + state.g.n + " devices."
+    : zec
+      ? "Use an Orchard-compatible wallet. Shielded transfers hide the recipient and amount on "
+        + "chain; transparent senders expose their address and amount."
+      : "Use a wallet that supports shielded Solana. The amount is hidden on chain; the "
+        + "recipient’s owner key and paying fee addresses are public.";
   return el("div", { class: "receive-compatibility" },
     el("p", { class: "receive-only" }, "Only send " + ticker + " to this address."),
-    el("p", { class: "small muted receive-compatibility-note" }, zec
+    el("p", { class: "small muted receive-compatibility-note" }, pub ? "The address, sender and amount are public on Solana." : zec
       ? "Requires Orchard support. A transparent sender reveals their address and amount."
       : "Requires shielded Solana support. Owner keys and fee addresses are public."),
     el("details", { class: "receive-wallets receive-privacy",
       "data-disclosure-key": key + ":" + scope },
     el("summary", { "data-key": key }, "Who can see my address and amount?"),
-    el("p", { class: "small muted" }, zec
-      ? "Use an Orchard-compatible wallet. Shielded transfers hide the recipient and amount on chain; transparent senders expose their address and amount."
-      : "Use a wallet that supports shielded Solana. The amount is hidden on chain; the recipient’s owner key and paying fee addresses are public.")));
+    el("p", { class: "small muted" }, note)));
 }
 
 // A missing address names its next step: a string is a status, a function opens the setup route.

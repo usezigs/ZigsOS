@@ -2,6 +2,15 @@
 // asset, and used a bare address on Devnet. Send asks the payer to choose for those links.
 import { isAddress, lamportsOf, usdcAtomicOf } from "./sol/intent.js";
 
+import { usdcMintForCluster } from "./solana-asset-mints.js";
+
+export function publicSolanaRequestUri(asset, address, amount, network) {
+  const cluster = network === "Solana Mainnet" ? "mainnet" : network === "Solana Devnet" ? "devnet" : null;
+  if (!cluster || !validAmount(amount, asset) || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return "";
+  const mint = asset === "usdc" ? "&spl-token=" + usdcMintForCluster(cluster) : "";
+  return SCHEME + address + "?amount=" + amount.trim() + mint;
+}
+
 const SCHEME = "solana:";
 const PARAMETERS = new Set(["amount", "asset"]);
 const PREFIX = /^solana-(mainnet|devnet):/;

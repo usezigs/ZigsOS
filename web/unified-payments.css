@@ -373,6 +373,20 @@
 .asset-move-btn:disabled {
   opacity:.42; cursor:not-allowed;
 }
+.receive-side-switch {
+  display:inline-grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px;
+  padding:2px; border-radius:10px; background:var(--sunk); border:1px solid var(--line);
+  width:fit-content;
+}
+.receive-side-btn {
+  min-height:28px; padding:0 12px; border:0; border-radius:7px;
+  background:transparent; color:var(--muted); font:550 12px/1 var(--sans); cursor:pointer;
+}
+.receive-side-btn:hover { color:var(--text); }
+.receive-side-btn.is-active {
+  background:var(--panel); color:var(--text);
+  box-shadow:0 1px 2px rgb(0 0 0 / .2), inset 0 0.5px 0 var(--edge);
+}
 .cards-pay-with { display:grid; gap:10px; margin-top:16px; }
 .cards-pay-with-list { display:grid; gap:8px; }
 .cards-pay-with-row {

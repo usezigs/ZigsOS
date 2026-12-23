@@ -8,6 +8,7 @@
 // Run: node web/test/sol-shared.mjs   (Node 26)
 import assert from "node:assert/strict";
 import { agreement } from "../sol/ceremony.js";
+import { base58 } from "../sol/docs.js";
 import { attach } from "../sol/plain/control.js";
 import { plainPins } from "../sol/plain/intent.js";
 import { labelOf, sharedWalletOf, signLabelOf, walletOf } from "../sol/wallet.js";
@@ -69,6 +70,8 @@ for (let i = 0; i < 40 && shared.setup()?.status !== "ready"; i++) {
 assert.equal(shared.setup().status, "ready", "the setup is the one of the pool ceremony");
 assert.equal(agreement(c).done.groupKey, agreement(t.sol.ctl).done.groupKey,
   "the public address is the group key of the pool ceremony");
+assert.equal(shared.address(), base58(agreement(t.sol.ctl).done.groupKey),
+  "address() returns the canonical base58 group key for Receive");
 assert.equal(c.wallet.privateNk, agreement(t.sol.ctl).done.pdaNullifierPk,
   "its private pin is the PDA identity that the pool ceremony agreed on");
 assert.match(c.wallet.privateNk, /^[0-9a-f]{64}$/);
