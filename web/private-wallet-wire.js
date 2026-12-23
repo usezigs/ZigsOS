@@ -46,7 +46,7 @@ async function privateSolanaReady(client,signal,key) {
   const [approval,pool] = accounts.value;
   if (!approval?.executable || approval.owner !== loader || pool?.owner !== loader) return false;
   const bytes = Uint8Array.from(atob(pool.data[0]), c => c.charCodeAt(0));
-  if (bytes.length !== 8 || new DataView(bytes.buffer).getBigUint64(0,true) !== 467127839n) return false;
+  if (bytes.length !== 8 || new DataView(bytes.buffer).getBigUint64(0,true) !== 484623741n) return false;
   const method = "getEncryptedUtxosByTags";
   const indexed = await rpc(method,{tags:["11111111111111111111111111111111"],limit:1},"/v1/spr/"+method);
   return Number.isSafeInteger(indexed.context?.slot) && Array.isArray(indexed.data);

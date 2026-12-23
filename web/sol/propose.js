@@ -15,6 +15,7 @@
 import { pruneAdded } from "./addsol.js";
 import { usdcMintForCluster } from "../solana-asset-mints.js";
 import { usdcPoolCluster } from "./wallet.js";
+import { attestationRefusal } from "./spr-attestation.js";
 import { agreement } from "./ceremony.js";
 import { base58, keyOfBase58 } from "./docs.js";
 import { poorText } from "./execute.js";
@@ -80,6 +81,8 @@ async function lifetimeOf(worker, kind, groupKey) {
 
 /** What the network said to a test run, as a text, with the poor-fee text first. */
 function refusalOf(c, run, seat) {
+  const why = attestationRefusal(run);
+  if (why) return why;
   const logs = run.logs.join(" | ").slice(0, 300);
   const refused = "The network refused this in a test run: " + run.err + " " + logs;
   return poorText(c, run, seat) ?? refused;

@@ -82,6 +82,9 @@ pub struct Transact {
     pub proof: [u8; 192],
     pub inputs: Vec<Input>,
     pub tree_contexts: Vec<TreeContext>,
+    /// Optional v0.10 secp256k1 signature (r, s, recovery id). Parsing checks the
+    /// wire format only. Attester identity and signature verification belong to the pool.
+    pub attestation: Option<[u8; 65]>,
 }
 
 /// Why `transact` data did not parse.
@@ -203,9 +206,23 @@ pub fn parse(data: &[u8]) -> Res<Transact> {
             nullifier_root_index: r.u16()?,
         })
     })?;
-    if !r.is_empty() {
-        return Err(Error::Malformed("bytes follow the tree contexts"));
-    }
+    // The legacy encoding ends here. A present suffix starts directly with
+    // the signature scheme, without an option flag or a length prefix.
+    let attestation = if r.is_empty() {
+        None
+    } else {
+        if r.u8()? != 0 {
+            return Err(Error::Malformed("unknown proof attestation scheme"));
+        }
+        let signature = r.array::<65>()?;
+        if !matches!(signature.last(), Some(0 | 1)) {
+            return Err(Error::Malformed("invalid proof attestation recovery id"));
+        }
+        if !r.is_empty() {
+            return Err(Error::Malformed("bytes follow the proof attestation"));
+        }
+        Some(signature)
+    };
     Ok(Transact {
         expiry,
         tx_viewing_pk,
@@ -220,6 +237,7 @@ pub fn parse(data: &[u8]) -> Res<Transact> {
         proof,
         inputs,
         tree_contexts,
+        attestation,
     })
 }
 
@@ -271,6 +289,12 @@ fn put_output(out: &mut Vec<u8>, output: &Output) -> Result<(), String> {
 impl Transact {
     /// Writes the data in the layout of the program, tag byte first.
     pub fn write(&self) -> Result<Vec<u8>, String> {
+        self.write_with_prefix_len().map(|(data, _)| data)
+    }
+
+    /// Record the boundary during serialization. Optional proof fields must
+    /// never move the end of the external data used for approval.
+    pub(crate) fn write_with_prefix_len(&self) -> Result<(Vec<u8>, usize), String> {
         let mut out = vec![TAG_TRANSACT];
         out.extend_from_slice(&self.expiry.to_le_bytes());
         out.extend_from_slice(&self.tx_viewing_pk);
@@ -288,6 +312,7 @@ impl Transact {
             out.extend_from_slice(&message.view_tag);
             put_bytes(&mut out, &message.data)?;
         }
+        let prefix_len = out.len();
         out.extend_from_slice(&self.private_tx_hash);
         out.extend_from_slice(&[
             0,
@@ -307,7 +332,14 @@ impl Transact {
             out.extend_from_slice(&ctx.utxo_root_index.to_le_bytes());
             out.extend_from_slice(&ctx.nullifier_root_index.to_le_bytes());
         }
-        Ok(out)
+        if let Some(signature) = &self.attestation {
+            if !matches!(signature.last(), Some(0 | 1)) {
+                return Err(String::from("invalid proof attestation recovery id"));
+            }
+            out.push(0);
+            out.extend_from_slice(signature);
+        }
+        Ok((out, prefix_len))
     }
 
     /// The nullifiers, in instruction order.

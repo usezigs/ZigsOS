@@ -118,7 +118,7 @@ function sliceOf(raw, options) {
   return s ? raw.subarray(s.offset, s.offset + s.length) : raw;
 }
 
-function pinAccount(address, options, poolSlotValue = "520179383") {
+function pinAccount(address, options, poolSlotValue = "535904913") {
   for (const row of Object.values(CLUSTERS)) {
     if (address === row.program) {
       const raw = Buffer.alloc(36);
@@ -1050,7 +1050,7 @@ const PROVE_URL = `${LOOPBACK}/prove/transfer_confidential_1_2`;
 const KEYS = "https://d3gbdb0egjwcw9.cloudfront.net/proving-keys/78751f5d1c591777/";
 const SHAPES = [1, 2, 3, 4, 5, 6, 8];
 const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
-const DEVNET_SLOT = "520179383";
+const DEVNET_SLOT = "535904913";
 const toHelius = () => fetched.filter((url) => url.startsWith(HELIUS_PROVE));
 
 /** The ProgramData of the pool as the RPC gives it, while keeping approvals pins valid. */
@@ -1284,9 +1284,9 @@ async function poolSlotByHost() {
   const { pinnedSlot, POOL_SLOTS } = await import("../../web/sol/localprover.js");
   assert.deepEqual(POOL_SLOTS, {
     "devnet.helius-rpc.com": DEVNET_SLOT,
-    "mainnet.helius-rpc.com": "467127839",
+    "mainnet.helius-rpc.com": "484623741",
   });
-  assert.equal(pinnedSlot("mainnet.helius-rpc.com"), "467127839");
+  assert.equal(pinnedSlot("mainnet.helius-rpc.com"), "484623741");
   for (const host of ["evil.example", "127.0.0.1:8899", "toString", "__proto__", ""]) {
     assert.equal(pinnedSlot(host), undefined, host);
   }

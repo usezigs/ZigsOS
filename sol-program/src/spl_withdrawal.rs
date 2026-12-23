@@ -170,8 +170,7 @@ pub fn execute(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) 
         proposal.body,
     )?;
     check_approval(sysvar, &proposal.multisig_pubkey, &digest)?;
-    let (ix, prefix) = TransactIxDataRef::parse_with_external_data_prefix(data)
-        .map_err(|_| MultisigError::UnsupportedTransact)?;
+    let (ix, prefix) = parse_transact(data)?;
     let spl_bump = usdc_withdrawal_bump(&ix, proposal.expiry_unix_ts)?;
     let (owner_address, bump) = owner_address(program_id, &proposal.multisig_pubkey);
     if owner.address() != &owner_address {

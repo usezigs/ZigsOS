@@ -159,7 +159,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(page, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         revealBySwiping(activity, "Settings")
         press("Settings")
@@ -387,10 +387,10 @@ class WalletTransfersTest {
                 ZigsTheme { WalletScreen(example, null, wallet) {} }
             }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
-        reveal("Messages")
-        press("Messages")
+        reveal("Messaging")
+        press("Messaging")
         waitFor("Network messages")
         press("Network messages")
         waitFor("A separate account for your messages")
@@ -422,7 +422,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(opened, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         revealSwapTerm("Settings")
         press("Settings")
@@ -505,20 +505,21 @@ class WalletTransfersTest {
             activity.setContent { ZigsTheme { WalletScreen(chatPage, null, wallet) {} } }
         }
         waitFor("Home")
-        press("Approvals")
+        tapWalletControl("Activity")
+        tapWalletControl("Approvals")
         waitFor("No payments waiting for approval")
         capture(activity, "approvals-navigation")
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         if (activity.resources.configuration.screenWidthDp < 720) {
             ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent KEYCODE_BACK"))
                 .use { it.readBytes() }
             waitFor("No payments waiting for approval")
-            press("More")
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
         }
-        reveal("Messages")
-        press("Messages")
+        reveal("Messaging")
+        press("Messaging")
         waitFor("Wallet conversations")
         press(payer.walletName)
         waitFor("Wallet conversation")
@@ -747,10 +748,9 @@ class WalletTransfersTest {
         automation.waitForIdle(300, 2_000)
         capture(activity, "tracked-request-wallet-review")
         if (activity.resources.configuration.screenWidthDp < 720) {
-            press("More")
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
-            press("More")
-            waitUntilHidden("Payment links")
+            dismissWalletMenu()
         }
         tapWalletControl("Activity")
         waitUntilHidden("Received payment request")
@@ -995,12 +995,8 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(secured, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
-        if (activity.resources.configuration.screenWidthDp < 720) {
-            reveal("Show wallet settings links")
-            press("Show wallet settings links")
-        }
         revealSwapTerm("Security & access")
         press("Security & access")
         waitFor("3 of 3 checks complete")
@@ -1050,24 +1046,30 @@ class WalletTransfersTest {
             wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent {
                 val settings by wallet.devicePreferences.settings.collectAsState()
-                SideEffect { renderedAppearance.set(settings.appearance) }
-                ZigsTheme(settings.appearance) { WalletScreen(opened, null, wallet) {} }
+                ZigsTheme(settings.appearance) {
+                    val surface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                    val expectedDark = settings.appearance.dark(androidx.compose.foundation.isSystemInDarkTheme())
+                    SideEffect {
+                        renderedAppearance.set(settings.appearance.takeIf { (surface.red < 0.5f) == expectedDark })
+                    }
+                    WalletScreen(opened, null, wallet) {}
+                }
             }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         if (activity.resources.configuration.screenWidthDp < 720) {
             automation.waitForIdle(400, 2_000)
             capture(activity, "standard-wallet-more")
-            waitFor("Payment requests", AccessibilityNodeInfo.ACTION_CLICK)
-            press("Payment links")
-            waitUntilHidden("Payment requests")
-            press("Payment links")
+            press("Send")
+            waitFor("Choose an asset, enter the payment, and check the recipient.")
             press("Payment requests")
-            waitUntilHidden("Payment links")
+            waitUntilHidden("Choose an asset, enter the payment, and check the recipient.")
             waitFor("Payment requests")
             press("Back")
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
+            reveal("Dark appearance", scrolls = 8)
             val preferences = wallet.devicePreferences
             val original = preferences.settings.value.appearance
             try {
@@ -1082,15 +1084,19 @@ class WalletTransfersTest {
             } finally {
                 test.runOnMainSync { preferences.setAppearance(original) }
             }
-            val metrics = activity.resources.displayMetrics
-            val outside = "input tap ${metrics.widthPixels / 2} ${(48 * metrics.density).toInt()}"
-            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(outside)).use { it.readBytes() }
-            waitUntilHidden("Show wallet settings links")
-            press("More")
+            // On smaller phones the tray fills the screen, leaving no
+            // exposed scrim to tap. Use the sheet's accessibility action.
+            automation.clearCache()
+            val dismiss = AccessibilityNodeInfo.ACTION_DISMISS
+            val sheet = nodes(checkNotNull(automation.rootInActiveWindow)).first { node ->
+                node.actionList.any { it.id == dismiss }
+            }
+            assertTrue(sheet.performAction(dismiss))
+            waitUntilHidden("APPEARANCE")
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
-            press("More")
-            waitUntilHidden("Show wallet settings links")
-            press("More")
+            dismissWalletMenu()
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
         }
         reveal("Settings")
@@ -1268,7 +1274,7 @@ class WalletTransfersTest {
         assertFalse(has("Team"))
         assertFalse(has("Example treasury"))
         show(activity, "Enterprise preview") { EnterpriseScreen() }
-        waitFor("Enterprise preview")
+        waitFor("Business banking & API")
         revealSwapTerm("Contact sales")
     }
 
@@ -1363,7 +1369,7 @@ class WalletTransfersTest {
         runBlocking(Dispatchers.Main) { scroll.get().scrollTo(0) }
         waitFor("Review your wallet")
         revealSwapTerm("0.1 SOL one time")
-        revealSwapTerm("0.2 SOL per wallet per month")
+        revealSwapTerm("1 SOL for one month · up to 10 wallets · Free on Seeker")
         revealSwapTerm("Review private payment")
     }
 
@@ -1408,16 +1414,16 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(standard, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         reveal("Wallet plan", scrolls = 8)
         press("Wallet plan")
-        waitFor("Individual")
+        waitFor("Personal")
         revealBySwiping(activity, "Convert to Business")
         press("Convert to Business")
         waitFor("Check conversion requests")
         press("Back")
-        waitFor("Individual")
+        waitFor("Personal")
     }
 
     @Test
@@ -1429,8 +1435,8 @@ class WalletTransfersTest {
         test.runOnMainSync { wallet = ViewModelProvider(activity)[WalletViewModel::class.java] }
         show(activity, "Example plans") { WalletPlanScreen(display.value, wallet, {}, {}) }
         waitFor("Wallet plan")
-        waitFor("Individual")
-        revealSwapTerm("0.2 SOL per wallet per month")
+        waitFor("Personal")
+        revealSwapTerm("1 SOL for one month · up to 10 wallets · Free on Seeker")
         revealSwapTerm("Upgrade to Pro")
         automation.waitForIdle(300, 2_000)
         capture(activity, "wallet-pro-plans")
@@ -1440,7 +1446,7 @@ class WalletTransfersTest {
         val invoice = WalletPlanInvoice(terms, BusinessInvoiceStatus.Pending)
         test.runOnMainSync { display.value = standard.copy(walletPro = standard.walletPro?.copy(invoice = invoice)) }
         revealSwapTerm("Private SOL invoice")
-        revealSwapTerm("0.2 SOL")
+        revealSwapTerm("1 SOL")
         revealSwapTerm("Solana Mainnet")
         revealSwapTerm("Show destination")
         press("Show destination")
@@ -2515,7 +2521,8 @@ class WalletTransfersTest {
                 approved.set(true)
             }
         }
-        revealSignerTerm(activity, "exampletest.zec")
+        revealSwapTerm("Zcash name")
+        revealSwapTerm("exampletest.zec")
         revealSignerTerm(activity, requestTestAddress)
         revealSignerTerm(activity, "This name got this address less than a day ago. Check the address with the recipient.")
         capture(activity, "zec-name-recipient-review")
@@ -2809,12 +2816,20 @@ class WalletTransfersTest {
         assertFalse(has("Visibility preview"))
 
         val public = review.copy(recipients = listOf(PaymentRecipient(requestPublicTestAddress, 250_000)))
-        show(activity, "Public output visibility") { ZecDraftScreen(source, PaymentDraft(public, "{}")) {} }
-        revealOnHome(activity, "See what’s public")
+        val scroll = AtomicReference<ScrollState>()
+        showWithScroll(activity, "Public output visibility") {
+            scroll.set(it)
+            ZecDraftScreen(source, PaymentDraft(public, "{}")) {}
+        }
+        // Wait for the new review before touching the identically labelled disclosure.
+        waitForSecurityScroll(scroll)
+        automation.clearCache()
+        revealSecurityControl(scroll, "Public recipient")
+        revealSecurityControl(scroll, "See what’s public", clickable = true)
         press("See what’s public")
-        centerWalletControl(activity, "Outside observers")
-        waitFor("Transparent Zcash output")
-        waitFor("Transparent destination and its amount")
+        revealSecurityControl(scroll, "Outside observers", clickable = true)
+        revealSecurityControl(scroll, "Transparent Zcash output")
+        revealSecurityControl(scroll, "Transparent destination and its amount")
         press("Outside observers")
         press("Recipient")
         waitFor("Their received amount and public destination")
@@ -3624,15 +3639,15 @@ class WalletTransfersTest {
             listOf(observation.copy(at = now - 60_000), observation), "kraken", marketUnavailable = false,
             prices = prices))
         val preferences = EarnPreferences(activity.applicationContext)
-        val original = OverviewAsset.Zec in preferences.selected()
+        val original = preferences.isAuditAlertSaved()
         val wide = activity.resources.configuration.screenWidthDp >= 720
-        preferences.set(OverviewAsset.Zec, false)
+        preferences.setAuditAlertSaved(false)
         try {
             test.runOnMainSync {
                 val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
                 activity.setContent { ZigsTheme { WalletScreen(walletPage, null, wallet) {} } }
             }
-            press("More")
+            openWalletMenu(activity)
             waitForWalletMenu(activity)
             revealSwapTerm("Portfolio")
             press("Portfolio")
@@ -3662,42 +3677,81 @@ class WalletTransfersTest {
             waitUntilHidden("Explore portfolio history")
             revealSwapTerm("Explore Earn")
             press("Explore Earn")
-            waitFor("Coming soon")
-            reveal("Upcoming private yield tracks")
+            waitFor("Earn and borrow")
+            waitFor("Compare simulated returns and borrowing costs. Transfers are unavailable here.")
             if (InstrumentationRegistry.getArguments().getString("captureTransferScreens") == "true") {
                 SystemClock.sleep(500)
                 capture(activity, "earn-preview")
             }
-            press("View Portfolio")
+            press("Portfolio")
             waitFor("Total value")
             if (wide) {
                 assertEquals("$255.00", waitFor("$255.00").text?.toString())
                 return@withActivity
             }
+            revealSwapTerm("Explore Earn")
             press("Explore Earn")
-            waitFor("Coming soon")
+            waitFor("Earn and borrow")
             automation.waitForIdle(150, 2_000)
-            reveal("Save interest in ZEC")
+            openConfidentialPreview()
+            revealReminder(activity, "Save a reminder on this device")
             if (InstrumentationRegistry.getArguments().getString("captureTransferScreens") == "true") {
                 SystemClock.sleep(500)
                 capture(activity, "earn-opportunities")
             }
-            press("Save interest in ZEC")
-            waitFor("Remove saved interest in ZEC")
-            assertTrue(OverviewAsset.Zec in EarnPreferences(activity.applicationContext).selected())
-            press("Back")
+            press("Save a reminder on this device")
+            automation.waitForIdle(300, 2_000)
+            assertTrue(EarnPreferences(activity.applicationContext).isAuditAlertSaved())
+            revealReminder(activity, "Remove local reminder")
+            revealSwapTerm("Portfolio")
+            press("Portfolio")
             waitFor("Total value")
             waitFor("$255.00")
+            revealSwapTerm("Explore Earn")
             press("Explore Earn")
-            waitFor("Coming soon")
+            waitFor("Earn and borrow")
             automation.waitForIdle(150, 2_000)
-            reveal("Remove saved interest in ZEC")
-            press("Remove saved interest in ZEC")
-            waitFor("Save interest in ZEC")
-            assertFalse(OverviewAsset.Zec in preferences.selected())
+            openConfidentialPreview()
+            revealReminder(activity, "Remove local reminder")
+            press("Remove local reminder")
+            automation.waitForIdle(300, 2_000)
+            assertFalse(preferences.isAuditAlertSaved())
+            revealReminder(activity, "Save a reminder on this device")
         } finally {
-            preferences.set(OverviewAsset.Zec, original)
+            preferences.setAuditAlertSaved(original)
         }
+    }
+
+    private fun revealReminder(activity: MainActivity, label: String) {
+        // Changing the action can move it above the viewport. Reset the
+        // vertical list before looking for the new label in smaller steps.
+        val up = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+        for (step in 0 until 12) {
+            automation.clearCache()
+            if (find(label, AccessibilityNodeInfo.ACTION_CLICK) != null) return
+            val window = automation.rootInActiveWindow ?: break
+            val list = nodes(window).firstOrNull { node -> node.actionList.any { it.id == up } }
+            if (list?.performAction(up) != true) break
+            automation.waitForIdle(300, 2_000)
+        }
+        revealSignerTerm(activity, label)
+    }
+
+    private fun openConfidentialPreview() {
+        val right = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+        repeat(6) {
+            automation.clearCache()
+            if (find("Confidential Vaults", AccessibilityNodeInfo.ACTION_CLICK) != null) {
+                press("Confidential Vaults")
+                automation.waitForIdle(400, 2_000)
+                return
+            }
+            val window = automation.rootInActiveWindow ?: return@repeat
+            nodes(window).firstOrNull { node -> node.actionList.any { it.id == right } }
+                ?.performAction(right)
+            automation.waitForIdle(250, 2_000)
+        }
+        error("Confidential Vaults missing from Earn market carousel")
     }
 
     @Test
@@ -3879,7 +3933,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(withWebsite, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         revealBySwiping(activity, "Settings")
         press("Settings")
@@ -4112,7 +4166,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(source, null, wallet) {} } }
         }
-        press("More")
+        openWalletMenu(activity)
         waitForWalletMenu(activity)
         revealBySwiping(activity, "Settings")
         press("Settings")
@@ -4768,7 +4822,8 @@ class WalletTransfersTest {
             }
         }
         setText("Amount in SOL", "0.5")
-        reveal("Review swap")
+        revealSwapTerm("0.325 ZEC")
+        revealSwapTerm("Review swap")
         press("Review swap")
         revealSwapTerm("synthetic-refund")
         revealSwapTerm("Continue to live quote")
@@ -5174,7 +5229,10 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(shown, null, wallet) {} } }
         }
-        press("Approvals, 1 waiting for you")
+        assertEquals("Approvals, 1 waiting for you",
+            waitFor("Activity", AccessibilityNodeInfo.ACTION_CLICK).stateDescription?.toString())
+        tapWalletControl("Activity")
+        tapWalletControl("Approvals (1)")
         press("Make ZEC private")
         waitFor("Network fee")
         waitFor("0.00015 ZEC")
@@ -5210,7 +5268,8 @@ class WalletTransfersTest {
             displayed.value = displayed.value.copy(publicZecSend = PublicZecPaymentState(
                 review, PublicZecPaymentStatus.Ready, 2, canApprove = false, canSend = true, canRetry = false))
         }
-        press("Approvals")
+        tapWalletControl("Activity")
+        tapWalletControl("Approvals")
         press("Public ZEC payment")
         waitFor("Recipient receives")
         waitFor("0.00035 ZEC")
@@ -5344,10 +5403,11 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(displayed.value, null, wallet) {} } }
         }
-        press("Approvals")
+        tapWalletControl("Activity")
+        tapWalletControl("Approvals")
         waitFor("No payments waiting for approval")
         waitUntilHidden("Private payment")
-        press("Activity")
+        tapWalletControl("History")
         selectWalletOption(activity, "Solana")
         revealOnHome(activity, "Private payment")
         press("Private payment")
@@ -5407,7 +5467,7 @@ class WalletTransfersTest {
             val wallet = ViewModelProvider(activity)[WalletViewModel::class.java]
             activity.setContent { ZigsTheme { WalletScreen(displayed.value, null, wallet) {} } }
         }
-        if (activity.resources.configuration.screenWidthDp < 720) press("More")
+        selectWalletOption(activity, "Spend")
         selectWalletOption(activity, "Cards")
         waitFor("Cards are not available yet")
         waitUntilHidden("Sign in to Cards")
@@ -5417,6 +5477,7 @@ class WalletTransfersTest {
         waitFor("Sign in to Cards", AccessibilityNodeInfo.ACTION_CLICK)
         press("Restore card wallet")
         revealOnHome(activity, "Choose encrypted backup")
+        revealOnHome(activity, "Backup passphrase")
         waitFor("Backup passphrase", AccessibilityNodeInfo.ACTION_SET_TEXT)
         capture(activity, "cards-restore")
         val account = CardsAccount(null, issuerConnected = false, order = null)
@@ -5431,7 +5492,8 @@ class WalletTransfersTest {
             order = CardsOrderSummary(5_000, CardOrderState.Uncertain, "synthetic-card-order"))
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(
             account = connected.copy(issuerConnected = false))) }
-        waitFor("Connect to Laso", AccessibilityNodeInfo.ACTION_CLICK)
+        revealSwapTerm("Activate card account")
+        waitFor("Activate card account", AccessibilityNodeInfo.ACTION_CLICK)
         test.runOnMainSync { displayed.value = displayed.value.copy(cards = displayed.value.cards.copy(account = connected)) }
         revealOnHome(activity, "Payment outcome unknown")
         assertFalse(has("Approve & pay USDC"))
@@ -5580,7 +5642,7 @@ class WalletTransfersTest {
         repeat(16) {
             automation.clearCache()
             val bounds = find(label, AccessibilityNodeInfo.ACTION_CLICK)?.let { Rect().also(it::getBoundsInScreen) }
-            if (bounds != null && bounds.centerY() in (y - step)..(y + step)) return
+            if (bounds != null && bounds.centerY() in (y - 2 * step)..(y + 2 * step)) return
             // The accessibility bounds can include a control clipped by the fixed wallet header or navigation.
             val end = if (bounds != null && bounds.centerY() < y) y + step else y - step
             val swipe = automation.executeShellCommand("input swipe $x $y $x $end 400")
@@ -5740,33 +5802,52 @@ class WalletTransfersTest {
     }
 
     private fun pressPayments(activity: MainActivity) {
-        press(if (activity.resources.configuration.screenWidthDp >= 720) "Send" else "Payments")
+        if (activity.resources.configuration.screenWidthDp < 720) {
+            openWalletMenu(activity)
+            waitForWalletMenu(activity)
+        }
+        press("Send")
+        automation.waitForIdle(300, 2_000)
+    }
+
+    private fun openWalletMenu(activity: MainActivity) {
+        if (activity.resources.configuration.screenWidthDp >= 720) {
+            press("More")
+            return
+        }
+        val until = SystemClock.elapsedRealtime() + 6_000
+        while (SystemClock.elapsedRealtime() < until) {
+            automation.clearCache()
+            val hub = automation.rootInActiveWindow?.let { root ->
+                nodes(root).firstOrNull { it.contentDescription?.toString()?.matches(
+                    Regex("Vault hub(, [0-9]+ notifications)?")) == true }
+            }
+            if (hub?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+            SystemClock.sleep(80)
+        }
+        error("Missing accessible Vault hub")
+    }
+
+    private fun dismissWalletMenu() {
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent KEYCODE_BACK"))
+            .use { it.readBytes() }
+        waitUntilHidden("Quick actions, security & vault controls")
     }
 
     private fun waitForWalletMenu(activity: MainActivity) {
         val wide = activity.resources.configuration.screenWidthDp >= 720
-        waitFor(if (wide) "Settings" else "Earn", AccessibilityNodeInfo.ACTION_CLICK)
+        waitFor(if (wide) "Settings" else "Switch", AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun waitForMenuAppearance(appearance: WalletAppearance, rendered: AtomicReference<WalletAppearance>) {
-        val group = waitFor("Payment links", AccessibilityNodeInfo.ACTION_CLICK)
-        val bounds = Rect().also(group::getBoundsInScreen)
         val until = SystemClock.elapsedRealtime() + 6_000
         while (SystemClock.elapsedRealtime() < until) {
-            if (rendered.get() == appearance) {
-                if (appearance == WalletAppearance.System) return
-                // Sample the plain surface at the bottom of the disclosure row, away from the label.
-                val screen = checkNotNull(automation.takeScreenshot())
-                val light = try {
-                    android.graphics.Color.red(screen.getPixel(bounds.centerX(), bounds.bottom - 3)) > 128
-                } finally {
-                    screen.recycle()
-                }
-                if (light == (appearance == WalletAppearance.Light)) return
-            }
+            automation.clearCache()
+            // Require both a visible control and the expected composed surface.
+            if (rendered.get() == appearance && has("${appearance.label} appearance")) return
             SystemClock.sleep(80)
         }
-        error("The wallet menu did not render ${appearance.label} appearance")
+        error("Expected $appearance theme, rendered ${rendered.get()}")
     }
 
     private fun waitFor(label: String, action: Int? = null, timeoutMs: Long = 6_000): AccessibilityNodeInfo {

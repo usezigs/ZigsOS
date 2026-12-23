@@ -62,7 +62,18 @@ const CONFIRM_MS = 45_000;
 const PROVER_URL = "http://127.0.0.1:3001";
 // A path of the Helius origin with a segment that starts with "prove": the gateway's /v1/spr/prove
 // and any other spelling of a prove route. The SDK never posts there (its prover URL is loopback).
-const PROVE_SEGMENT = /(^|\/)prove/;
+const PROVE_SEGMENT = /(^|[\\/])prove/i;
+
+// Gateways can decode path separators and normalize case before routing. Refuse
+// malformed or nested escapes rather than guessing how many times a path is decoded.
+function unsafeRpcPath(pathname) {
+  try {
+    const path = decodeURIComponent(pathname);
+    return path.includes("%") || PROVE_SEGMENT.test(path);
+  } catch {
+    return true;
+  }
+}
 
 const redact = makeRedactor();
 let session = null;
@@ -105,7 +116,7 @@ export function guardedFetch(origin, s) {
 function passes(origin, s, url, init) {
   const ours = url.origin === origin;
   if (!ours && !isKeyFetch(url, init)) throw new Error(`blocked a request to ${url.host}`);
-  if (ours && PROVE_SEGMENT.test(url.pathname)) {
+  if (ours && unsafeRpcPath(url.pathname)) {
     throw new Error("blocked a hosted proof: proofs are made on this device");
   }
   return ours;

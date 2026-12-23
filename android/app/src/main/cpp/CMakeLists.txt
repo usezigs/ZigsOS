@@ -22,6 +22,15 @@ endif()
 string(ASCII 31 rust_flag_separator)
 set(cargo_flags "--remap-path-prefix=${zigs_root}=/zigs${rust_flag_separator}--remap-path-prefix=$ENV{HOME}=/build")
 
+# Cargo and rustup can live outside HOME in isolated or CI builds. Remap their
+# source paths in Rust panic strings as well as in debug information.
+foreach(cache IN ITEMS CARGO_HOME RUSTUP_HOME)
+    if(DEFINED ENV{${cache}} AND NOT "$ENV{${cache}}" STREQUAL "")
+        string(APPEND cargo_flags
+            "${rust_flag_separator}--remap-path-prefix=$ENV{${cache}}=/build/${cache}")
+    endif()
+endforeach()
+
 function(native_engine target project archive output cargo_command vendor)
     set(source_dir "${zigs_root}/${project}")
     set(rust_out "${CMAKE_CURRENT_BINARY_DIR}/${output}")

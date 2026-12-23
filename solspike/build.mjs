@@ -7,8 +7,8 @@
 // ZOLANA_REPO names the repo. It must be at PIN.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
@@ -17,6 +17,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const PIN = "3c018b82fbc08322114990b88906872f4e72d65c";
 // The id of the tree sdk-libs/ts/src at PIN. A checkout at 06eccf91 has the same tree.
 export const SDK_TREE = "d4f0af29bb0b140d960d167f868258dcb385f24e";
+// Experimental only. The v0.10 wallet hasher no longer needs the two WASM files.
+export const CANDIDATE_PIN = "275ead1d9898ae66665b0d39cb919d477a11241c";
+export const CANDIDATE_TREE = "63015c365610dd500eec27f2ddc24ef034c6faf9";
 // The slim hasher loads its wasm with new URL(name, import.meta.url): the two files sit next to
 // the bundle under the names that the hasher package gives them.
 const SISD = "light_wasm_hasher_bg.wasm";
@@ -31,11 +34,11 @@ function repoDir() {
 const git = (repo, ...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
 
 /** The build needs the SDK source tree of the pin, without local changes. */
-function checkPin(repo) {
+function checkPin(repo, pin = PIN, expected = SDK_TREE) {
   const head = git(repo, "rev-parse", "HEAD").trim();
   const tree = git(repo, "rev-parse", "HEAD:sdk-libs/ts/src").trim();
-  if (tree !== SDK_TREE) {
-    throw new Error(`SDK source tree at ${head} is ${tree}, expected ${SDK_TREE} (pin ${PIN})`);
+  if (tree !== expected || (pin === CANDIDATE_PIN && head !== pin)) {
+    throw new Error(`SDK source tree at ${head} is ${tree}, expected ${expected} (pin ${pin})`);
   }
   if (git(repo, "status", "--porcelain", "--", "sdk-libs/ts/src").trim() !== "") {
     throw new Error("sdk-libs/ts/src has local changes; the build needs the pinned source");
@@ -126,8 +129,29 @@ export async function buildBundle({ out, minify = true, repo = repoDir() }) {
   return { commit, hashes, metafile: result.metafile };
 }
 
-function cli() {
+// Usage: ZOLANA_REPO=... node solspike/build.mjs --candidate-v010
+// A fresh directory keeps experimental artifacts away from the shipping bundle.
+export async function buildCandidate(repo = repoDir()) {
+  const commit = checkPin(repo, CANDIDATE_PIN, CANDIDATE_TREE);
+  const state = join(HERE, ".state");
+  mkdirSync(state, { recursive: true });
+  const out = mkdtempSync(join(state, "spr-v010-"));
+  const options = buildOptions({ out, minify: true, repo });
+  delete options.alias["@lightprotocol/hasher.rs"];
+  const { metafile } = await build(options);
+  const hash = sha256(options.outfile);
+  writeFileSync(join(out, "SHA256SUMS"), `${hash}  zolana.bundle.js\n`);
+  return { commit, hash, metafile, out };
+}
+
+async function cli() {
   const args = process.argv.slice(2);
+  if (args.includes("--candidate-v010")) {
+    if (args.length !== 1) throw new Error("--candidate-v010 takes no other options");
+    return buildCandidate().then(({ out, hash }) => {
+      console.log(`Candidate ${hash} in solspike/.state/${basename(out)}`);
+    });
+  }
   const at = args.indexOf("--out");
   const out = resolve(at < 0 ? join(HERE, "../web/sol") : args[at + 1]);
   return buildBundle({ out, minify: !args.includes("--unminified") }).then((r) => {

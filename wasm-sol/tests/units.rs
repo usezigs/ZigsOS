@@ -155,6 +155,45 @@ fn the_real_transact_data_round_trips_and_exposes_its_fields() {
 }
 
 #[test]
+fn transact_attestation_preserves_the_exact_wire_suffix() {
+    let tx = real_tx("real/work-transfer-0.msg");
+    assert_eq!(tx.attestation, None);
+    let legacy = tx.write().expect("legacy");
+    for id in [0, 1] {
+        let mut signature = [0x5a; 65];
+        signature[0] = 0x80;
+        signature[64] = id;
+        let mut wire = legacy.clone();
+        wire.push(0);
+        wire.extend_from_slice(&signature);
+        let mut parsed = transact::parse(&wire).expect("attested");
+        assert_eq!(parsed.attestation, Some(signature));
+        assert_eq!(parsed.write().expect("rewrite"), wire);
+        parsed.attestation = None;
+        assert_eq!(parsed, tx);
+        for end in legacy.len() + 1..wire.len() {
+            assert!(transact::parse(&wire[..end]).is_err());
+        }
+        wire.push(0);
+        assert!(transact::parse(&wire).is_err());
+        wire.pop();
+        wire[legacy.len()] = 1;
+        assert!(transact::parse(&wire).is_err());
+    }
+    let mut invalid = tx;
+    for id in [2, 27, 28, 255] {
+        let mut signature = [0; 65];
+        signature[64] = id;
+        invalid.attestation = Some(signature);
+        assert!(invalid.write().is_err());
+        let mut wire = legacy.clone();
+        wire.push(0);
+        wire.extend_from_slice(&signature);
+        assert!(transact::parse(&wire).is_err());
+    }
+}
+
+#[test]
 fn transact_parse_refuses_trailing_bytes_flags_and_other_circuits() {
     let tx = real_tx("real/work-transfer-0.msg");
     let data = tx.write().expect("write");

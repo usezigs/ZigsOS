@@ -1984,7 +1984,7 @@ dependencies = [
  "ark-bn254 0.5.0",
  "ark-ff 0.5.0",
  "num-bigint",
- "thiserror 1.0.69",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4372,8 +4372,10 @@ dependencies = [
  "ctr",
  "curve25519-dalek",
  "ed25519-dalek",
+ "frost-core",
  "frost-ed25519",
  "getrandom 0.2.17",
+ "hex",
  "hkdf",
  "rand_core 0.6.4",
  "serde",
@@ -4381,6 +4383,7 @@ dependencies = [
  "sha2 0.10.9",
  "spr-hasher 0.8.0",
  "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]

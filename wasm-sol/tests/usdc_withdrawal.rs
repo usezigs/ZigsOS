@@ -164,6 +164,33 @@ fn wallet_approves_exact_usdc_and_compiles_only_the_versioned_execute() {
             Signer::Fee,
         )
         .expect("execute");
+        // A fresh proof can carry an attestation without changing the prior approval.
+        let mut attested = fixture.tx.clone();
+        let mut signature = [4; 65];
+        signature[64] = 1;
+        attested.attestation = Some(signature);
+        let signed = compile(
+            &proposal.intent,
+            &fixture.pins.for_pda().unwrap(),
+            Some(&attested),
+        )
+        .unwrap();
+        let signed_data = &signed.ixs.last().unwrap().data;
+        assert_eq!(&signed_data[..ix.data.len()], ix.data.as_slice());
+        assert_eq!(signed_data[ix.data.len()], 0);
+        assert_eq!(&signed_data[ix.data.len() + 1..], &signature);
+        let signed_proposal = Proposal {
+            intent: proposal.intent.clone(),
+            plan: Plan::default(),
+            transact: attested.write().unwrap(),
+        };
+        approve_message(
+            &v1::write(&signed).unwrap(),
+            &signed_proposal,
+            &fixture.device(),
+            Signer::Fee,
+        )
+        .expect("attested execute");
         let expired = Device {
             now: EXPIRY,
             ..fixture.device()

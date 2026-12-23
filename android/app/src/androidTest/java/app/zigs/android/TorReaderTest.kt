@@ -177,6 +177,12 @@ class TorReaderTest {
     }
 
     @Test
+    fun liveTorReopensImmediatelyAcrossNetworks() {
+        livePairedWalletChecksMainnetAndClosesItsChainRoute()
+        liveWalletRouteChecksTestnetAndFailsClosedAfterDisconnect()
+    }
+
+    @Test
     fun liveReadOnlyTorCheck() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveTorRoute") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext

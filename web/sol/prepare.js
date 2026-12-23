@@ -89,6 +89,17 @@ function skipMessages(c) {
   }
 }
 
+// v0.10 appends a scheme byte and a recoverable signature directly.
+// This checks the encoding only. The pool verifies the attester and statement.
+function readAttestation(c) {
+  if (c.done()) return undefined;
+  if (c.rest() !== 66) throw new Error("unexpected bytes follow the transact data");
+  if (c.u8() !== 0) throw new Error("unknown proof attestation scheme");
+  const signature = Uint8Array.from(c.take(65));
+  if (signature[64] > 1) throw new Error("invalid proof attestation recovery id");
+  return { kind: "secp256k1", signature };
+}
+
 /**
  * Reads the data: the head, the outputs (`published`), `private_tx_hash` and the length of the
  * external-data prefix (`prefixLength`: the bytes before `private_tx_hash`, which the commitment
@@ -113,7 +124,7 @@ export function parseTransact(data) {
   // Each input is a nullifier (32 bytes) and the index of its tree.
   const nullifiers = c.take(33 * inputs);
   c.take(4 * c.u8());
-  if (!c.done()) throw new Error("bytes follow the transact data");
+  const attestation = readAttestation(c);
   const firstNullifier = inputs > 0 ? hex(nullifiers.subarray(0, 32)) : "";
   return {
     expiry,
@@ -126,6 +137,7 @@ export function parseTransact(data) {
     transfers,
     privateTxHash,
     prefixLength,
+    ...(attestation && { attestation }),
   };
 }
 

@@ -70,20 +70,20 @@ const PREFLIGHTS = [
   ["/getShieldedTransactionsByTags", "content-type"],
 ];
 // The SHA-256 of the ELF in ProgramData, cut at the size in its ELF header. The approvals value is
-// ELF_V5 of tools/program-chain.mjs; the pool value is the `solana_verify_hash` of the release
-// manifest (docs/zolana-v1.md 0.1).
+// the deployed Linux v6 build. The pool value is the full artifact SHA-256 of the release
+// manifest (docs/reviews/spr-v010-readiness.md).
 const PINS = [
   {
     name: "approvals program",
     address: "5PHZEHBMaYbFL9SFmMyP8kUayh3TFEyq2dvEYY3UGjkL",
-    sha256: "b4bad24c6ae7cf2455b52780f78e35573f014ab3bc618fcbb49772b06c0d6eac",
-    what: "the version 5 ELF",
+    sha256: "4cdcfb63b7078617ffe717a39864237041a616f761886e3b0d7f622cce159416",
+    what: "the deployed version 6 ELF",
   },
   {
     name: "pool program",
     address: POOL,
-    sha256: "682aba8ea8a2a9a7417124983b341b4636068a7ec0e88f875a4661cb418ecb12",
-    what: "the shielded-pool-v1.0.0 release, built from privacy-rings 3c018b82",
+    sha256: "678b0acf2a41e3e7aa7b16d9aa794e9610b86bfc755d95fb94ff633a44b22b17",
+    what: "the shielded-pool-devnet-v1.2.0 release, built from privacy-rings aa1db3f6",
   },
 ];
 

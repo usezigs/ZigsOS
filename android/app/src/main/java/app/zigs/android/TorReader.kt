@@ -62,6 +62,35 @@ internal fun socksListener(value: String?): Int? {
     return loopback.matchEntire(address)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..65535 }
 }
 
+// A single private process owns the native Tor worker pool. Do not start a
+// new session while Android is still retiring the previous service.
+private object TorBindings {
+    private val connections = mutableSetOf<ServiceConnection>()
+    private var worker: IBinder? = null
+
+    @Synchronized
+    fun tryBind(context: Context, connection: ServiceConnection): Boolean {
+        // isBinderAlive can remain cached after unbind. Probe the actual
+        // remote endpoint before attempting to reuse the service name.
+        if (connections.isEmpty() && worker?.pingBinder() == true) return false
+        if (!context.bindService(Intent(context, WalletTorService::class.java), connection, Context.BIND_AUTO_CREATE)) {
+            throw WalletFlowError("Android could not start the Tor service.")
+        }
+        connections.add(connection)
+        return true
+    }
+
+    @Synchronized
+    fun attached(connection: ServiceConnection, binder: IBinder) {
+        if (connection in connections) worker = binder
+    }
+
+    @Synchronized
+    fun unbind(context: Context, connection: ServiceConnection) {
+        if (connections.remove(connection)) context.unbindService(connection)
+    }
+}
+
 internal class TorReader(context: Context) : Closeable {
     private val context = context.applicationContext
     private var binding: ServiceConnection? = null
@@ -160,9 +189,7 @@ internal class TorReader(context: Context) : Closeable {
                 var port: Int? = null
                 while (port == null) {
                     if (!connected) throw WalletFlowError("The Tor service stopped.")
-                    if (service.torControlConnection != null && service.getInfo("status/circuit-established") == "1") {
-                        port = socksListener(service.getInfo("net/listeners/socks"))
-                    }
+                    port = WalletTorService.listener(service)
                     if (port == null) delay(300)
                 }
                 port
@@ -171,30 +198,36 @@ internal class TorReader(context: Context) : Closeable {
         return torSocketClient(port).also { transport = it }
     }
 
-    private suspend fun bind(): TorService {
+    private suspend fun bind(): IBinder {
         check(binding == null) { "A Tor connection is already in progress." }
         configure()
         return withTimeout(12_000) {
-            suspendCancellableCoroutine { result ->
-                val connection = object : ServiceConnection {
-                    override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-                        val service = (binder as? TorService.LocalBinder)?.service
-                        if (!result.isActive) return
-                        if (service != null) {
-                            connected = true
-                            result.resume(service)
-                        }
-                        else result.resumeWithException(WalletFlowError("Android could not start the Tor service."))
-                    }
-                    override fun onServiceDisconnected(name: ComponentName) {
-                        if (binding === this) close()
-                        if (result.isActive) result.resumeWithException(WalletFlowError("The Tor service stopped."))
-                    }
-                }
-                if (context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)) {
-                    binding = connection
-                } else result.resumeWithException(WalletFlowError("Android could not start the Tor service."))
+            var service: IBinder? = null
+            while (service == null) {
+                service = bindOnce()
+                if (service == null) delay(100)
             }
+            service
+        }
+    }
+
+    private suspend fun bindOnce(): IBinder? = withContext(Dispatchers.Main.immediate) {
+        suspendCancellableCoroutine { result ->
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                    if (!result.isActive) return
+                    TorBindings.attached(this, binder)
+                    connected = true
+                    result.resume(binder)
+                }
+                override fun onServiceDisconnected(name: ComponentName) {
+                    if (binding === this) close()
+                    if (result.isActive) result.resumeWithException(WalletFlowError("The Tor service stopped."))
+                }
+            }
+            if (TorBindings.tryBind(context, connection)) {
+                binding = connection
+            } else result.resume(null)
         }
     }
 
@@ -223,7 +256,7 @@ internal class TorReader(context: Context) : Closeable {
         }
         val connection = binding
         binding = null
-        if (connection != null) context.unbindService(connection)
+        if (connection != null) TorBindings.unbind(context, connection)
     }
 }
 

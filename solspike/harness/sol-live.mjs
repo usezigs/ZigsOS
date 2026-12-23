@@ -153,7 +153,7 @@ function proverChecks(run1, f) {
     ["the key host serves only GET of a pinned N x 2 key", keys.length > 0 && keys.every(keyOk)],
     ["no Worker call reaches the prove path of Helius", !f.workerOut.some(hosted)],
     is("poolSlot reads the deploy slot that the prover pins", run1.pool.slot, run1.pool.pinned),
-    is("the pinned deploy slot is the Devnet deploy of ring1G", run1.pool.pinned, "520179383"),
+    is("the pinned deploy slot is the Devnet deploy of ring1G", run1.pool.pinned, "535904913"),
     [
       "selftest makes a test proof on this device (nested prover Worker, one thread)",
       typeof run1.selftest.ms === "number",

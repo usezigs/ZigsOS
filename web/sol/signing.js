@@ -9,6 +9,7 @@
 //    transaction and writes the sent mark. The nonce rules are in nonces.js.
 // The digest of a payment is the approval digest of its proposal account; of a message, the
 // digest of its bytes.
+import { attestationRefusal } from "./spr-attestation.js";
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
 import { privateApprover, signingBlock, writerSeats } from "./gate.js";
@@ -321,7 +322,8 @@ async function land(c, ss, worker, txId) {
   const tx = wireBase64(bytesOf(ss.message), bytesOf(ss.feeSig + ss.signature));
   const sim = await worker.call("simulate", { tx });
   if (sim.err !== null) {
-    const refused = "The network refused the signed transaction: " + sim.err;
+    const refused = attestationRefusal(sim) ??
+      "The network refused the signed transaction: " + sim.err;
     await failSession(c, ss, STALE_ROOT.test(sim.err) ? PROOF_EXPIRED : refused);
     return null;
   }

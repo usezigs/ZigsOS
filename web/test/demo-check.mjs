@@ -441,7 +441,8 @@ test("a full run fails only the pinned hashes, sends only reads and prints no se
   const { code, out } = await run(["--config", CONFIGS.good]);
   assert.equal(code, 1, out);
   assert.deepEqual(words(out), allWords());
-  const elf = `Devnet runs ${ELF_SHA.slice(0, 8)}…, deployed at slot 0, not the version 5 ELF`;
+  const elf = `Devnet runs ${ELF_SHA.slice(0, 8)}…, deployed at slot 0, ` +
+    "not the deployed version 6 ELF";
   assert.ok(out.includes(`FAIL  approvals program: ${elf}`), out);
   assert.match(out, /PASS {2}lwd heights: within 5 blocks/);
   const tree = "height 4499990, hash 000000…0000, tree lengths: sapling 6, orchard 6, ironwood 6";
@@ -626,12 +627,11 @@ test("a bad config stops the run with exit 2 and names the problem", async () =>
   }
 });
 
-test("the pins are ELF_V5 of program-chain.mjs and the pool release hash of the record", () => {
-  const text = (path) => readFileSync(join(ROOT, path), "utf8");
-  const script = text("solspike/tools/demo-check.mjs");
-  const [, v5] = /const ELF_V5 = "([0-9a-f]{64})"/.exec(text("solspike/tools/program-chain.mjs"));
-  assert.match(script, new RegExp(`sha256: "${v5}"`));
-  const release = /`shielded-pool-v1\.0\.0` \(`([0-9a-f]{8})…`\)/;
-  const [, pool] = release.exec(text("docs/zolana-v1.md"));
-  assert.match(script, new RegExp(`address: POOL,\\s+sha256: "${pool}[0-9a-f]{56}"`));
+test("the pins match the deployed v6 approval and reviewed devnet pool release", () => {
+  const script = readFileSync(join(ROOT, "solspike/tools/demo-check.mjs"), "utf8");
+  const record = readFileSync(join(ROOT, "docs/reviews/spr-v010-readiness.md"), "utf8");
+  const [, pool] = /^- Devnet `([0-9a-f]{64})`$/m.exec(record);
+  const deployed = "4cdcfb63b7078617ffe717a39864237041a616f761886e3b0d7f622cce159416";
+  assert.ok(script.includes(`sha256: "${deployed}"`));
+  assert.match(script, new RegExp(`address: POOL,\\s+sha256: "${pool}"`));
 });
