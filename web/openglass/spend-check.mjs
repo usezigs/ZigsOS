@@ -22,6 +22,7 @@ async function fits(panel) {
 async function cards(page, panel, touch, disabled) {
   if (disabled) {
     await panel.getByText("Cards are not available yet", { exact: true }).waitFor();
+    await panel.getByText("Personal cards require a supported card service.", { exact: false }).waitFor();
     assert.equal(await panel.getByRole("note").locator("button").count(), 0);
     await page.evaluate(async () => {
       const { installLiveCardsHost } = await import("/app-cards-preview.js");

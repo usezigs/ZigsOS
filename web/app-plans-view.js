@@ -30,7 +30,7 @@ export function openPlans() {
 }
 
 const ESSENTIAL_ICONS = [
-  "wallet", "devices", "restore", "swap", "activity", "security", "chat",
+  "wallet", "devices", "restore", "swap", "activity", "security", "chat", "cards",
 ];
 const FEATURE_ICONS = {
   "messages.onchain": "chat",
@@ -39,7 +39,6 @@ const FEATURE_ICONS = {
   "activity.filters": "sliders",
   "activity.exports": "activity",
   "portfolio.views": "portfolio",
-  "cards.personal": "cards",
   "org.team": "devices",
   "org.treasury": "wallet",
   "org.recipients": "people",
@@ -245,7 +244,6 @@ function proCard(plan, tier) {
         role: "status" }, status) : null,
       el("p", { class: "plan-plus-banner" }, "Everything in Personal +"),
       featureList(proVisible, { compact: true }),
-      el("p", { class: "small muted" }, "Personal cards are planned. Check availability in Spend before upgrading."),
       el("div", { class: "plan-card-foot" },
         lapseTerms(),
         el("div", { class: "plan-card-actions", "data-key": "pro-result", tabindex: "-1" },

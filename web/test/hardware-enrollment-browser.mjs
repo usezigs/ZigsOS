@@ -290,7 +290,7 @@ async function checkEnrollment(browser, origin, alternate = false) {
   assert.equal(await desktop.locator('[data-key="ownership-hardware"]').count(), 0);
   await desktop.goto(origin + "/?hardware=1");
   await desktop.locator('[data-key="welcome-create"]').click();
-  await button(desktop, /Hardware wallet preview/).click();
+  await button(desktop, /Ledger Flex hardware wallet/).click();
   await checkSetupStep(desktop, "Devices");
   await protect(desktop);
   await checkStageFocus(desktop, "Invite your phone");

@@ -152,8 +152,7 @@ function cardsFallbackPanel() {
     el("div", { class: "spend-copy", role: "note" },
       el("h2", {}, "Cards are not available yet"),
       el("p", {}, "Card account setup, funding and card issuance are not available in this wallet."),
-      el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
-        + "for Enterprise. Neither plan includes a working card today.")));
+      el("p", { class: "small muted" }, "Personal cards require a supported card service. Upgrading your plan won’t enable them here.")));
 }
 
 function spendOptionCard([id, label, sub], active) {

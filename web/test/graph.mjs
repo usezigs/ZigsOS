@@ -42,7 +42,8 @@ const problems = [];
 
 // Keep the optional preview covered without pulling its dependencies into normal startup.
 const preview = ["app-hardware-setup.js", "app-hardware-live.js", "app-hardware-recovery.js",
-  "app-hardware-seat-store.js", "app-hardware-wallet-setup.js", "hardware-review-views.js"];
+  "app-hardware-seat-store.js", "app-hardware-wallet-setup.js", "hardware-review-views.js",
+  "app-hardware-flex-visual.js", "app-hardware-flex-3d.js", "hardware-flex-mesh.js"];
 const eager = importsOf(parse("app.js")).map((imp) => imp.from);
 const list = [...new Set([...eager, ...preview])];
 const parseOrSay = (f) => {

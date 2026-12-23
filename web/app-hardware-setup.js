@@ -5,6 +5,10 @@ import { requirePasskeyProtection } from "./app-keystore.js";
 import { focusAfter, render } from "./app-loop.js";
 import { resetCreate, ui } from "./app-state.js";
 import { icon } from "./app-icons.js";
+import {
+  ledgerFlexCompareVisual, ledgerFlexConnectGuide, ledgerFlexGlyph,
+  ledgerFlexHeroCard, ledgerFlexHowItWorks,
+} from "./app-hardware-flex-visual.js";
 import { makeHardwareDkgBoxKey } from "./hardware/dkg-box.js";
 import { makeRestorableSoftwareIdentity } from "./hardware/software-identity.js";
 import {
@@ -414,27 +418,37 @@ const deviceProgress = {
   "recovery-checked": ["Preview ready", "Preview ready", "Preview ready"],
 };
 
+export { ledgerFlexGlyph as hardwareEntryGlyph };
+
 function deviceList({ role, stage }) {
   const progress = deviceProgress[stage];
   if (!progress && stage !== "start") return null;
   const desktop = role === "desktop";
   const roles = [["laptop", desktop ? "This desktop" : "Desktop"],
-    ["phone", desktop ? "Your phone" : "This phone"], ["key", "Ledger Flex"]];
+    ["phone", desktop ? "Your phone" : "This phone"], ["flex", "Ledger Flex"]];
   return el("ul", { class: "hardware-seat-list", role: "list", "aria-label": "Signing devices" },
-    roles.map(([symbol, name], index) => el("li", {}, icon(symbol), el("span", {}, name),
-      progress ? el("span", { class: "hardware-seat-status" }, progress[index]) : null)));
+    roles.map(([symbol, name], index) => el("li", {
+      class: symbol === "flex" ? "hardware-seat-flex" : null,
+    }, symbol === "flex" ? ledgerFlexGlyph(20) : icon(symbol), el("span", {}, name),
+    progress ? el("span", { class: "hardware-seat-status" }, progress[index]) : null)));
 }
 
 function inviteControls(invite) {
   return el("div", { class: "hardware-invite" },
     copyBtn(invite, "Copy phone invite", "btn"),
     el("details", { class: "qr-toggle", "data-key": "hardware-invite-qr" },
-      el("summary", {}, "Show QR code and link"), qrBox(invite, "Phone setup invitation", 232),
-      el("input", { "aria-label": "Phone setup link", readonly: true, value: invite })));
+      el("summary", {}, "Show QR code and link"),
+      el("div", { class: "hardware-invite-qr-panel" },
+        qrBox(invite, "Phone setup invitation", 164),
+        el("input", { class: "input mono hardware-invite-link",
+          "aria-label": "Phone setup link", readonly: true, value: invite }))));
 }
 
-function codeToCompare(value, label) {
-  return el("output", { class: "hardware-compare-code", "aria-label": label }, value);
+function codeToCompare(value, label, mode) {
+  const output = el("output", { class: "hardware-compare-code", "aria-label": label }, value);
+  if (!mode) return output;
+  return el("div", { class: "hardware-compare-row" },
+    ledgerFlexCompareVisual(mode), output);
 }
 
 const progressNotes = new Map([
@@ -466,37 +480,31 @@ function networkSetupList(setup) {
 function stageContent(setup) {
   switch (setup.stage) {
     case "start":
-      return [el("p", { class: "muted" },
-        "Have your desktop, phone and Ledger Flex ready. All three join setup. Any two can approve a test payment."),
-      el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
+      return [ledgerFlexHeroCard(), ledgerFlexHowItWorks(),
+        el("p", { class: "small muted" }, "Networks: Zcash Testnet and Solana Devnet")];
     case "invite":
       return [el("p", { class: "muted" },
         "Keep this page open. Open the private link on your phone, then select Check for phone here."),
         inviteControls(setup.invite)];
     case "connect":
-      if (setup.transport) return el("p", { class: "muted", role: "status" },
-        "Ledger connected by USB. Checking the Zigs Test app.");
-      if (!ledgerHidAvailable()) return el("p", { class: "muted" },
-        "Connect from a desktop browser that supports WebHID, such as Chrome.");
-      return el("ol", { "aria-label": "Ledger connection steps" },
-        el("li", {}, "Connect your Flex by USB and unlock it on the device."),
-        el("li", {}, "Open Zigs Test 0.9.0 on the Flex."),
-        el("li", {}, "Select Connect Ledger here, then choose your Flex in the browser prompt."));
+      if (setup.transport) return ledgerFlexConnectGuide(true);
+      return ledgerHidAvailable() ? ledgerFlexConnectGuide(false) : el("p", { class: "muted" },
+        "Connect your Ledger Flex from a desktop browser that supports WebHID, such as Chrome.");
     case "app-checked":
       return el("p", { class: "muted" }, "Zigs Test " + setup.appVersion
-        + " is compatible with this preview. Start pairing to verify the Ledger’s identity.");
+        + " is compatible with this preview. Start pairing to verify your Ledger Flex’s identity.");
     case "pair":
       return [el("p", { class: "muted" }, "Match the pairing code on your Ledger to verify its identity. "
         + "Restarting the Ledger ends this pairing."),
-        codeToCompare(setup.pair.code, "Ledger pairing code")];
+        codeToCompare(setup.pair.code, "Ledger pairing code", "pair")];
     case "waiting-roster":
       return el("p", { class: "muted" },
-        "Your phone joined. Keep this page open while you pair the Ledger on your desktop.");
+        "Your phone joined. Keep this page open while you pair Ledger Flex on your desktop.");
     case "roster":
       return [el("p", { class: "muted" },
         "Ledger identity verified. Compare the roster code on desktop, phone and Ledger. "
         + "Confirm these three signing devices only if all codes match."),
-        codeToCompare(setup.code, "Signing roster code")];
+        codeToCompare(setup.code, "Signing roster code", "roster")];
     case "waiting-consent":
       return el("p", { class: "muted" }, setup.role === "desktop"
         ? "Confirm on your phone, then return here and check confirmations."

@@ -26,8 +26,6 @@ export const PRO_FEATURES = Object.freeze([
     "Export filtered history for your own records.", "planned"),
   feature("portfolio.views", "Advanced portfolio views",
     "Compare assets and time ranges on Home.", "planned"),
-  feature("cards.personal", "Personal cards",
-    "A card funded from this wallet.", "planned"),
 ]);
 export const ENTERPRISE_FEATURES = Object.freeze([
   ...BUSINESS_TOOLS.map(([key, label]) => feature("org." + key, label, "", "sales")),
@@ -38,7 +36,7 @@ export const ENTERPRISE_FEATURES = Object.freeze([
 export const ESSENTIALS = Object.freeze([
   "Your funds and addresses", "Approval rule and devices", "Backup and recovery",
   "Send, receive and swap", "Activity and transaction status", "Address and network checks",
-  "Chat with your devices and contacts",
+  "Chat with your devices and contacts", "Personal cards where supported",
 ]);
 // What changes when Pro ends. In-flight work is finished, never stranded.
 export const PRO_LAPSE = Object.freeze({

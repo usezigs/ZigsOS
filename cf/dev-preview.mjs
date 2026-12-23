@@ -13,7 +13,8 @@ const { values } = parseArgs({
   options: {
     "credentials-file": { type: "string" },
     port: { type: "string", default: "8787" },
-    plans: { type: "boolean", default: false },
+    plans: { type: "boolean" }, // Keep accepting the previous opt-in flag.
+    "no-plans": { type: "boolean", default: false },
     "no-cards": { type: "boolean", default: false },
     "no-near-live": { type: "boolean", default: false },
   },
@@ -53,7 +54,10 @@ const basePort = Number(values.port);
 const withCards = !values["no-cards"] && Number.isInteger(basePort) && existsSync(cardsWrangler);
 
 function spawnWrangler(bin, args, cwd) {
-  return spawn(process.execPath, ["--", bin, ...args, "--show-interactive-dev-session=false"], {
+  // Both workers start together, so let the OS assign distinct debugger ports.
+  const inspector = withCards ? ["--inspector-port", "0"] : [];
+  return spawn(process.execPath, ["--", bin, ...args, ...inspector,
+    "--show-interactive-dev-session=false"], {
     cwd, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
   });
 }
@@ -61,11 +65,11 @@ function spawnWrangler(bin, args, cwd) {
 const nearLive = !values["no-near-live"] && Boolean(env.NEAR_API_KEY?.trim());
 
 function appArgs(port) {
-  const args = ["dev", "--env=", "--local", "--ip", "127.0.0.1", "--port", String(port),
+  return ["dev", "--env=", "--local", "--ip", "127.0.0.1", "--port", String(port),
     "--env-file", envFile, "--var", "SOL:1", "--var", "SOL_MAINNET:1", "--var", "SOL_POOL_MAINNET:1",
-    "--var", "DEV_NO_AUTH:1", "--var", nearLive ? "NEAR_LIVE:1" : "NEAR_LIVE:0"];
-  if (values.plans) args.push("--var", "PLANS_ENABLED:1", "--var", "BUSINESS_FEATURES_READY:0");
-  return args;
+    "--var", "DEV_NO_AUTH:1", "--var", nearLive ? "NEAR_LIVE:1" : "NEAR_LIVE:0",
+    "--var", values["no-plans"] ? "PLANS_ENABLED:0" : "PLANS_ENABLED:1",
+    "--var", "BUSINESS_FEATURES_READY:0"];
 }
 
 function loadCardsSecrets() {

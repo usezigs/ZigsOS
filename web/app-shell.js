@@ -1800,12 +1800,12 @@ function ownershipScreen() {
 
 function hardwareSetupChoice() {
   return el("button", { class: "intent-entry-choice", type: "button", "data-key": "ownership-hardware",
-    "aria-label": "Hardware wallet preview", "aria-describedby": "hardware-entry-hint",
+    "aria-describedby": "hardware-entry-hint",
     onclick: () => hardwarePreview.startHardwareSetupPreview() },
-  el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, icon("key")),
-  el("span", {}, el("strong", {}, "Hardware wallet preview"),
+  el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, hardwarePreview.hardwareEntryGlyph(24)),
+  el("span", {}, el("strong", {}, "Ledger Flex hardware wallet preview"),
     el("span", { class: "muted", id: "hardware-entry-hint" },
-      "Pair a phone and Ledger Flex using a desktop browser with WebHID, such as Chrome.")),
+      "Pair this desktop, your phone and Ledger Flex in a browser with WebHID, such as Chrome.")),
   icon("chevronRight"));
 }
 async function openHardwareExamples(event) {

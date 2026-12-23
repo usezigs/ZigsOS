@@ -37,8 +37,10 @@ assert.equal(planAllows(pro("active", now - DAY), "batch.create", on), false, "e
 assert.equal(planAllows({ kind: "business" }, "batch.create", on), true);
 assert.equal(planAllows({ kind: "individual" }, "batch.create", { plansEnabled: false, now }), true,
   "a deployment without plans holds nothing back");
-// Tools that do not exist yet are never reported as allowed; unknown keys are not Pro tools.
-assert.equal(planAllows(pro("active", now + DAY), "cards.personal", on), false);
+assert.equal(planAllows(pro("active", now + DAY), "portfolio.views", on), false,
+  "planned Pro tools are unavailable until they launch");
+assert.equal(planAllows({ kind: "individual" }, "cards.personal", on), true,
+  "personal cards use service availability and eligibility; they are part of Individual");
 assert.equal(planAllows({ kind: "individual" }, "send", on), true, "ordinary actions are never gated");
 
 assert.ok(PRO_FEATURES.every((item) => ["available", "planned"].includes(item.status)));
