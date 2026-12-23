@@ -889,11 +889,16 @@ function fromShared(what, read, none) {
 /** True when the public side of this private wallet is open and its keys are set up. */
 export const sharedReady = () =>
   fromShared("setup", (p) => p.setup()?.status === "ready", false);
-/** Verified shared public Solana receive address of this private wallet, or null. */
-export function sharedReceiveInfo(asset) {
+function receiveCluster() {
   if (globalThis.zigsPrivateSession || !sharedReady()) return null;
   const cluster = sharedCluster();
-  if (!cluster || sharedSol.ctl.wallet?.cluster !== cluster) return null;
+  return cluster && sharedSol.ctl.wallet?.cluster === cluster ? cluster : null;
+}
+
+/** Verified address, a blocking reason, or null when the shared side is unavailable. */
+export function sharedReceiveInfo(asset) {
+  const cluster = receiveCluster();
+  if (!cluster) return null;
   const reason = fromShared("receive", (p) => {
     p.observe(state.gid);
     return p.receiveReason(asset);

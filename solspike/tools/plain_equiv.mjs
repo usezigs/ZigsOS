@@ -93,12 +93,16 @@ function historicalModeError(action) {
   return prefix + "pins: mode byte 3 is not 1 or 2";
 }
 
+function sharedDigest(tag, rentChange) {
+  return rentChange && tag === "mainnet-s1-create-nonce damaged20"
+    ? "5f80862948955fbb20445afafe2ac5f174cc9a9014e2fa4ee966db3ce6486761"
+    : SHARED_DIGESTS.get(tag);
+}
+
 function sharedDifference(entry, before, after, originals, rentChange) {
   const [name, mutation, action, extra] = entry.tag.split(" ");
   if (extra !== undefined) return;
-  const digest = rentChange && name + " " + mutation === "mainnet-s1-create-nonce damaged20"
-    ? "5f80862948955fbb20445afafe2ac5f174cc9a9014e2fa4ee966db3ce6486761"
-    : SHARED_DIGESTS.get(name + " " + mutation);
+  const digest = sharedDigest(name + " " + mutation, rentChange);
   if (!digest) return;
   const original = originals.get(name + " " + action);
   if (!sharedInputs(entry, original?.entry)) return;
@@ -579,6 +583,21 @@ export function buildCases(ref, groups = GROUPS, historical = false, keys) {
   return groups.flatMap((g) => make[g](ref, historical, keys));
 }
 
+const evaluate = (map, entry, wasm) => (map.get(entry.tag) ?? entry).run(wasm);
+
+function pairedCases(oldW, groups, rentChange) {
+  const keys = rentChange && groups.includes("keyed") ? keyring(oldW) : undefined;
+  const cases = buildCases(oldW, groups, false, keys);
+  // The smoke corpus is read from POOL_REF. Only the creation amount changes.
+  const current = rentChange && groups.includes("pool")
+    ? new Map(smokeCases(true).map(c => [c.tag, c])) : new Map();
+  // Replay the same seeded mutations on both schedules and share the keyed test inputs.
+  const adapted = groups.filter(g => g === "plain" || g === "keyed");
+  const previous = rentChange ? buildCases(oldW, adapted, true, keys) : [];
+  const prior = new Map(previous.map(c => [c.tag, c]));
+  return { cases, current, prior };
+}
+
 /**
  * Runs every case of `groups` on both builds. Returns the count, every difference (with the
  * reason when expected) and the differences without an exact expectation.
@@ -588,22 +607,16 @@ export async function compareBuilds(oldSpec, newSpec, groups = GROUPS, rentChang
   try {
     const oldW = await load(oldSpec, path.join(tmp, "old"));
     const newW = await load(newSpec, path.join(tmp, "new"));
-    const keys = rentChange && groups.includes("keyed") ? keyring(oldW) : undefined;
-    const cases = buildCases(oldW, groups, false, keys);
-    // The smoke corpus is read from POOL_REF. Only the creation amount changes.
-    const current = rentChange && groups.includes("pool")
-      ? new Map(smokeCases(true).map(c => [c.tag, c])) : new Map();
-    // Replay the same seeded mutations on both schedules and share the keyed test inputs.
-    const previous = rentChange ? buildCases(oldW, groups.filter(g => g === "plain" || g === "keyed"), true, keys) : [];
-    const prior = new Map(previous.map(c => [c.tag, c]));
+    const { cases, current, prior } = pairedCases(oldW, groups, rentChange);
     const diffs = [], originals = new Map();
     for (const entry of cases) {
       const { tag, fn, args } = entry;
-      const [o, n] = [(prior.get(tag) ?? entry).run(oldW), (current.get(tag) ?? entry).run(newW)];
+      const [o, n] = [evaluate(prior, entry, oldW), evaluate(current, entry, newW)];
       // Each plain vector runs before its seeded mutations.
       if (tag.split(" ").length === 2) originals.set(tag, { entry, result: rentChange ? n : o });
       if (o === n) continue;
-      const expected = expectedWhy(tag, o, n) || sharedDifference(entry, o, n, originals, rentChange);
+      const expected = expectedWhy(tag, o, n)
+        || sharedDifference(entry, o, n, originals, rentChange);
       diffs.push({ tag, fn, args, old: o, new: n, expected });
     }
     return { total: cases.length, diffs, unexpected: diffs.filter((d) => !d.expected) };

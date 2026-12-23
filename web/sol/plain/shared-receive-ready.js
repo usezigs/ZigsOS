@@ -22,27 +22,50 @@ export async function verifyReceiveRent(worker) {
 export const READ_AGAIN = "Refresh the public balance and nonce accounts before receiving.";
 export const NEED_PAYER = "Open this wallet on a signing device with a verified fee key.";
 
-export function receiveBlock(asset, record, identity, free, now = Date.now()) {
-  const { groupKey, cluster, seat, feeKey } = identity;
-  const snapshot = record.receive;
-  if (!snapshot || snapshot.groupKey !== groupKey || snapshot.cluster !== cluster ||
-      snapshot.feeKey !== feeKey || !feeKey || !seat || record.error ||
-      !Number.isSafeInteger(record.at) || record.at > now || record.at < snapshot.started ||
-      !Number.isSafeInteger(snapshot.started) || now - snapshot.started >= 30_000 ||
-      !(record.next > now) || typeof record.sol !== "bigint" || record.sol < 0n ||
-      !["sol", "usdc"].includes(asset)) return READ_AGAIN;
-  if (snapshot.rentVerified !== true) return "Cannot verify Solana rent. Refresh before receiving.";
+function matchesWallet(snapshot, { groupKey, cluster, seat, feeKey }) {
+  return snapshot && snapshot.groupKey === groupKey && snapshot.cluster === cluster &&
+    snapshot.feeKey === feeKey && feeKey && seat;
+}
+
+function freshRead({ at, next, receive: { started } }, now) {
+  return Number.isSafeInteger(at) && at <= now && at >= started &&
+    Number.isSafeInteger(started) && now - started < 30_000 && next > now;
+}
+
+function payerBlock(asset, record, seat, free) {
   const balance = record.fees?.[seat];
   if (typeof balance !== "bigint") return READ_AGAIN;
   if (balance < RENT_ZERO + FEE + (asset === "usdc" ? RENT_TOKEN : 0n)) {
     return "Add SOL to this device’s fee address before receiving.";
   }
-  if (!record.nonces || record.nonces.seat !== seat) return READ_AGAIN;
-  if (!Number.isSafeInteger(free) || free < 1) return "Create a free nonce account before receiving.";
-  if (asset === "usdc") {
-    if (record.usdcError) return "Check the public USDC account before receiving.";
-    if (record.usdc === null) return "Enable public USDC before receiving.";
-    if (typeof record.usdc !== "bigint" || record.usdc < 0n) return READ_AGAIN;
+  return nonceBlock(record, seat, free);
+}
+
+function nonceBlock(record, seat, free) {
+  if (record.nonces?.seat !== seat) return READ_AGAIN;
+  if (!Number.isSafeInteger(free) || free < 1) {
+    return "Create a free nonce account before receiving.";
   }
   return null;
+}
+
+function assetBlock(asset, record) {
+  if (asset === "sol") return null;
+  if (record.usdcError) return "Check the public USDC account before receiving.";
+  if (record.usdc === null) return "Enable public USDC before receiving.";
+  if (typeof record.usdc !== "bigint" || record.usdc < 0n) return READ_AGAIN;
+  return null;
+}
+
+function balanceKnown(asset, record) {
+  return typeof record.sol === "bigint" && record.sol >= 0n && ["sol", "usdc"].includes(asset);
+}
+
+export function receiveBlock(asset, record, identity, free, now = Date.now()) {
+  if (!matchesWallet(record.receive, identity) || record.error || !freshRead(record, now) ||
+      !balanceKnown(asset, record)) return READ_AGAIN;
+  if (record.receive.rentVerified !== true) {
+    return "Cannot verify Solana rent. Refresh before receiving.";
+  }
+  return payerBlock(asset, record, identity.seat, free) ?? assetBlock(asset, record);
 }

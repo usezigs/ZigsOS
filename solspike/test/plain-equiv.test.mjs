@@ -56,13 +56,14 @@ for (const file of fs.readdirSync(dir).sort()) {
     previous.update(file).update(previousRent(name, ext, fs.readFileSync(path.join(dir, file))));
   }
 }
-assert.equal(previous.digest("hex"), "2920f85f8ed0613d15f698d45719ba6e459802fc2ea3223c5ef4b34cc403c0e0");
+assert.equal(previous.digest("hex"),
+  "2920f85f8ed0613d15f698d45719ba6e459802fc2ea3223c5ef4b34cc403c0e0");
 
 // Pin ordered tuples of tag, function and both complete answers by operation.
 // Check and refusal texts include the rent figures, even under seeded bit flips.
 // Nonce creation changes compiled bytes and thus digests and fee signatures.
 // No changed read plan, randomized share or aggregate signature is allowed.
-function verifyRent(result, full) {
+function rentPins(full) {
   const pins = {
     check: [40, "31bf87094ae4b4671e3d6ce6985b49b47b2ae6735096d7e2d714563213af3792"],
     compile: full ? [61, "52b6700d7d2309af6bfc9eb89cf72331e709c74712a3b76a326b77e5ccda2fd7"]
@@ -71,10 +72,17 @@ function verifyRent(result, full) {
     fee_sign: full ? [31, "4b5480c66c20a4a4e7933658e86339679a8ff62f410fc1e6e580dcd038653063"]
       : [28, "bd272d2a46bddb39739c9ecd18df52fc53e75b4ab42a3af40fc6031f31a73ead"],
   };
-  if (full) pins.sign_share = [1, "a00a69807142c16760164b8094d455e596527f5524c2e9e60e932a2e122df6ce"];
+  if (full) pins.sign_share = [1,
+    "a00a69807142c16760164b8094d455e596527f5524c2e9e60e932a2e122df6ce"];
+  return pins;
+}
+
+function verifyRent(result, full) {
+  const pins = rentPins(full);
   const rent = new Set();
   for (const [action, [count, pin]] of Object.entries(pins)) {
-    const rows = result.unexpected.filter(d => !known.includes(d.tag) && d.tag.endsWith(" " + action));
+    const rows = result.unexpected.filter(d =>
+      !known.includes(d.tag) && d.tag.endsWith(" " + action));
     assert.equal(rows.length, count, action);
     const tuples = rows.map(d => [d.tag, d.fn, d.old, d.new]);
     assert.equal(createHash("sha256").update(JSON.stringify(tuples)).digest("hex"), pin, action);
@@ -93,7 +101,8 @@ function verifyRent(result, full) {
     }
   }
   const other = d => !rent.has(d);
-  return { ...result, diffs: result.diffs.filter(other), unexpected: result.unexpected.filter(other) };
+  return { ...result, diffs: result.diffs.filter(other),
+    unexpected: result.unexpected.filter(other) };
 }
 
 const moved = verifyRent(await compareBuilds(OLD_COMMIT, COMMITTED, ["plain"], true), false);

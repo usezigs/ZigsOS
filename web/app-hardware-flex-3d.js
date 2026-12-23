@@ -206,7 +206,7 @@ function startFlexWebGL(canvas, mode) {
   };
 
   const cleanup = () => {
-    cancelAnimationFrame(st.raf);
+    globalThis.cancelAnimationFrame(st.raf);
     gl.deleteBuffer(vbo);
     gl.deleteTexture(screenTex);
     gl.deleteTexture(backTex);

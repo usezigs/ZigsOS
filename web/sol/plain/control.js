@@ -289,6 +289,26 @@ function ensureWorker(c) {
   return c.started;
 }
 
+async function refreshBalances(c, opened, worker, groupKey, { record, started }) {
+  const fees = new Map(c.host.seatIds().map(i => [i, publishedFee(c, i)]));
+  // A failed read of the nonce accounts leaves the balances and the last count as they are.
+  const [read, held, rentVerified] = await Promise.all([
+    readBalances(c, worker, groupKey),
+    readHeld(c, worker, groupKey).catch(() => null),
+    shared(c) && verifyReceiveRent(worker),
+  ]);
+  if (c.opened === opened) {
+    // Display may retain the prior nonce count. Receive requires this very read.
+    if (shared(c) && held) record.receive = {
+      started, rentVerified, groupKey, cluster: c.wallet.cluster, feeKey: fees.get(held.seat),
+    };
+    Object.assign(record, read, { at: Date.now(), error: "" }, held && { nonces: held });
+  }
+}
+
+const receiveLoaded = c => shared(c) && c.loaded[SESSIONS] &&
+  !c.sessionsFailed && !c.sessWait && !c.wait && plainSetup(c).status === "ready";
+
 // A failed read keeps the old balances, shows its error and waits READ_GAP_MS before the next one.
 // A timer wakes the reactor when the gap ends, after a good read too: the next read comes from it.
 async function readJob(c, opened, groupKey) {
@@ -299,20 +319,7 @@ async function readJob(c, opened, groupKey) {
   try {
     const worker = await ensureWorker(c);
     if (c.opened !== opened) return;
-    const fees = new Map(c.host.seatIds().map(i => [i, publishedFee(c, i)]));
-    // A failed read of the nonce accounts leaves the balances and the last count as they are.
-    const [read, held, rentVerified] = await Promise.all([
-      readBalances(c, worker, groupKey),
-      readHeld(c, worker, groupKey).catch(() => null),
-      shared(c) && verifyReceiveRent(worker),
-    ]);
-    if (c.opened === opened) {
-      // Display may retain the prior nonce count. Receive requires this very read.
-      if (shared(c) && held) record.receive = {
-        started, rentVerified, groupKey, cluster: c.wallet.cluster, feeKey: fees.get(held.seat),
-      };
-      Object.assign(record, read, { at: Date.now(), error: "" }, held && { nonces: held });
-    }
+    await refreshBalances(c, opened, worker, groupKey, { record, started });
   } catch (e) {
     if (c.opened !== opened) return;
     Object.assign(record, { error: String(e?.message ?? e), next: Date.now() + READ_GAP_MS });
@@ -550,8 +557,7 @@ export async function attach(host) {
       { ...actions, add: () => add(c), ...directActions(c), ...shown }, surface),
     tools: (what, act) => publicTools(c, act, { ...directActions(c), ...shown }, what),
     receiveReason: (asset) => fresh(c, (it) => {
-      if (!shared(it) || !it.loaded[SESSIONS] || it.sessionsFailed || it.sessWait || it.wait ||
-          plainSetup(it).status !== "ready") return READ_AGAIN;
+      if (!receiveLoaded(it)) return READ_AGAIN;
       let seat;
       try { seat = payerSeat(it); } catch { return NEED_PAYER; }
       return receiveBlock(asset, it.balances, {
