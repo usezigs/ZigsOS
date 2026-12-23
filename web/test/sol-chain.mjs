@@ -359,7 +359,7 @@ export function answersOf(chain) {
     },
     // `chain.rentFor(space)` may give another rent minimum (a test of the recipient read).
     rent: ({ space }) => ({
-      lamports: chain.rentFor?.(space) ?? String(5080n * (128n + BigInt(space))),
+      lamports: chain.rentFor?.(space) ?? String(2575n * (128n + BigInt(space))),
     }),
     history: ({ account }) => chain.history.get(account) ?? [],
     reprove: (args) => chain.reproved(args),
@@ -380,7 +380,7 @@ export function answersOf(chain) {
     },
     balance: ({ account }) => {
       const isNonce = account === chain.group.nonceAccount;
-      const held = isNonce ? (chain.nonce === null ? 0n : 1056640n) : chain.balances.get(account);
+      const held = isNonce ? (chain.nonce === null ? 0n : 535600n) : chain.balances.get(account);
       return { lamports: String(held ?? 0n) };
     },
     readNonce: ({ account }) => {

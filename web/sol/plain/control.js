@@ -14,8 +14,10 @@ import * as W from "../wasm/sol_wasm.js";
 import { sharedWalletOf, walletOf } from "../wallet.js";
 import { PROPOSAL_UNCERTAIN } from "../../payment-model.js";
 import { approvePlain, reviewSession } from "./approve.js";
-import { closeDirect, confirmDirect, startDirect } from "./direct.js";
+import { closeDirect, confirmDirect, payerSeat, startDirect } from "./direct.js";
 import { PLAIN_WORKER_POLICY } from "./guard.js";
+import { publishedFee } from "../fee.js";
+import { NEED_PAYER, READ_AGAIN, receiveBlock, verifyReceiveRent } from "./shared-receive-ready.js";
 import { readHeld } from "./held.js";
 import { proposeSend, swapTyped, unitsOf } from "./propose.js";
 import { readBalances } from "./reads.js";
@@ -23,7 +25,7 @@ import {
   ENDED, SESSIONS, feeShared, filterSessions, plainShaped, showable,
 } from "./sessions.js";
 import {
-  NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
+  NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, freeNonces, pendingList,
   pendingRows, publicActivityRows, rowsOf, startLook, swapPayError,
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
@@ -291,13 +293,24 @@ function ensureWorker(c) {
 // A timer wakes the reactor when the gap ends, after a good read too: the next read comes from it.
 async function readJob(c, opened, groupKey) {
   const record = c.balances;
-  record.next = Date.now() + READ_GAP_MS;
+  const started = Date.now();
+  record.next = started + READ_GAP_MS;
+  record.receive = null;
   try {
     const worker = await ensureWorker(c);
+    if (c.opened !== opened) return;
+    const fees = new Map(c.host.seatIds().map(i => [i, publishedFee(c, i)]));
     // A failed read of the nonce accounts leaves the balances and the last count as they are.
-    const [read, held] = await Promise.all([readBalances(c, worker, groupKey),
-      readHeld(c, worker, groupKey).catch(() => null)]);
+    const [read, held, rentVerified] = await Promise.all([
+      readBalances(c, worker, groupKey),
+      readHeld(c, worker, groupKey).catch(() => null),
+      shared(c) && verifyReceiveRent(worker),
+    ]);
     if (c.opened === opened) {
+      // Display may retain the prior nonce count. Receive requires this very read.
+      if (shared(c) && held) record.receive = {
+        started, rentVerified, groupKey, cluster: c.wallet.cluster, feeKey: fees.get(held.seat),
+      };
       Object.assign(record, read, { at: Date.now(), error: "" }, held && { nonces: held });
     }
   } catch (e) {
@@ -536,6 +549,16 @@ export async function attach(host) {
     details: (surface, act, actions) => plainDetailsView(c, act,
       { ...actions, add: () => add(c), ...directActions(c), ...shown }, surface),
     tools: (what, act) => publicTools(c, act, { ...directActions(c), ...shown }, what),
+    receiveReason: (asset) => fresh(c, (it) => {
+      if (!shared(it) || !it.loaded[SESSIONS] || it.sessionsFailed || it.sessWait || it.wait ||
+          plainSetup(it).status !== "ready") return READ_AGAIN;
+      let seat;
+      try { seat = payerSeat(it); } catch { return NEED_PAYER; }
+      return receiveBlock(asset, it.balances, {
+        groupKey: agreement(it).done?.groupKey, cluster: it.wallet.cluster,
+        seat, feeKey: publishedFee(it, seat),
+      }, freeNonces(it));
+    }, READ_AGAIN),
     address: () => fresh(c, (it) => {
       const key = agreement(it).done?.groupKey;
       return key ? base58(key) : null;

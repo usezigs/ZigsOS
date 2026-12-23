@@ -60,11 +60,11 @@ const resetResults = () => {
     getMultipleAccounts: () => ({ context: { slot: 9 }, value: [{
       data: ["AwAAAA==", "base64"], executable: false, lamports: 759682820, owner: SYSTEM,
       space: 4 }, null] }),
-    getBalance: () => ({ context: { slot: 9 }, value: 650240 }),
+    getBalance: () => ({ context: { slot: 9 }, value: 329600 }),
     getTokenAccountsByOwner: () => ({ context: { slot: 9 }, value: [{ pubkey: SIG2.slice(0, 44),
       account: { data: ["AQID", "base64"], executable: false, lamports: 2500000, owner: TOKEN,
         space: 165 } }] }),
-    getMinimumBalanceForRentExemption: () => 650240,
+    getMinimumBalanceForRentExemption: () => 329600,
     getSignaturesForAddress: () => [{ blockTime: 1793330980, confirmationStatus: "finalized",
       err: null, memo: null, signature: SIG, slot: 463133762 },
     { blockTime: 1793330000, confirmationStatus: "finalized", err: { InstructionError: [0, "x"] },
@@ -243,7 +243,7 @@ function lastCall(method, params) {
   assert.deepEqual(accounts, { accounts: [
     { owner: SYSTEM, lamports: "759682820", executable: false, data: "AwAAAA==" }, null] });
 
-  assert.deepEqual(await ok(w, "balance", { address: ME }), { lamports: "650240" });
+  assert.deepEqual(await ok(w, "balance", { address: ME }), { lamports: "329600" });
   lastCall("getBalance", [ME, { commitment: "confirmed" }]);
 
   const tokens = await ok(w, "tokenAccounts", { owner: ME, mint: USDC });
@@ -252,7 +252,7 @@ function lastCall(method, params) {
   assert.deepEqual(tokens, { accounts: [{ address: SIG2.slice(0, 44), owner: TOKEN,
     lamports: "2500000", executable: false, data: "AQID" }] });
 
-  assert.deepEqual(await ok(w, "rent", { space: 0 }), { lamports: "650240" });
+  assert.deepEqual(await ok(w, "rent", { space: 0 }), { lamports: "329600" });
   lastCall("getMinimumBalanceForRentExemption", [0]);
 
   const history = await ok(w, "history", { address: ME, limit: 2 });

@@ -476,12 +476,12 @@ fn cost(intent: &PlainIntent) -> u64 {
 }
 
 #[test]
-fn the_payer_ends_with_0_or_at_least_650240_lamports_after_the_fee_and_the_rent() {
+fn the_payer_ends_with_0_or_at_least_329600_lamports_after_the_fee_and_the_rent() {
     for (name, intent) in shapes() {
         let cost = cost(&intent);
         let holds = |lamports: u64| Case::devnet(intent.clone()).lamports(Role::Payer, lamports);
         assert_eq!(holds(cost).refused_rules(), vec![], "{name}: ends at 0");
-        assert!(holds(cost + MIN).accepts(), "{name}: ends at 650,240");
+        assert!(holds(cost + MIN).accepts(), "{name}: ends at 329,600");
         assert!(holds(cost + MIN + 1).accepts(), "{name}: ends at 650,241");
         only(&holds(cost + MIN - 1), PlainRule::PlainRentPayer);
         only(&holds(cost + 1), PlainRule::PlainRentPayer);
@@ -517,7 +517,7 @@ fn after_a_sol_send_the_group_holds_0_or_at_least_the_rent_minimum() {
     let holds =
         |lamports: u64| Case::devnet(send_sol(recipient(), amount)).lamports(Role::Group, lamports);
     assert!(holds(amount).accepts(), "ends at 0");
-    assert!(holds(amount + MIN).accepts(), "ends at 650,240");
+    assert!(holds(amount + MIN).accepts(), "ends at 329,600");
     only(&holds(amount + MIN - 1), PlainRule::PlainRentGroup);
     only(&holds(amount + 1), PlainRule::PlainRentGroup);
     only(&holds(amount - 1), PlainRule::PlainAmount);

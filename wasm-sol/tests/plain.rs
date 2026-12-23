@@ -701,7 +701,7 @@ fn the_screen_of_a_token_send_has_the_symbol_the_pinned_mint_and_the_rent_of_a_n
         "symbol USDC",
         "mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         "fee 10000",
-        "rent 1488440",
+        "rent 754475",
     ] {
         assert!(text.lines().any(|l| l == line), "{line}\n{text}");
     }
@@ -722,12 +722,12 @@ fn the_screen_of_a_token_send_has_the_symbol_the_pinned_mint_and_the_rent_of_a_n
 fn the_screen_of_the_other_shapes_shows_the_fee_and_the_rent_the_payer_funds() {
     let nonce = screen(&Case::devnet(create_nonce()));
     assert!(
-        nonce.contains("fee 5000") && nonce.contains("rent 1056640"),
+        nonce.contains("fee 5000") && nonce.contains("rent 535600"),
         "{nonce}"
     );
     let enable = screen(&Case::devnet(enable_token()));
     assert!(
-        enable.contains("fee 5000") && enable.contains("rent 1488440"),
+        enable.contains("fee 5000") && enable.contains("rent 754475"),
         "{enable}"
     );
     assert!(!enable.contains("recipient"), "{enable}");

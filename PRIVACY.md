@@ -838,7 +838,7 @@ substance; the exact text is `MAINNET_DISCLOSURE` in `web/sol/net.js`.
   Zigs owner holds that key.
 - There is no app-imposed private balance cap. Program authority applies to all funds held.
 - Never send public SOL to the PDA address. No code can move it.
-- Each fee address must keep 650,240 lamports, which never leave it. Any SOL above that amount
+- Each fee address must keep 329,600 lamports, which never leave it. Any SOL above that amount
   leaves only through Add SOL.
 - Do not expect anonymity. The mainnet pool is small.
 

@@ -1390,7 +1390,7 @@ step("the watches of the sessions stop with the wallet and with an ended session
   assert.equal(plain.swapReady("17500000"), null, "the wallet can pay this deposit");
   assert.match(plain.swapReady("1000000001"), /The balance is 1 SOL/);
   assert.match(plain.swapReady("999999000"),
-    /would hold 1000 lamports\. Solana needs 0 or at least 650240 lamports/);
+    /would hold 1000 lamports\. Solana needs 0 or at least 329600 lamports/);
   assert.equal(plain.swapReady("1000000000"), null, "the whole balance leaves 0, which is allowed");
   assert.match(plain.swapReady("1.5"), /not a whole number of lamports/);
   Object.assign(c.balances, { at: null });

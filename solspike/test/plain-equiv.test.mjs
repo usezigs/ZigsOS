@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   POOL_REF,
+  previousRent,
   compareBuilds,
   gitShow,
   newIntent,
@@ -45,7 +46,57 @@ for (const net of ["devnet", "mainnet"]) {
 const actions = ["check", "compile", "reads", "digest", "fee_sign"];
 const shared = ["devnet-s4-enable-usdc damaged8", "mainnet-s1-create-nonce damaged20"]
   .flatMap((stem) => actions.map((fn) => stem + " " + fn));
-const moved = await compareBuilds(OLD_COMMIT, COMMITTED, ["plain"]);
+// Reverse only the three rent amounts and the payer boundary. This commitment is
+// over every original .chain and .msg in filename order at the pre-rent revision.
+const dir = path.join(ROOT, "wasm-sol/vectors/plain");
+const previous = createHash("sha256");
+for (const file of fs.readdirSync(dir).sort()) {
+  const [name, ext] = file.split(".");
+  if (ext === "chain" || ext === "msg") {
+    previous.update(file).update(previousRent(name, ext, fs.readFileSync(path.join(dir, file))));
+  }
+}
+assert.equal(previous.digest("hex"), "2920f85f8ed0613d15f698d45719ba6e459802fc2ea3223c5ef4b34cc403c0e0");
+
+// Pin ordered tuples of tag, function and both complete answers by operation.
+// Check and refusal texts include the rent figures, even under seeded bit flips.
+// Nonce creation changes compiled bytes and thus digests and fee signatures.
+// No changed read plan, randomized share or aggregate signature is allowed.
+function verifyRent(result, full) {
+  const pins = {
+    check: [40, "31bf87094ae4b4671e3d6ce6985b49b47b2ae6735096d7e2d714563213af3792"],
+    compile: full ? [61, "52b6700d7d2309af6bfc9eb89cf72331e709c74712a3b76a326b77e5ccda2fd7"]
+      : [60, "3fa6e0b1c1885d19f26b09a6a36d618063fc2b0f75ed3646de8de0c4152c9bd0"],
+    digest: [64, "dafb416a26f29c3f9160f826135ffb42b7b3b23d6512dafc7a4d1a52fd5a18e6"],
+    fee_sign: full ? [31, "4b5480c66c20a4a4e7933658e86339679a8ff62f410fc1e6e580dcd038653063"]
+      : [28, "bd272d2a46bddb39739c9ecd18df52fc53e75b4ab42a3af40fc6031f31a73ead"],
+  };
+  if (full) pins.sign_share = [1, "a00a69807142c16760164b8094d455e596527f5524c2e9e60e932a2e122df6ce"];
+  const rent = new Set();
+  for (const [action, [count, pin]] of Object.entries(pins)) {
+    const rows = result.unexpected.filter(d => !known.includes(d.tag) && d.tag.endsWith(" " + action));
+    assert.equal(rows.length, count, action);
+    const tuples = rows.map(d => [d.tag, d.fn, d.old, d.new]);
+    assert.equal(createHash("sha256").update(JSON.stringify(tuples)).digest("hex"), pin, action);
+    for (const d of rows) {
+      if (action === "compile") {
+        assert.match(d.tag, /create-nonce/);
+        const msg = Buffer.from(d.new.slice(6), "hex");
+        assert.equal("bytes:" + Buffer.from(previousRent("", "msg", msg)).toString("hex"), d.old);
+      } else if (action === "digest") {
+        assert.match(d.tag, /create-nonce/);
+      } else if (action === "sign_share") {
+        assert.equal(d.tag, "mainnet-payer-under-minimum keyed sign_share");
+        assert.equal(d.new, d.old.replace("650239", "329599"));
+      }
+      rent.add(d);
+    }
+  }
+  const other = d => !rent.has(d);
+  return { ...result, diffs: result.diffs.filter(other), unexpected: result.unexpected.filter(other) };
+}
+
+const moved = verifyRent(await compareBuilds(OLD_COMMIT, COMMITTED, ["plain"], true), false);
 assert.deepEqual(moved.diffs.map((d) => d.tag).sort(), [...known, ...shared].sort());
 assert.deepEqual(moved.unexpected.map((d) => d.tag).sort(), known.sort());
 for (const d of moved.unexpected) {
@@ -73,7 +124,7 @@ const base = gitShow(POOL_REF, "web/sol/wasm/sol_wasm_bg.wasm");
 assert.equal(createHash("sha256").update(base).digest("hex"),
   "60901305d22de1f4f68d5e8d0e85939dc5e7d4c8d58b6abcd545f77521fa1c60", "the wasm of POOL_REF");
 assert.equal(base.length, 1_106_922);
-const pool = await compareBuilds(POOL_REF, COMMITTED);
+const pool = verifyRent(await compareBuilds(POOL_REF, COMMITTED, undefined, true), true);
 const added = ["sol_commit", "sol_echo", "sol_dkg3", "sol_digest"].map(
   (fn) => `label mainnet-private ${fn}`);
 const wanted = ["rule_list", "sol_pool_wallet devnet", "sol_pool_wallet mainnet",

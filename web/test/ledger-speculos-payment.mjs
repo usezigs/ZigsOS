@@ -29,9 +29,9 @@ const ATA_PROGRAM = Uint8Array.fromHex(
 const USDC_DEVNET_MINT = Uint8Array.fromHex(
   "3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
 );
-const RENT_ZERO = 650_240n;
-const RENT_NONCE = 1_056_640n;
-const RENT_TOKEN = 1_488_440n;
+const RENT_ZERO = 329_600n;
+const RENT_NONCE = 535_600n;
+const RENT_TOKEN = 754_475n;
 const NONCE_VALUE = Uint8Array.from({ length: 32 }, (_, i) => (i + 17) & 0xff);
 const PAYER_KEY = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
 const PAYER = new Uint8Array(await crypto.subtle.exportKey("raw", PAYER_KEY.publicKey));
@@ -369,9 +369,9 @@ assertShown(observedScreen, [
   "2.500000 USDC",
   "0.000010000 SOL",
   "If account needed, up to",
-  "0.001488440 SOL",
+  "0.000754475 SOL",
   "Fee payer total, up to",
-  "0.001498440 SOL",
+  "0.000764475 SOL",
   "Sign public USDC",
 ]);
 console.log("Public USDC pair [1, 3] signed on Flex:", usdcRes.signature.slice(0, 16) + "...");

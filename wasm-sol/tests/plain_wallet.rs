@@ -152,13 +152,13 @@ fn each_cluster_pins_usdc_with_6_decimals_and_no_other_mint() {
 
 #[test]
 fn the_rent_pins_equal_the_values_read_on_both_clusters() {
-    // getMinimumBalanceForRentExemption(0, 80, 165) on mainnet and Devnet, 1 November 2026.
+    // getMinimumBalanceForRentExemption(0, 80, 165) on mainnet and Devnet, 23 December 2026.
     assert_eq!(
         (RENT_ZERO, RENT_NONCE, RENT_TOKEN),
-        (650_240, 1_056_640, 1_488_440)
+        (329_600, 535_600, 754_475)
     );
     let per_byte = RENT_NONCE / (128 + 80);
-    assert_eq!(per_byte, 5_080);
+    assert_eq!(per_byte, 2_575);
     assert_eq!(RENT_ZERO, 128 * per_byte);
     assert_eq!(RENT_TOKEN, (128 + 165) * per_byte);
 }

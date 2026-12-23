@@ -7,6 +7,9 @@ import { usdcMintForCluster } from "./solana-asset-mints.js";
 export function publicSolanaRequestUri(asset, address, amount, network) {
   const cluster = network === "Solana Mainnet" ? "mainnet" : network === "Solana Devnet" ? "devnet" : null;
   if (!cluster || !validAmount(amount, asset) || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return "";
+  // A native SOL transfer link has no cluster field. A Mainnet wallet could pay real
+  // SOL against a Devnet request. USDC requests carry a cluster-specific mint.
+  if (asset === "sol" && cluster !== "mainnet") return "";
   const mint = asset === "usdc" ? "&spl-token=" + usdcMintForCluster(cluster) : "";
   return SCHEME + address + "?amount=" + amount.trim() + mint;
 }

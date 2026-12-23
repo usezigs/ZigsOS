@@ -67,7 +67,7 @@ function works(v, expected) {
     is("blockhash reads 32 bytes", field(v, "blockhash", "blockhashHex")?.length, 64),
     is("readNonce reads the authority", field(v, "nonce", "authority"), GROUP),
     is("readNonce reads the nonce", field(v, "nonce", "nonce"), NONCE_ACCOUNT),
-    is("readNonce reads the lamports", field(v, "nonce", "lamports"), "1056640"),
+    is("readNonce reads the lamports", field(v, "nonce", "lamports"), "535600"),
     fees("feePerTree", FEES.feePerTree),
     fees("appendReimbursement", FEES.appendReimbursement),
     fees("closeReimbursement", FEES.closeReimbursement),

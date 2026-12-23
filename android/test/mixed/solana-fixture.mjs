@@ -15,7 +15,7 @@ const MINT = Buffer.from("c6fa7af3bedbad3a3d65f36aabc97431b1bbe4c2d2f6e0e47ca602
 const SPKI = Buffer.from("302a300506032b6570032100", "hex");
 const FIRST_V1_ACCOUNT = 42; // version, header, config mask, lifetime and the two counts
 const context = { slot: 1 };
-const rents = new Map([[0, 650_240], [80, 1_056_640], [165, 1_488_440]]);
+const rents = new Map([[0, 329_600], [80, 535_600], [165, 754_475]]);
 const account = (owner, data, lamports) => ({ owner, data: [data.toString("base64"), "base64"], lamports, executable: false });
 
 function signerKey(hex) {

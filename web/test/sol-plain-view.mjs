@@ -485,7 +485,7 @@ step("the tab shows the address of the group key, Copy, the explorer link, the b
   assert.ok(mark(idle, "create-nonce") && !mark(idle, "direct-title"), "the idle card: a button");
   const line = (full) => ({ line: full, name: full.split(" ")[0], value: full.split(" ")[1] });
   const review = { kind: "accepted", lines: ["intent create-nonce", "cluster mainnet", "fee 5000",
-    "rent 1056640", `payer ${fee(1)}`, `group ${address}`].map(line) };
+    "rent 535600", `payer ${fee(1)}`, `group ${address}`].map(line) };
   const rules = W.plain_rule_list().split("\n");
   const refused = { kind: "refused", rules: rules.slice(0, 2).map((rule) => {
     const [id, statement] = rule.split("\t");
@@ -543,9 +543,9 @@ step("the tab shows the address of the group key, Copy, the explorer link, the b
   }
   const sums = built(() => plainView({ ...c, direct: states.review[0] }, (fn) => fn, {}));
   assert.equal(text(mark(sums, "row-fee")), "5000 (0.000005 SOL)", "the fee shows in SOL too");
-  assert.equal(text(mark(sums, "row-rent")), "1056640 (0.00105664 SOL)", "and the rent");
+  assert.equal(text(mark(sums, "row-rent")), "535600 (0.0005356 SOL)", "and the rent");
   assert.equal(text(mark(sums, "row-intent")), "Create nonce account", "the Action in words");
-  assert.equal(text(mark(sums, "row-cost")), "0.00106164 SOL", "fee plus rent, in SOL");
+  assert.equal(text(mark(sums, "row-cost")), "0.0005406 SOL", "fee plus rent, in SOL");
   assert.equal(text(mark(sums, "row-cluster")), "mainnet", "other rows stay as written");
   const odd = { kind: "accepted", lines: [line("fee unknown")] };
   const oddTree = built(() => plainView({ ...c, direct: { ...step2, step: "review", review: odd } },

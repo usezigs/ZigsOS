@@ -129,7 +129,8 @@ export function closeReceive() {
   ui.receive = false;
   ui.receiveTab = "zec";
   ui.receiveQr = null;
-  ui.receiveSide = null;
+  publicReceiveChoice = null;
+  clearTimeout(publicReceiveTimer);
   ui.receiveZecSide = "private";
   ui.receiveReqAmt = {};
 }
@@ -204,52 +205,103 @@ function shieldedReceiveDestination(asset, first = false) {
 /** Verified destination for first receipt, scoped to the current wallet and network. */
 export const firstReceiveDestination = asset => shieldedReceiveDestination(asset, true);
 
-const receiveSide = () => (ui.receiveSide?.gid === state.gid ? ui.receiveSide.side : "private");
+// Acknowledgement belongs to one open panel and the exact destination reviewed.
+let publicReceiveChoice = null;
+let publicReceiveTimer;
 
-function sharedReceiveDestination() {
-  const moved = !!state.g?.movedTo;
-  const available = !moved && !publicReceiveOn() && firstReceiveScopeValid();
-  const info = available ? sharedReceiveInfo() : null;
+// A cached QR must disappear even if the next RPC refresh stalls.
+function expirePublicReceive(choice, validUntil) {
+  clearTimeout(publicReceiveTimer);
+  publicReceiveTimer = setTimeout(() => {
+    if (ui.receive && publicReceiveChoice === choice && choice.scope === receiveScope()) render();
+  }, Math.max(0, validUntil - Date.now()) + 1);
+}
+
+function sharedReceiveDestination(asset) {
+  const available = !lockedVault && !publicReceiveOn() && firstReceiveScopeValid();
+  const info = available ? sharedReceiveInfo(asset) : null;
   const mainnet = netName(state.g) === "mainnet";
   const expectedCluster = mainnet ? "mainnet" : "devnet";
   const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
-  const matches = info?.network === expectedNetwork && info.cluster === expectedCluster;
-  return { network: info?.network || expectedNetwork, address: matches ? info.address : null };
+  return info?.network === expectedNetwork && info.cluster === expectedCluster ? info : null;
 }
 
-function receiveSideSwitch(asset) {
-  const side = receiveSide(), scope = receiveScope();
+function receiveSideSwitch(asset, shared, pub) {
+  const side = pub ? "public" : "private", scope = receiveScope();
+  const confirmKey = "receive-confirm-" + asset + "-public";
+  const choose = (toPublic, confirmed = false) => {
+    if (lockedVault || !ui.receive || ui.receiveTab !== asset || receiveScope() !== scope) return;
+    if (toPublic) {
+      const current = sharedReceiveDestination(asset);
+      if (!current?.address || current.address !== shared?.address || current.network !== shared.network) return;
+    }
+    receiveGeneration++;
+    receiveQrTarget = null;
+    ui.receiveQr = null;
+    publicReceiveChoice = toPublic ? {
+      scope: receiveScope(), asset, network: shared.network, address: shared.address, confirmed,
+    } : null;
+    focusAfter(toPublic && !confirmed ? confirmKey : "receive-side-" + asset + "-" + (toPublic ? "public" : "private"), true);
+    render();
+  };
   const pick = (id, text) => el("button", {
     class: "receive-side-btn" + (side === id ? " is-active" : ""),
     type: "button", "aria-pressed": String(side === id),
     "data-key": "receive-side-" + asset + "-" + id,
-    onclick: () => {
-      if (side === id || lockedVault || !ui.receive || receiveScope() !== scope
-        || !sharedReceiveDestination().address) return;
-      receiveGeneration++;
-      receiveQrTarget = null;
-      ui.receiveQr = null;
-      ui.receiveSide = { gid: state.gid, side: id };
-      render();
-    },
+    disabled: id === "public" && !shared?.address,
+    onclick: () => { if (side !== id) choose(id === "public"); },
   }, text);
-  return el("div", { class: "receive-side-switch", role: "group",
-    "aria-label": asset.toUpperCase() + " balance side" },
-    pick("private", "Private"),
-    pick("public", "Public"));
+  return el("div", {},
+    el("div", { class: "receive-side-switch", role: "group",
+      "aria-label": asset.toUpperCase() + " balance side" },
+      pick("private", "Private"), pick("public", "Public")),
+    shared?.reason ? el("p", { class: "small muted", role: "status" }, shared.reason) : null,
+    pub && shared?.address && !publicReceiveChoice?.confirmed ? el("div", {},
+      el("p", { id: "receive-public-warning" },
+        "This public address uses your private wallet’s group key. Deposits, payments and moves between balances "
+        + "can link this wallet to public activity. Anyone can see addresses and amounts on Solana."
+        + (shared.cluster === "devnet" ? " Use Devnet test tokens only. Check the sending wallet’s network before sending." : "")),
+      el("button", { class: "btn primary", type: "button", "data-key": confirmKey,
+        "aria-describedby": "receive-public-warning", onclick: () => choose(true, true) },
+      "I understand, show public " + asset.toUpperCase() + " address")) : null);
 }
 
 function solanaReceivePanel(asset, moved, publicSol) {
   if (publicSol) return publicReceiveAsset(moved);
   const ticker = asset.toUpperCase();
-  const shared = sharedReceiveDestination();
-  const pub = !!shared.address && receiveSide() === "public";
+  const shared = sharedReceiveDestination(asset);
+  const choice = publicReceiveChoice;
+  const pub = choice?.scope === receiveScope() && choice.asset === asset;
+  if (pub && (!shared?.address || shared.address !== choice.address || shared.network !== choice.network)) {
+    // Never silently substitute the private destination when a public QR expires.
+    if (!choice.expired) {
+      receiveGeneration++;
+      publicReceiveChoice = { asset, scope: receiveScope(), expired: true };
+    }
+    const scope = receiveScope();
+    return el("section", { class: "receive-asset" },
+      el("p", { role: "status" }, shared?.reason || "Public receiving changed. Review the destination again."),
+      el("button", { class: "btn", type: "button", "data-key": "receive-return-private",
+        onclick: () => {
+          if (!ui.receive || lockedVault || receiveScope() !== scope || ui.receiveTab !== asset) return;
+          receiveGeneration++;
+          publicReceiveChoice = null;
+          ui.receiveQr = null;
+          render();
+        } }, "Return to Private"));
+  }
+  if (pub) expirePublicReceive(choice, shared.validUntil);
+  const sideSwitch = shared ? receiveSideSwitch(asset, shared, pub) : null;
+  if (pub && !choice.confirmed) {
+    return el("section", { class: "receive-asset" },
+      receiveAssetHeading(asset, "Public " + ticker + " privacy", shared.network), sideSwitch);
+  }
   const dest = pub ? shared : shieldedReceiveDestination("sol");
   const label = (pub ? "Public " : "Private ") + ticker + " address";
   const unavailable = moved
     ? "Solana does not move with Zcash. Check this wallet’s Solana status."
     : openSolanaSetup;
-  const opts = shared.address ? { pub, sideSwitch: receiveSideSwitch(asset) } : null;
+  const opts = sideSwitch ? { pub, sideSwitch } : null;
   return receiveAsset(asset, label, dest, unavailable, opts);
 }
 
@@ -383,6 +435,11 @@ export function receiveDialog() {
       el("span", { class: "receive-network-label", id: "recv-wallet" },
         state.g.name || groupName(state.gid))));
   const activeTab = ui.receiveTab || "zec";
+  if (publicReceiveChoice && (publicSol || first || publicReceiveChoice.asset !== activeTab
+    || publicReceiveChoice.scope !== receiveScope())) {
+    publicReceiveChoice = null;
+    receiveGeneration++;
+  }
   const tabBar = first ? null : receiveTabs(activeTab);
   const activePanel = activeTab === "zec"
     ? receiveZecPanel(moved)
@@ -546,7 +603,7 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
 }
 
 const destinationOf = (asset, first, pub) =>
-  (pub ? sharedReceiveDestination() : shieldedReceiveDestination(asset, !!first));
+  (pub ? sharedReceiveDestination(asset) : shieldedReceiveDestination(asset, !!first));
 
 function receiveAsset(asset, label, { network, address }, unavailable, opts = null) {
   const pub = Boolean(opts?.pub), sideSwitch = opts?.sideSwitch ?? null;
@@ -557,7 +614,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, opts = nu
   const active = () => {
     if (lockedVault || !ui.receive || receiveScope() !== scope) return false;
     const current = destinationOf(asset, first, pub);
-    return current.address === address && current.network === network;
+    return current?.address === address && current.network === network;
   };
   const toggle = () => {
     if (!active()) return;
@@ -605,6 +662,11 @@ function receiveAsset(asset, label, { network, address }, unavailable, opts = nu
 }
 
 function receiveRequestAmount(asset, address, side, active, network) {
+  if (asset === "sol" && side === "public" && network === "Solana Devnet") {
+    return el("p", { class: "small muted", role: "status" },
+      "Devnet test SOL only. Addresses and QR codes do not select a network. "
+      + "Set the sending wallet to Devnet before sending. SOL payment links are disabled here.");
+  }
   const ticker = asset.toUpperCase();
   const reqKey = [state.gid, asset, side, address].join(":");
   const scope = receiveScope();

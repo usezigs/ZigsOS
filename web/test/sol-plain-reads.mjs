@@ -555,7 +555,7 @@ step("a timer wakes a shown wallet after every read, and a tab that shows again 
 {
   later(31_000);
   chain.lamports.set(groupAddress, "18446744073709551615");
-  chain.accounts.set(ata, { owner: "11111111111111111111111111111111", lamports: "650240",
+  chain.accounts.set(ata, { owner: "11111111111111111111111111111111", lamports: "329600",
     executable: false, data: "" });
   const before = snapshot();
   plain.observe(gid);

@@ -51,7 +51,7 @@ const account = (data, owner) => ({
   value: {
     data: [data.toString("base64"), "base64"],
     executable: false,
-    lamports: 1_056_640,
+    lamports: 2_575 * (128 + data.length),
     owner,
     rentEpoch: 0,
     space: data.length,

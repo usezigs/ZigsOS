@@ -67,7 +67,7 @@ async function testPublicSolanaReview() {
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x0a, 0, 0, 1, 3))).toHex(), "6a80");
   const recipient = "J2xccRtuG43drESLYznHhLhQkLTdfepcKYbiQ9BsJVaf";
   const payer = "3JF3sEqM796hk5WFqA6EtmEwJQ9quALszsfJyvXNQKy3";
-  const rent = "0.001488440 SOL";
+  const rent = "0.000754475 SOL";
   for (const [asset, amount] of [[1, "1.500000000 SOL"], [2, "2.500000 USDC"]]) {
     const observed = new Set();
     const request = Uint8Array.of(0xe7, 0x0a, 0, 0, 1, asset);

@@ -271,7 +271,7 @@ function nonceData({ version = 1, state = 1, length = 80 } = {}) {
 }
 
 const account = (data, owner = SYSTEM) => ({
-  value: { owner, lamports: 1_056_640n, data: [data.toString("base64"), "base64"] },
+  value: { owner, lamports: 535_600n, data: [data.toString("base64"), "base64"] },
 });
 
 // The payer is the fee key of a seat, not the group: the instruction names it first and lists the
@@ -631,7 +631,7 @@ async function nonceVersion() {
   const good = await read(nonceData());
   assert.equal(good.ok, true);
   assert.equal(good.result.nonceHex, "09".repeat(32));
-  assert.equal(good.result.lamports, "1056640");
+  assert.equal(good.result.lamports, "535600");
   const wrong = { version: 0, state: 1 };
   const shape = [wrong, { version: 2 }, { state: 0 }, { state: 2 }, { length: 79 }, { length: 81 }];
   for (const change of shape) {
@@ -757,8 +757,8 @@ async function identitiesAndReads() {
   assert.deepEqual(options.dataSlice, { offset: 0, length: 0 }, "a recipient read takes no data");
   control.rpc.getAccountInfo = async () => ({ value: null });
   assert.deepEqual((await ask("account", { account: PDA })).result, { exists: false });
-  control.rpc.getMinimumBalanceForRentExemption = async (space) => 5080n * (128n + space);
-  assert.deepEqual((await ask("rent", { space: "139" })).result, { lamports: "1356360" });
+  control.rpc.getMinimumBalanceForRentExemption = async (space) => 2575n * (128n + space);
+  assert.deepEqual((await ask("rent", { space: "139" })).result, { lamports: "687525" });
   let limit = 0;
   control.rpc.getSignaturesForAddress = async (_address, options) => {
     limit = options.limit;
@@ -997,10 +997,10 @@ async function readCommands() {
   const asked = [];
   control.rpc.getBalance = async (account, options) => {
     asked.push(["getBalance", account, options.commitment]);
-    return { value: 1_056_640n };
+    return { value: 535_600n };
   };
   const balance = await ask("balance", { account: NONCE_ACCOUNT });
-  assert.deepEqual(balance.result, { lamports: "1056640" });
+  assert.deepEqual(balance.result, { lamports: "535600" });
   assert.deepEqual(asked, [["getBalance", NONCE_ACCOUNT, "confirmed"]]);
   await signatureStatusCommands();
   const options = [];

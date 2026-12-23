@@ -24,7 +24,7 @@ use crate::pda::{create_with_seed, find_program_address};
 use crate::program::{deployment_of_wire, owner_pda, Deployment, DEVNET};
 
 /// Rent of the nonce account on Devnet (P2 result, ZOLANA.md 6.3).
-pub const NONCE_RENT_DEVNET: u64 = 1_056_640;
+pub const NONCE_RENT_DEVNET: u64 = 535_600;
 
 /// The wire form of the pins at the wasm entry: the cluster byte of the deployment, group key,
 /// `nullifier_pk`, `viewing_pk`, payer, the `nullifier_pk` of the PDA identity, and the genesis

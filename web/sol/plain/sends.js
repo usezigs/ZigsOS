@@ -22,7 +22,7 @@ const OWN_ADDRESS = "That is the address of this wallet. Enter another address."
 const NO_NONCE = "No free nonce account. Create one first.";
 const NOT_LOOKED = "Review the proposal first.";
 // The rent minimum of an account with no data: RENT_ZERO of the checker (wasm-sol/src/consts.rs).
-const RENT_ZERO = 650_240n;
+const RENT_ZERO = 329_600n;
 const NO_SETUP = "The Solana key setup of this wallet has not ended.";
 const NONCES_UNREAD = "Zigs has not read the nonce accounts of this device yet.";
 const PAID = "A send of this wallet already pays this deposit address. Get a new deposit address.";

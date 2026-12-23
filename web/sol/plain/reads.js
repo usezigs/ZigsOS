@@ -1,10 +1,11 @@
 // What the page reads of the chain for a plain wallet, through the plain Worker of control.js: the
 // SOL of the group address, the USDC of its associated token account and the SOL of each published
 // fee address. The token account address comes from the wasm and from nothing else.
+import { usdcMintForCluster } from "../../solana-asset-mints.js";
 import { base58 } from "../docs.js";
 import { publishedFee } from "../fee.js";
 import { base64Bytes } from "./guard.js";
-import { enableTokenIntent, plainPins } from "./intent.js";
+import { enableTokenIntent, hexOfBytes, plainPins } from "./intent.js";
 
 export const DECIMALS = { sol: 9, usdc: 6 };
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
@@ -57,9 +58,17 @@ export function amountText(units, decimals) {
 }
 
 // A bad or frozen USDC account must not hide the SOL balances: its error shows on its row only.
-function usdcRead(account) {
+function usdcRead(account, wallet, groupKey) {
   try {
-    return { usdc: tokenAmount(account), usdcError: "" };
+    const usdc = tokenAmount(account);
+    if (usdc !== null && wallet.mode === "shared") {
+      const data = base64Bytes(account.data);
+      if (hexOfBytes(data.subarray(32, 64)) !== groupKey ||
+          base58(hexOfBytes(data.subarray(0, 32))) !== usdcMintForCluster(wallet.cluster)) {
+        throw new Error(BAD_ACCOUNT);
+      }
+    }
+    return { usdc, usdcError: "" };
   } catch (e) {
     return { usdc: null, usdcError: e.message };
   }
@@ -81,7 +90,7 @@ export async function readBalances(c, worker, groupKey) {
   ]);
   return {
     sol: BigInt(sol.lamports),
-    ...usdcRead(held.accounts[0]),
+    ...usdcRead(held.accounts[0], c.wallet, groupKey),
     fees: Object.fromEntries(seats.map((seat, n) => [seat, BigInt(fees[n].lamports)])),
   };
 }

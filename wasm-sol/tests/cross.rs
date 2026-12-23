@@ -381,7 +381,11 @@ fn nonce_instructions_equal_the_system_interface_builders() {
 
 #[test]
 fn the_landed_nonce_creation_contains_the_template_data() {
-    let pins = pins();
+    // The historical P2 wire used the Devnet rent at landing. The system-interface
+    // builder comparison above independently checks the current production rent.
+    let mut pins = pins();
+    assert_eq!(pins.nonce_rent, 535_600);
+    pins.nonce_rent = 1_056_640;
     let created = expected(&Intent::CreateNonce { blockhash: [0; 32] }, &pins, None).unwrap();
     let landed = read("p2/wire-nonce_create.msg");
     for ix in &created.ixs {

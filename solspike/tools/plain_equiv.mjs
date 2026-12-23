@@ -93,10 +93,12 @@ function historicalModeError(action) {
   return prefix + "pins: mode byte 3 is not 1 or 2";
 }
 
-function sharedDifference(entry, before, after, originals) {
+function sharedDifference(entry, before, after, originals, rentChange) {
   const [name, mutation, action, extra] = entry.tag.split(" ");
   if (extra !== undefined) return;
-  const digest = SHARED_DIGESTS.get(name + " " + mutation);
+  const digest = rentChange && name + " " + mutation === "mainnet-s1-create-nonce damaged20"
+    ? "5f80862948955fbb20445afafe2ac5f174cc9a9014e2fa4ee966db3ce6486761"
+    : SHARED_DIGESTS.get(name + " " + mutation);
   if (!digest) return;
   const original = originals.get(name + " " + action);
   if (!sharedInputs(entry, original?.entry)) return;
@@ -171,10 +173,28 @@ const hexOf = (a) => Buffer.from(a).toString("hex");
 const concat = (...parts) => Uint8Array.from(Buffer.concat(parts.map((p) => Buffer.from(p))));
 const readJson = (file) => J(fs.readFileSync(path.join(ROOT, file), "utf8"));
 
-function readVector(name) {
+// Recreate the historical schedule only for explicitly selected reference builds.
+// Input bytes are independently checked against the pre-rent tree in plain-equiv.test.mjs.
+export function previousRent(name, ext, data) {
+  if (ext !== "chain" && ext !== "msg") return data;
+  const bytes = Buffer.from(data);
+  const pairs = [[329600, 650240], [535600, 1056640], [754475, 1488440]];
+  if (name === "mainnet-payer-under-minimum" && ext === "chain") pairs.push([339599, 660239]);
+  for (const [current, previous] of pairs) {
+    const value = Buffer.alloc(8);
+    value.writeBigUInt64LE(BigInt(current));
+    for (let at = bytes.indexOf(value); at >= 0; at = bytes.indexOf(value, at + 8)) {
+      bytes.writeBigUInt64LE(BigInt(previous), at);
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function readVector(name, historical = false) {
   const get = (e) => new Uint8Array(fs.readFileSync(path.join(VECTORS, `${name}.${e}`)));
   const answer = fs.readFileSync(path.join(VECTORS, `${name}.answer`), "utf8");
   const v = Object.fromEntries(EXT.map((e) => [e, get(e)]));
+  if (historical) for (const ext of EXT) v[ext] = previousRent(name, ext, v[ext]);
   return { ...v, accepted: answer.startsWith("accepted") };
 }
 
@@ -264,11 +284,11 @@ function labelCases() {
 const plainNames = () =>
   fs.readdirSync(VECTORS).filter((f) => f.endsWith(".msg")).map((f) => f.slice(0, -4)).sort();
 
-function plainGroup() {
+function plainGroup(ref, historical) {
   const next = xorshift();
   const out = labelCases();
   for (const name of plainNames()) {
-    const v = readVector(name);
+    const v = readVector(name, historical);
     out.push(...entryCases(name, v), ...damagedCases(name, v, next));
     if (SEND_VECTORS.includes(name)) out.push(...sendCases(name, v));
   }
@@ -362,11 +382,10 @@ function signedCases(x, keys) {
   ];
 }
 
-function keyedGroup(ref) {
-  const keys = keyring(ref);
+function keyedGroup(ref, historical, keys = keyring(ref)) {
   const out = [];
   for (const name of plainNames()) {
-    const x = rekeyed(ref, readVector(name), keys);
+    const x = rekeyed(ref, readVector(name, historical), keys);
     out.push(...keyedCases(name, x, keys));
     if (name === "mainnet-s2-send-sol") out.push(...signedCases(x, keys));
   }
@@ -513,12 +532,19 @@ export function smokeAt(ref = POOL_REF) {
   return { names: msgs.map((f) => f.slice(0, -4)).sort(), read };
 }
 
-function smokeCases() {
+function smokeCases(currentRent) {
   const { names, read } = smokeAt();
   const out = [];
   for (const name of names) {
     const [msg, intent, pins, snapshot] = ["msg", "intent", "pins", "snapshot"].map((e) =>
       read(name, e));
+    if (currentRent && name === "create-nonce") {
+      const current = fs.readFileSync(path.join(ROOT, "wasm-sol/vectors/smoke/create-nonce.msg"));
+      if (!Buffer.from(previousRent(name, "msg", current)).equals(Buffer.from(msg))) {
+        throw new Error("create-nonce smoke message changed beyond rent");
+      }
+      msg.set(current);
+    }
     const wire = (w) => (newWire(w) ? [newIntent(intent), newPins(pins)] : [intent, pins]);
     out.push(ran(`smoke ${name} check`, "check_message", (w) =>
       w.check_message(msg, ...wire(w), snapshot, NOW)));
@@ -548,29 +574,36 @@ function programCases() {
 const poolGroup = () => [...smokeCases(), ...programCases()];
 
 /** Every call of `groups`, as { tag, fn, args, run }. `ref` makes the random inputs once. */
-export function buildCases(ref, groups = GROUPS) {
+export function buildCases(ref, groups = GROUPS, historical = false, keys) {
   const make = { plain: plainGroup, keyed: keyedGroup, mixed: mixedGroup, pool: poolGroup };
-  return groups.flatMap((g) => make[g](ref));
+  return groups.flatMap((g) => make[g](ref, historical, keys));
 }
 
 /**
  * Runs every case of `groups` on both builds. Returns the count, every difference (with the
  * reason when expected) and the differences without an exact expectation.
  */
-export async function compareBuilds(oldSpec, newSpec, groups = GROUPS) {
+export async function compareBuilds(oldSpec, newSpec, groups = GROUPS, rentChange = false) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plain-equiv-"));
   try {
     const oldW = await load(oldSpec, path.join(tmp, "old"));
     const newW = await load(newSpec, path.join(tmp, "new"));
-    const cases = buildCases(oldW, groups);
+    const keys = rentChange && groups.includes("keyed") ? keyring(oldW) : undefined;
+    const cases = buildCases(oldW, groups, false, keys);
+    // The smoke corpus is read from POOL_REF. Only the creation amount changes.
+    const current = rentChange && groups.includes("pool")
+      ? new Map(smokeCases(true).map(c => [c.tag, c])) : new Map();
+    // Replay the same seeded mutations on both schedules and share the keyed test inputs.
+    const previous = rentChange ? buildCases(oldW, groups.filter(g => g === "plain" || g === "keyed"), true, keys) : [];
+    const prior = new Map(previous.map(c => [c.tag, c]));
     const diffs = [], originals = new Map();
     for (const entry of cases) {
-      const { tag, fn, args, run } = entry;
-      const [o, n] = [run(oldW), run(newW)];
+      const { tag, fn, args } = entry;
+      const [o, n] = [(prior.get(tag) ?? entry).run(oldW), (current.get(tag) ?? entry).run(newW)];
       // Each plain vector runs before its seeded mutations.
-      if (tag.split(" ").length === 2) originals.set(tag, { entry, result: o });
+      if (tag.split(" ").length === 2) originals.set(tag, { entry, result: rentChange ? n : o });
       if (o === n) continue;
-      const expected = expectedWhy(tag, o, n) || sharedDifference(entry, o, n, originals);
+      const expected = expectedWhy(tag, o, n) || sharedDifference(entry, o, n, originals, rentChange);
       diffs.push({ tag, fn, args, old: o, new: n, expected });
     }
     return { total: cases.length, diffs, unexpected: diffs.filter((d) => !d.expected) };

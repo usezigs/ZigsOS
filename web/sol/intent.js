@@ -29,7 +29,7 @@ export const LAMPORTS = 1_000_000_000n;
 export const USDC_UNITS = 1_000_000n;
 export const BASE_FEE = 5000n;
 /** The rent of the nonce account on Devnet (ZOLANA.md 6.3), for the move of the beta funds. */
-export const NONCE_RENT = 1_056_640n;
+export const NONCE_RENT = 535_600n;
 const NONCE_SEED = "zigs-nonce-1";
 /** The bytes of a proposal account: kind, bump and a body with one abort authority. */
 export const PROPOSAL_SPACE = 2 + 32 + 32 + 8 + 32 + 1 + 32;

@@ -303,7 +303,7 @@ const created = await proposed("createNonce");
   ]);
   assert.match(rows.Public, /^The nonce account, its rent and the group key that owns it/);
   assert.match(rows.Public, /Public link: this fee address pays in public SOL/);
-  assert.equal(rows["Rent kept by the nonce account"], "0.00105664 SOL");
+  assert.equal(rows["Rent kept by the nonce account"], "0.0005356 SOL");
   assert.equal(rows["Network fee"], "0.00001 SOL", "two signatures");
   assert.equal(rows["Fees paid by device 1"], feeAddress(1),
     "the fee address of the proposing device");
@@ -753,7 +753,7 @@ chain.nonce = null;
 const renewed = await proposed("createNonce");
 {
   const rows = rowsOf(renewed);
-  assert.equal(rows["Rent kept by the nonce account"], "0.00105664 SOL");
+  assert.equal(rows["Rent kept by the nonce account"], "0.0005356 SOL");
   assert.equal(rows["Group address"], chain.group.owner);
 }
 await approve(c, ssOf(renewed), 1);
