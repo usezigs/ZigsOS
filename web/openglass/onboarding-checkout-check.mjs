@@ -54,6 +54,7 @@ async function checkStorageRefusal(page, action, calls, clone) {
 async function checkoutJourney(kind, viewport, refuseStorage = false) {
   const expired = kind === "individual-expired";
   const invoice = { id: "a5".repeat(16), kind: "individual", network: "mainnet",
+    route: "zolana-private",
     amountLamports: "100000000", receiver: "Example private destination", status: "pending" };
   const calls = [], nonces = new Set();
   let individualReservation = null, elapsed = 0;
@@ -89,7 +90,7 @@ async function checkoutJourney(kind, viewport, refuseStorage = false) {
           if (individualReservation) {
             assert.deepEqual(command, individualReservation, "reloading reopens the same wallet reservation");
           } else individualReservation = command;
-          if (expired) invoice.expiresAt ??= Date.now() + 120000;
+          invoice.expiresAt ??= Date.now() + (expired ? 120000 : 3600000);
           return route.fulfill({ json: { claim: { status: "payment-pending", priceLamports: invoice.amountLamports }, invoice } });
         }
         case "billing.confirm":

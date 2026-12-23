@@ -1897,4 +1897,4 @@ expiry window, the minimum approval time and the fee caps (5, 6). SOL and Devnet
 | [F], [CIO] | github.com/ZcashFoundation/frost/blob/3ffc19d8f473d5bc4e07ed41bc884bdb42d6c29f/ (frost-ed25519 v2.2.0); crates.io/api/v1/crates/frost-ed25519/2.2.0/dependencies |
 | [AG], [CR] | github.com/anza-xyz/agave/blob/2b9f9302fb049d88a11f100ea25e29ecf8dcf677/ and github.com/anza-xyz/cryptography/blob/3efe73c7395f735f073bd25162cdc2fb4333f570/ |
 | [RFC], [SIMD], [SOL] | rfc-editor.org/rfc/rfc9591.html; github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md (and 0376); solana.com/docs/core/transactions/confirmation |
-| [UNPKG], [ZIP2005] | unpkg.com/@heliuslabs/zolana@0.4.0-alpha/dist/endpoint.js and unpkg.com/@lightprotocol/hasher.rs@0.2.1/?meta and .../dist/browser-slim/es/index_browser_slim.js; ZIP 2005 (Proposed), as PROTOCOL.md section 5 cites it |
+| [UNPKG], [ZIP2005] | unpkg.com/@heliuslabs/zolana@0.4.0-alpha/dist/endpoint.js and unpkg.com/@lightprotocol/hasher.rs@0.2.1/?meta and .../dist/browser-slim/es/index_browser_slim.js; ZIP 2005 (Final), as PROTOCOL.md section 5 cites it |

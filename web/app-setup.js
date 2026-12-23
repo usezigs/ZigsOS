@@ -966,8 +966,8 @@ function mismatchPart() {
         onclick: () => once("stop:" + gid, stopSetup) }, "Stop setup")));
 }
 
-const NOT_ZIP2005 = "This wallet is not built to ZIP 2005. Funds cannot be recovered if quantum "
-  + "computers break today's keys. Do you want to join with this device?";
+const NOT_ZIP2005 = "This legacy wallet lacks the ZIP 2005 key needed for future quantum recovery. "
+  + "Do you want to join with this device?";
 
 // A chat app browser or a private window can lose the key share, so the card says where to open
 // the link before the seat is taken.

@@ -36,6 +36,8 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   plain-worker
   cf/test/card-staging-preflight cf/test/gate cf/test/plans cf/test/business-operations cf/test/relay-write-auth cf/test/sol-execution-runtime
   sol-nonce-tabs nonce-locks no-storage sync-pause
+  audit-tests/pq-bonsai scripts/pq-approvals.test scripts/pq-ironwood.test scripts/pq-restore.test scripts/pq-rehearsal.test scripts/pq-watch.test
+  scripts/pq-backup.test scripts/pq-bundle.test scripts/pq-export.test scripts/pq-fees.test
   audit-tests/stale-keystore-save audit-tests/final-transaction-binding audit-tests/solana-message-mutations
   solspike/test/pool-run.test solspike/test/policy.test solspike/test/plain-equiv.test
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"

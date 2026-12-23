@@ -93,7 +93,7 @@ A wallet document has a `version` field.
 
 - **Version 3** is the ceremony below with signed writes (section 15). All new wallets use it.
 - **Version 2** is the ceremony below, without signed writes. The signers agree on a secret `sk`,
-  and the wallet keys follow from it as ZIP 2005 (Proposed) specifies.
+  and the wallet keys follow from it as ZIP 2005 specifies.
 - **Version 1** has no `version` field. An older app made it. The creator's device chose `nk` and
   `rivk`, and there is no `qsk`. Version 1 wallets keep working with the old flow (section 4.3).
 - **Any other value.** The app does not know it. It refuses to run the setup and shows a message.
@@ -266,7 +266,7 @@ An Ironwood full viewing key has three parts: `ak`, `nk` and `rivk`.
 
 - `ak`, the spend validating key, is set to the FROST group key. Only a threshold of signers can
   authorize a spend.
-- **Version 2.** Every signer computes `nk` and `rivk` from `sk`. ZIP 2005 (Proposed) defines them
+- **Version 2.** Every signer computes `nk` and `rivk` from `sk`. ZIP 2005 defines them
   for FROST with `use_qsk = true`:
   - `nk = ToBase(PRF^expand_sk([0x07]))`
   - `qsk` = the first 32 bytes of `PRF^expand_sk([0x0C])`
@@ -915,10 +915,9 @@ the web, on iPhone and on Mac at the same time.
 **Limits**
 
 - Not audited.
-- A wallet of version 2 or 3 is built to ZIP 2005 (Proposed) so that funds can be recovered if
-  quantum computers break today's keys. The ZIP is not final, and the Recovery Protocol does not
-  exist yet. If the ZIP changes before it is final, a wallet that follows the current text may
-  need to move its funds.
+- Version 2 and 3 wallets use [ZIP 2005](https://zips.z.cash/zip-2005) key derivation.
+  The Ironwood note format is active. Recovering into a future post-quantum pool
+  still requires a separate protocol and network upgrade.
 - Every signer holds `qsk`. As ZIP 2005 says, a quantum attacker who has `qsk` may steal the
   funds. So under a quantum attacker, one signer or one stolen backup with its passphrase could
   take the funds. Move the funds to a post-quantum protocol when one exists.

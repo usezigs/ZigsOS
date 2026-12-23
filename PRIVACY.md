@@ -1058,8 +1058,8 @@ the passkey guards the key share instead. The lock is opt-in.
 
 - A threshold of signers who agree can move the funds. That is the rule they chose.
 - **Quantum recoverability gives every signer `qsk`.** A wallet of version 2 or 3 is built to ZIP
-  2005 (Proposed). So the funds can be recovered if quantum computers break today's keys. For
-  this, every signer holds the same secret `qsk`. It is computed from the secret `sk` that the
+  2005. Future recovery depends on a separate network upgrade. Every signer holds
+  the same secret `qsk`. It is computed from the secret `sk` that the
   signers agreed on. As ZIP 2005 says, a quantum attacker who has `qsk` may steal the funds. Under
   a quantum attacker, one signer, or one stolen key share backup with its passphrase, could take
   the funds. Today the spend still needs a threshold of signers. The backup of a version 2 or 3

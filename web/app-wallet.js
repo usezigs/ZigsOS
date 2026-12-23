@@ -2203,8 +2203,8 @@ function walletFacts() {
       el("span", { class: "preference-value" }, seatIds().filter((i) => state.seats[i]).length + " of " + state.g.n)),
     settingsRow("Address checks", "Devices that checked the wallet address, separate from enrollment.", checkedBadge()),
   groupVersion() === 1 ? el("p", { class: "small muted" },
-    "This wallet was made before quantum recoverability (ZIP 2005). To get it, move the funds "
-    + "to a new wallet with Change devices.") : null];
+    "This legacy wallet lacks the ZIP 2005 recovery key. Updating Zigs won’t change that. "
+    + "Use Change devices to review moving your ZEC to a new wallet.") : null];
 }
 
 function technicalFacts() {
@@ -2213,8 +2213,9 @@ function technicalFacts() {
     el("dt", {}, "Created at block"), el("dd", { class: "mono" }, fmtInt(w.birthday)),
     el("dt", {}, "Wallet key"), el("dd", { class: "hex" }, w.group_verifying_key),
     usesV2(groupVersion()) ? [el("dt", {}, "Key setup"),
-      el("dd", {}, "Built to ZIP 2005 (Proposed) so that funds can be recovered if quantum "
-        + "computers break today's keys.")] : null,
+      el("dd", {}, "This wallet version uses ZIP 2005 for Ironwood. Future recovery depends on "
+        + "a network upgrade. Keep every device and backup safe. Today’s approval rule "
+        + "may not protect a future recovery.")] : null,
     signedMode(state.gid) ? [el("dt", {}, "Signed writes"), el("dd", {}, "Each device signs the "
       + "documents that matter, such as approvals and results, and Zigs ignores such a document "
       + "without a valid signature. The wallet document has no signature, so anyone who has the "
