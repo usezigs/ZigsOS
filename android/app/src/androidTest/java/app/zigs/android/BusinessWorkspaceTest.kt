@@ -29,6 +29,15 @@ import org.junit.runner.RunWith
 class BusinessWorkspaceTest {
     private val worker = "http://127.0.0.1:18791/".toHttpUrl()
     private val fixture = "http://127.0.0.1:18792/"
+    private val billingNetwork = when (InstrumentationRegistry.getArguments().getString("businessFixtureNetwork")) {
+        null, "mainnet" -> BusinessBillingNetwork.Mainnet
+        "devnet" -> BusinessBillingNetwork.Devnet
+        else -> error("Unknown Business fixture network")
+    }
+    private val otherNetwork = when (billingNetwork) {
+        BusinessBillingNetwork.Mainnet -> BusinessBillingNetwork.Devnet
+        BusinessBillingNetwork.Devnet -> BusinessBillingNetwork.Mainnet
+    }
     private val firstWallet = "1".repeat(20)
     private val client = OkHttpClient()
 
@@ -152,9 +161,10 @@ class BusinessWorkspaceTest {
             assertEquals(503, lost.status)
             val invoice = checkNotNull(checkout.request(null).invoice)
             assertEquals(wallet, invoice.terms.wallet)
-            assertEquals("200000000", invoice.store().text("amountLamports"))
+            assertEquals(billingNetwork, invoice.terms.network)
+            assertEquals("1000000000", invoice.store().text("amountLamports"))
             assertEquals(invoice, WalletPro(service, library, wallet).open().invoice)
-            runCatching { WalletPlanInvoice.read(invoice.store().put("receiver", "solana-mainnet:" + "ff".repeat(99)),
+            runCatching { WalletPlanInvoice.read(invoice.store().put("receiver", "solana-${billingNetwork.wire}:" + "ff".repeat(99)),
                 wallet, library.messagingPlanIdentity().publicKey) }.onSuccess { error("Destination change accepted") }
             val pending = checkout.check(invoice.terms.id, "synthetic-still-pending")
             assertEquals(BusinessReceiptStatus.Pending, pending.receipt)
@@ -307,15 +317,15 @@ class BusinessWorkspaceTest {
             assertEquals(webAdmin.getString("id"), invoice.terms.actor)
             val retry = admin.requestInvoice(first)
             assertEquals(invoice.id, retry.billing?.invoice?.id)
-            assertEquals(BusinessBillingNetwork.Mainnet, invoice.terms.network)
+            assertEquals(billingNetwork, invoice.terms.network)
             assertTrue(invoice.canPay())
             assertEquals(firstId, invoice.terms.scope)
             val other = admin.requestInvoice(second)
             val otherInvoice = checkNotNull(other.billing?.invoice)
 
             val wrongAmount = invoice.store().put("amountLamports", "2")
-            val wrongNetwork = invoice.store().put("network", "devnet")
-            val wrongReceiver = invoice.store().put("receiver", "solana-mainnet:" + "ff".repeat(99))
+            val wrongNetwork = invoice.store().put("network", otherNetwork.wire)
+            val wrongReceiver = invoice.store().put("receiver", "solana-${billingNetwork.wire}:" + "ff".repeat(99))
             for (row in listOf(wrongAmount, wrongNetwork, wrongReceiver)) {
                 assertThrows(BusinessServiceError::class.java) { BusinessInvoice.read(row, firstId) }
             }
@@ -667,7 +677,7 @@ class BusinessWorkspaceTest {
             val first = admin.select(created, scope.id, BusinessSection.Recipients, firstWallet)
             val destination = BusinessDestination("Supplier", BusinessPaymentRoute.ZecShielded,
                 "u1" + "q".repeat(70), RecipientVisibility.Business)
-            val wrongNetwork = destination.copy(route = BusinessPaymentRoute.SolPrivate, address = "solana-devnet:" + "ab".repeat(99))
+            val wrongNetwork = destination.copy(route = BusinessPaymentRoute.SolPrivate, address = "solana-${otherNetwork.wire}:" + "ab".repeat(99))
             val rejectedNetwork = runCatching { admin.proposeRecipient(first, null, wrongNetwork) }.exceptionOrNull() as BusinessServiceError
             assertEquals("invalid_destination", rejectedNetwork.code)
             assertEquals(null, library.businessProfile(service.origin)?.recipientChange(scope.id, firstWallet))
@@ -718,7 +728,7 @@ class BusinessWorkspaceTest {
             val accepted = reviewer.accept(reviewer.open(), BusinessInvitation.parse("#$fragment"))
             val approvedArea = reopened.select(team, scope.id, BusinessSection.Recipients, firstWallet)
             val approved = checkNotNull(approvedArea.recipientBook).entries.single()
-            val updated = destination.copy(route = BusinessPaymentRoute.SolPrivate, address = "solana-mainnet:" + "cd".repeat(99))
+            val updated = destination.copy(route = BusinessPaymentRoute.SolPrivate, address = "solana-${billingNetwork.wire}:" + "cd".repeat(99))
             val edit = reopened.proposeRecipient(approvedArea, approved, updated)
             val oldReview = reviewer.select(accepted, scope.id, BusinessSection.Recipients, firstWallet)
             val oldRecord = checkNotNull(oldReview.recipientBook).entries.single()
@@ -819,7 +829,7 @@ class BusinessWorkspaceTest {
             val public = BusinessBatchEntry("Public route", BusinessPaymentRoute.SolPublic, "A".repeat(32), "1")
             assertTrue(runCatching { reopened.saveBatch(payroll, null, BusinessBatchKind.Payroll,
                 BusinessBatchInput("Unacceptable payroll", listOf(public))) }.isFailure)
-            val private = BusinessBatchEntry("Private route", BusinessPaymentRoute.SolPrivate, "solana-mainnet:" + "ab".repeat(99), "0.001")
+            val private = BusinessBatchEntry("Private route", BusinessPaymentRoute.SolPrivate, "solana-${billingNetwork.wire}:" + "ab".repeat(99), "0.001")
             val payrollDraft = reopened.saveBatch(payroll, null, BusinessBatchKind.Payroll, BusinessBatchInput("Example pay run", listOf(private)))
             val queuedPayroll = reopened.queueBatch(reopened.reviewBatch(payrollDraft))
             val payRun = checkNotNull(queuedPayroll.batches?.selected)
@@ -1027,7 +1037,9 @@ class BusinessWorkspaceTest {
 
             val soon = BusinessScheduleTerms(template.id, nowMillis() + 3_000, BusinessScheduleCadence.Daily)
             val createdSoon = reopened.saveSchedule(cancelled, soon)
-            val originalSoon = checkNotNull(createdSoon.batches?.schedules).rows.first()
+            val originalSoon = checkNotNull(createdSoon.batches?.schedules).rows.single {
+                it.intent == soon.fingerprint(scope.member.id, firstWallet)
+            }
             val afterAlarm = withTimeout(15_000) {
                 var refreshed = reopened.openSchedules(createdSoon)
                 while (refreshed.batches?.schedules?.rows?.firstOrNull { it.id == originalSoon.id }?.periods != 1L) {
@@ -1052,10 +1064,20 @@ class BusinessWorkspaceTest {
 
             val manualTerms = BusinessScheduleTerms(template.id, nowMillis() + 3_000, BusinessScheduleCadence.Weekly)
             val beforeManual = reopened.saveSchedule(afterAlarm, manualTerms)
-            val manualSchedule = checkNotNull(beforeManual.batches?.schedules).rows.first()
+            val manualSchedule = checkNotNull(beforeManual.batches?.schedules).rows.single {
+                it.intent == manualTerms.fingerprint(scope.member.id, firstWallet)
+            }
             control("hold-schedule-alarm", doc("scope" to scope.id))
             delay((manualTerms.firstAt - nowMillis()).coerceAtLeast(0) + 100)
-            val manual = checkNotNull(reopened.runSchedule(beforeManual, manualSchedule).batches?.selected)
+            // The Worker and emulator clocks can cross the due time on different ticks.
+            val manual = withTimeout(15_000) {
+                var draft = reopened.runSchedule(beforeManual, manualSchedule).batches?.selected
+                while (draft == null) {
+                    delay(200)
+                    draft = reopened.runSchedule(beforeManual, manualSchedule).batches?.selected
+                }
+                checkNotNull(draft)
+            }
             assertEquals(manualSchedule.batchFor(manualTerms.firstAt), manual.id)
             assertEquals("draft", manual.status)
             assertEquals(manual, reopened.runSchedule(beforeManual, manualSchedule).batches?.selected)

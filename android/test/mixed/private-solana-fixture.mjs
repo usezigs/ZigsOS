@@ -465,7 +465,7 @@ export function privateSolanaFixture(network, paymentBinary) {
     if (method === "getAccountInfo" && params[0] === "CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr" &&
         params[1].dataSlice?.offset === 4 && params[1].dataSlice?.length === 8) {
       const data = Buffer.alloc(8);
-      const expected = cluster === "mainnet" ? 467_127_839n : 520_179_383n;
+      const expected = cluster === "mainnet" ? 484_623_741n : 535_904_913n;
       data.writeBigUInt64LE(expected + (state === "changed-prover" ? 1n : 0n));
       return encode({ jsonrpc: "2.0", id, result: { context: { slot: 1 }, value: {
         executable: false, owner: loader, data: [data.toString("base64"), "base64"], lamports: 1,

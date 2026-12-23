@@ -169,6 +169,24 @@ pub fn create(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -
     Ok(())
 }
 
+/// The pinned interface decodes exactly through the last tree context. Accept
+/// either that complete legacy encoding or one v0.10 secp256k1 trailer. Only the
+/// approval view excludes the trailer. Both execute paths forward the original
+/// data to the pool, which verifies the signature and enforces its presence.
+fn parse_transact(data: &[u8]) -> Result<(TransactIxDataRef<'_>, &[u8]), ProgramError> {
+    if let Ok(parsed) = TransactIxDataRef::parse_with_external_data_prefix(data) {
+        return Ok(parsed);
+    }
+    const TRAILER_LEN: usize = 1 + 64 + 1; // scheme, compact signature, recovery ID
+    let end = data.len().checked_sub(TRAILER_LEN).ok_or(MultisigError::UnsupportedTransact)?;
+    let (body, trailer) = data.split_at(end);
+    if trailer[0] != 0 || trailer[TRAILER_LEN - 1] > 1 {
+        return Err(MultisigError::UnsupportedTransact.into());
+    }
+    TransactIxDataRef::parse_with_external_data_prefix(body)
+        .map_err(|_| MultisigError::UnsupportedTransact.into())
+}
+
 /// The transact must be a default-ring transfer with inline owner tags. Its only interface
 /// transfers are SOL withdrawals: no deposit and no SPL leg.
 fn check_transact_shape(ix: &TransactIxDataRef) -> ProgramResult {
@@ -308,8 +326,7 @@ pub fn execute(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) 
         proposal.body,
     )?;
     check_approval(sysvar, &proposal.multisig_pubkey, &digest)?;
-    let (ix, prefix) = TransactIxDataRef::parse_with_external_data_prefix(data)
-        .map_err(|_| MultisigError::UnsupportedTransact)?;
+    let (ix, prefix) = parse_transact(data)?;
     check_transact_shape(&ix)?;
     let (owner_address, bump) = owner_address(program_id, &proposal.multisig_pubkey);
     if owner.address() != &owner_address {
@@ -480,8 +497,47 @@ mod tests {
     }
 
     fn shape_of(data: &[u8]) -> ProgramResult {
-        let (ix, _) = TransactIxDataRef::parse_with_external_data_prefix(data).expect("parse");
+        let (ix, _) = parse_transact(data)?;
         check_transact_shape(&ix)
+    }
+
+    #[test]
+    fn attestation_keeps_the_legacy_authorization_view() {
+        let legacy = transact_bytes(CircuitId::ConfidentialSigner(1, 2, 1));
+        let (original, prefix) = parse_transact(&legacy).unwrap();
+        for recovery in [0, 1] {
+            let mut wire = legacy.clone();
+            wire.push(0);
+            wire.extend_from_slice(&[0x5a; 64]);
+            wire.push(recovery);
+            let (ix, external) = parse_transact(&wire).unwrap();
+            assert_eq!(external, prefix);
+            assert_eq!(ix.private_tx_hash, original.private_tx_hash);
+            assert_eq!(ix.tree_contexts.len(), original.tree_contexts.len());
+            assert_eq!(shape_of(&wire), Ok(()));
+        }
+    }
+
+    #[test]
+    fn rejects_noncanonical_attestation_or_malformed_body() {
+        let legacy = transact_bytes(CircuitId::ConfidentialSigner(1, 2, 1));
+        let mut wire = legacy.clone();
+        wire.extend_from_slice(&[0; 66]);
+        for end in legacy.len() + 1..wire.len() {
+            assert!(parse_transact(&wire[..end]).is_err());
+        }
+        wire[legacy.len()] = 1;
+        assert!(parse_transact(&wire).is_err());
+        wire[legacy.len()] = 0;
+        *wire.last_mut().unwrap() = 2;
+        assert!(parse_transact(&wire).is_err());
+        *wire.last_mut().unwrap() = 0;
+        wire.push(0);
+        assert!(parse_transact(&wire).is_err());
+        wire.extend_from_slice(&[0; 65]);
+        assert!(parse_transact(&wire).is_err());
+        assert!(parse_transact(&[0; 66]).is_err());
+        assert!(parse_transact(&[]).is_err());
     }
 
     /// The circuit as the pool reads it: a `u16` tag, then inputs, outputs and public slots.

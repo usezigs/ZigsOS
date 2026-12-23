@@ -485,6 +485,7 @@ impl Fixture {
                         tree_index: 0,
                     })
                     .collect(),
+                attestation: None,
                 tree_contexts: vec![TreeContext {
                     utxo_root_index: 0,
                     nullifier_root_index: 0,

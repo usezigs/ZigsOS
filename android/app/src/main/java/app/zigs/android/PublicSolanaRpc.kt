@@ -63,7 +63,7 @@ internal class PublicSolanaRpc(private val client: OkHttpClient, private val url
         val genesis = verifyPrivatePrograms(mode)
         // These are the web prover’s pinned pool ProgramData and deployment slots.
         val programData = "CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr"
-        val pinnedSlot = if (mode == SolanaSetupMode.PrivateMainnet) 467_127_839L else 520_179_383L
+        val pinnedSlot = if (mode == SolanaSetupMode.PrivateMainnet) 484_623_741L else 535_904_913L
         val options = doc("commitment" to "confirmed", "encoding" to "base64",
             "dataSlice" to doc("offset" to 4, "length" to 8))
         val reply = objectResult("getAccountInfo", JSONArray().put(programData).put(options))

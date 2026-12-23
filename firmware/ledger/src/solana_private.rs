@@ -228,6 +228,7 @@ pub(crate) mod tests {
             legs: vec![],
             data_hash: None,
             ring_data_hash: None,
+            attestation: None,
             outputs: [4, 5]
                 .into_iter()
                 .map(|seed| Output {

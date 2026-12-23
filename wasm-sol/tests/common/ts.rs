@@ -189,6 +189,7 @@ pub fn transact_of(v: &Vector) -> Transact {
         private_tx_hash: field(77),
         proof: [0; 192],
         inputs,
+        attestation: None,
         tree_contexts: vec![TreeContext {
             utxo_root_index: 0,
             nullifier_root_index: 0,

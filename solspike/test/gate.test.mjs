@@ -303,7 +303,7 @@ test("C25 baseline.sh stops on a web test that is neither a test nor a helper", 
   try {
     const res = runBaselineSh(LINE.replace("%s", "0"));
     assert.equal(res.code, 2, res.out);
-    assert.match(res.out, /web\/test\/sol-new\.mjs is neither in TESTS nor in HELPERS/);
+    assert.match(res.out, /web\/test\/sol-new\.mjs is missing from TESTS, HELPERS and BROWSER/);
   } finally {
     unlinkSync(stray);
   }

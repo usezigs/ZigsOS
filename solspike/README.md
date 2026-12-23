@@ -151,3 +151,42 @@ What each step takes from the funder (Devnet only; each transfer also costs 5,00
 Each proposal account costs its proposer 1,356,360 lamports of rent, which comes back at the
 execute. Each execute costs its fee address about 10,000 lamports. A payment needs nullifier PDA
 rent in the tree of the pool: a tree at its rent minimum refuses a spend (custom error 7044).
+
+## Privacy Rings v0.10 compatibility check
+
+The [v0.10 alpha release](https://github.com/helius-labs/privacy-rings/releases/tag/ts-sdk-v0.10.0-alpha)
+is an offline candidate. The normal build and shipped SDK remain pinned. Use Node 26,
+install the solspike dependencies, and point ZOLANA_REPO at a separate clean checkout
+of tag ts-sdk-v0.10.0-alpha with its npm dependencies installed. From the Zigs root run
+
+```sh
+node solspike/test/build-candidate.test.mjs
+node solspike/test/spr-candidate.test.mjs
+node solspike/test/privacy-guard.test.mjs
+node solspike/test/spr-attestation.test.mjs
+node solspike/test/spr-wasm.test.mjs
+```
+
+To keep a candidate bundle for inspection, run
+`node solspike/build.mjs --candidate-v010`. Each build gets a fresh ignored directory
+under solspike/.state. The candidate omits wallet hasher WASM. The separate on-device
+prover still uses WASM. The TEE verification stub remains in place and the wallet
+must never route proof inputs to a hosted prover.
+
+The candidate tests exercise offline preparation, SOL transfers, USDC withdrawals
+and rebuilding approval data. The JavaScript and Rust parsers support legacy
+transactions and one optional 66-byte trailer with scheme tag 0, a 64-byte
+compact signature and recovery ID 0 or 1. They validate the encoding. The pool
+verifies the signature and decides when attestations are mandatory. Synthetic
+test signatures exercise serialization and approval checks only.
+
+The Rust checker records the external-data boundary before writing the private
+transaction hash. The approval program parses the legacy body while forwarding
+all instruction bytes to the pool. Rebuild the checker with `sh wasm-sol/build.sh`
+after editing Rust and run the browser checker test above. The approval program
+source changes require a separate SBF build, review, deployment and pin checks.
+
+Before enabling the new SDK, obtain the supported on-device proving path and
+enforcement dates from Helius. Test valid signed proofs, transaction size and
+approval replay on disposable devnet wallets. Verify the active pool, program
+pins, policy and fees before rollout. Keep remote proving disabled.

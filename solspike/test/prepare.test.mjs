@@ -66,6 +66,32 @@ function landedMessages() {
   step("the transact data of both landed messages is cut, read and parsed to the last byte");
 }
 
+async function attestations() {
+  const data = cutTransact(message(LANDED[0][0]), RETIRED_POOL);
+  const legacy = parseTransact(data);
+  const commitment = await commitmentOf(data, null);
+  const suffix = new Uint8Array(66).fill(4);
+  suffix[0] = 0;
+  const wire = (...tail) => Uint8Array.from([...data, ...tail]);
+  for (const id of [0, 1]) {
+    suffix[65] = id;
+    const signed = wire(...suffix);
+    const { attestation, ...body } = parseTransact(signed);
+    assert.deepEqual(body, legacy);
+    assert.equal(await commitmentOf(signed, null), commitment);
+    signed.fill(0);
+    assert.deepEqual(attestation, { kind: "secp256k1", signature: suffix.slice(1) });
+  }
+  for (let n = 1; n < suffix.length; n++) {
+    assert.throws(() => parseTransact(wire(...suffix.slice(0, n))), /bytes follow/);
+  }
+  assert.throws(() => parseTransact(wire(1, ...suffix.slice(1))), /scheme/);
+  assert.throws(() => parseTransact(wire(...suffix.slice(0, 65), 2)), /recovery/);
+  assert.throws(() => parseTransact(wire(...suffix, 0)), /bytes follow/);
+  assert.throws(() => parseTransact(wire(...suffix, ...suffix)), /bytes follow/);
+  step("v0.10 attestations preserve approval terms and reject malformed suffixes");
+}
+
 function refusals() {
   const msg = message("chain-p6a.msg");
   const data = cutTransact(msg, RETIRED_POOL);
@@ -265,6 +291,7 @@ function plansReadBack() {
 
 landedMessages();
 refusals();
+await attestations();
 plans();
 planRefusals();
 await landedCommitments();

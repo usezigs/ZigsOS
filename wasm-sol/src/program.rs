@@ -306,12 +306,7 @@ pub fn approval_ix_data(group: &Key, signature: &[u8; 64], digest: &[u8; 32]) ->
 /// The bytes of the `transact` data before `private_tx_hash`: the tag and the external-data
 /// prefix that the pool hashes.
 fn external_prefix(tx: &Transact) -> Result<Vec<u8>, String> {
-    let mut all = tx.write()?;
-    let tail = 32 + 5 + 192 + 1 + 33 * tx.inputs.len() + 1 + 4 * tx.tree_contexts.len();
-    let cut = all
-        .len()
-        .checked_sub(tail)
-        .ok_or("the transact data is too short")?;
+    let (mut all, cut) = tx.write_with_prefix_len()?;
     all.truncate(cut);
     Ok(all)
 }

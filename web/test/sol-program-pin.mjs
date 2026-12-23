@@ -70,7 +70,7 @@ function makeRpc(state) {
   };
 }
 
-function validState(cluster, poolSlot = "467127839") {
+function validState(cluster, poolSlot = "484623741") {
   const pin = CLUSTERS[cluster];
   const accounts = new Map([
     [pin.program, {
@@ -106,7 +106,14 @@ function validState(cluster, poolSlot = "467127839") {
 }
 
 // 2. Both clusters pass when live accounts match pins
-for (const [cluster, poolSlot] of [["mainnet", "467127839"], ["devnet", "520179383"]]) {
+for (const [cluster, poolSlot] of [["mainnet", "484623741"], ["devnet", "535904913"]]) {
+  const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const prover = source("../sol/localprover.js");
+  assert.ok(prover.includes(`"${CLUSTERS[cluster].host}": "${poolSlot}"`));
+  const android = source("../../android/app/src/main/java/app/zigs/android/PublicSolanaRpc.kt");
+  const slots = android.replaceAll("_", "").match(/val pinnedSlot = if .*? (\d+)L else (\d+)L/);
+  assert.equal(slots[cluster === "mainnet" ? 1 : 2], poolSlot);
+  if (cluster === "mainnet") assert.ok(source("../private-wallet-wire.js").includes(`!== ${poolSlot}n`));
   const rpc = makeRpc(validState(cluster, poolSlot));
   const res = await verifyApprovalsPin(rpc, cluster);
   assert.equal(res.ok, true);
@@ -114,6 +121,9 @@ for (const [cluster, poolSlot] of [["mainnet", "467127839"], ["devnet", "5201793
   assert.equal(res.text, null);
   const both = await verifyProgramPins(rpc, cluster, poolSlot);
   assert.equal(both.poolSlot, poolSlot);
+  const oldSlot = cluster === "mainnet" ? "467127839" : "520179383";
+  await assert.rejects(() => verifyProgramPins(makeRpc(validState(cluster, oldSlot)), cluster, poolSlot),
+    (err) => err.message === POOL_PIN_CHANGED);
 }
 step("matching mainnet and devnet pins pass verification");
 
@@ -130,7 +140,7 @@ step("matching mainnet and devnet pins pass verification");
   assert.equal(res.ok, false);
   assert.equal(res.slot, "499999999");
   assert.equal(res.text, APPROVALS_CHANGED);
-  await assert.rejects(() => verifyProgramPins(rpc, "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(rpc, "mainnet", "484623741"),
     (err) => err.message === APPROVALS_CHANGED);
   step("changed Zigs approvals deployment slot fails closed");
 }
@@ -151,13 +161,13 @@ step("matching mainnet and devnet pins pass verification");
 
 // 5. Changed ring1G pool deploy slot fails closed
 {
-  const s = validState("mainnet", "467127839");
+  const s = validState("mainnet", "484623741");
   s.accounts.set(POOL_DATA, {
     context: { slot: 500000005n },
     value: { owner: LOADER, executable: false,
       data: [toBase64(programDataBytes("531722052")), "base64"] },
   });
-  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "484623741"),
     (err) => err.message === POOL_PIN_CHANGED);
   step("changed shielded pool deployment slot fails closed");
 }
@@ -166,7 +176,7 @@ step("matching mainnet and devnet pins pass verification");
 {
   const s = validState("mainnet");
   s.genesis = CLUSTERS.devnet.genesis;
-  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "484623741"),
     (err) => err.message === WRONG_CLUSTER);
   step("wrong cluster genesis fails closed");
 }
@@ -179,7 +189,7 @@ step("matching mainnet and devnet pins pass verification");
     value: { owner: LOADER, executable: false,
       data: [toBase64(programDataBytes(CLUSTERS.mainnet.approvalsSlot)), "base64"] },
   });
-  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(s), "mainnet", "484623741"),
     (err) => err.message === PIN_UNAVAILABLE);
   step("stale or conflicting RPC context slot fails closed");
 }
@@ -188,34 +198,34 @@ step("matching mainnet and devnet pins pass verification");
 {
   const down = validState("mainnet");
   down.rpcDown = true;
-  await assert.rejects(() => verifyProgramPins(makeRpc(down), "mainnet", "467127839"));
+  await assert.rejects(() => verifyProgramPins(makeRpc(down), "mainnet", "484623741"));
 
   const notExec = validState("mainnet");
   notExec.accounts.get(CLUSTERS.mainnet.program).value.executable = false;
-  await assert.rejects(() => verifyProgramPins(makeRpc(notExec), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(notExec), "mainnet", "484623741"),
     (err) => err.message === PIN_UNAVAILABLE);
 
   const badOwner = validState("mainnet");
   badOwner.accounts.get(CLUSTERS.mainnet.programData).value.owner =
     "11111111111111111111111111111111";
-  await assert.rejects(() => verifyProgramPins(makeRpc(badOwner), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(badOwner), "mainnet", "484623741"),
     (err) => err.message === PIN_UNAVAILABLE);
 
   const badTag = validState("mainnet");
   badTag.accounts.get(CLUSTERS.mainnet.programData).value.data =
     [toBase64(programDataBytes(CLUSTERS.mainnet.approvalsSlot, 9)), "base64"];
-  await assert.rejects(() => verifyProgramPins(makeRpc(badTag), "mainnet", "467127839"),
+  await assert.rejects(() => verifyProgramPins(makeRpc(badTag), "mainnet", "484623741"),
     (err) => err.message === PIN_UNAVAILABLE);
   step("missing, non-executable, wrong-owner, and malformed loader accounts fail closed");
 }
 
 // 9. Deployment change between review and submission stops submission
 {
-  const s = validState("mainnet", "467127839");
+  const s = validState("mainnet", "484623741");
   const rpc = makeRpc(s);
   let submitted = 0;
   // Review / prepare succeeds against pinned deployment
-  await verifyProgramPins(rpc, "mainnet", "467127839");
+  await verifyProgramPins(rpc, "mainnet", "484623741");
   // On-chain upgrade lands before submission
   s.accounts.set(CLUSTERS.mainnet.programData, {
     context: { slot: 500000100n },
@@ -223,7 +233,7 @@ step("matching mainnet and devnet pins pass verification");
       data: [toBase64(programDataBytes("500000099")), "base64"] },
   });
   await assert.rejects(async () => {
-    await verifyProgramPins(rpc, "mainnet", "467127839");
+    await verifyProgramPins(rpc, "mainnet", "484623741");
     submitted += 1;
   }, (err) => err.message === APPROVALS_CHANGED);
   assert.equal(submitted, 0, "no submission occurs after mid-flow upgrade");

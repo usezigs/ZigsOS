@@ -9,7 +9,7 @@ import { onboardingCue } from "./onboarding-visuals.js";
 import { FREE_INDIVIDUAL_LIMIT, INDIVIDUAL_PRICE_LAMPORTS,
   planPrice as commercialPrice, promotionStatus } from "./wallet-plan-model.js";
 import { launchCounterCard } from "./app-plan-counter-motion.js";
-import { atomic, exactAmount } from "./payment-impact.js";
+import { atomic as invoiceUnits, exactAmount } from "./payment-impact.js";
 import { planServiceClient, planState,
   plansFeatureEnabled, proServiceClient, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
@@ -234,7 +234,7 @@ export function planInvoiceReview(invoice = planState.invoice) {
   const expired = planInvoiceExpired(invoice);
   const complete = scope && payBy && typeof invoice.receiver === "string" && invoice.receiver.trim()
     && typeof invoice.id === "string" && invoice.id.trim() && invoice.route === "zolana-private"
-    && atomic(invoice.amountLamports) > 0n;
+    && invoiceUnits(invoice.amountLamports) > 0n;
   const cutoff = payBy ? el("p", { class: "small muted" }, expired ? "Payment cutoff was " : "Payment must arrive by ",
     el("time", { datetime: payBy.toISOString() }, payBy.toLocaleString([], { year: "numeric", month: "short", day: "numeric",
       hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" })),

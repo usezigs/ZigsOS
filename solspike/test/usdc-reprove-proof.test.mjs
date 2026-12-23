@@ -65,7 +65,7 @@ const slot = ({ amount: value, blinding }, ownerPkHash, dummy = false) => ({
     blinding: '0x' + hex(blinding) },
 });
 
-async function fixture(value = 6_000_000n) {
+export async function fixture(value = 6_000_000n) {
   const input = note(CARD_USDC_MINT, value);
   const wallet = { utxos: () => [input], registry: new sdk.AssetRegistry([[42n, CARD_USDC_MINT]]) };
   const identity = { owner, groupOwner, address, viewing };
@@ -78,7 +78,7 @@ async function fixture(value = 6_000_000n) {
         now: () => now,
   });
   const { externalData } = proofInputs;
-  const instruction = await sdk.transactInstruction({
+  const instructionArgs = {
     payer: feePayer, ownerSigners: [], inputTree: tree, outputTree: tree,
     withdrawal: { kind: 'spl', ...settlement, recipientTokenAccount: settlement.tokenAccount },
     data: {
@@ -92,7 +92,8 @@ async function fixture(value = 6_000_000n) {
         splInterfaceBump: settlement.splInterfaceBump }],
       outputs: externalData.outputs, messages: [],
     },
-  });
+  };
+  const instruction = await sdk.transactInstruction(instructionArgs);
   const ownerField = '0x' + hex(address.ownerHash());
   const body = { blindingSeed: '0x' + hex(proofInputs.blindingSeed), inputs: [slot(input.utxo,
     ownerField)],
@@ -101,7 +102,7 @@ async function fixture(value = 6_000_000n) {
   const request = { payer: syntheticAddress(4), plan, inputIds,
     first: parseTransact(instruction.data),
     usdc: { amount, settlement } };
-  return { data: instruction.data, proofInputs, body, request, wallet, identity };
+  return { instructionArgs, data: instruction.data, proofInputs, body, request, wallet, identity };
 }
 
 test('a full-balance USDC withdrawal can be rebuilt by another seat', async () => {
@@ -120,6 +121,8 @@ test('checks the prepared pool data and reconstructs the same USDC authorization
     splInterfaceBump: settlement.splInterfaceBump };
   const commitment = await usdcCommitmentOf(data, terms);
   assert.equal(commitment, hex(proofInputs.messageHash()));
+  const attested = Uint8Array.from([...data, 0, ...new Uint8Array(64).fill(4), 1]);
+  assert.equal(await usdcCommitmentOf(attested, terms), commitment);
   const rebuilt = rebuildProofInputs(sdk, { tree }, identity, wallet, request);
   assert.equal(hex(rebuilt.messageHash()), commitment);
   assert.equal(rebuilt.outputs[0].asset, CARD_USDC_MINT);

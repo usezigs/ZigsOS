@@ -27,15 +27,36 @@ const proofIds = new Map();
 const enrolledWallets = new Map();
 const walletTestKeys = new Map();
 const expenseSettlements = new Map();
-await build({ entryPoints: [fileURLToPath(new URL("../../../cf/src/index.js", import.meta.url))],
-  outfile: bundle, bundle: true, format: "esm", platform: "browser", target: "es2024",
-  external: ["cloudflare:workers"], logLevel: "silent" });
-
 const fixture = `
+export { default } from "./index.js";
+export * from "./index.js";
+import { WalletPlans } from "./index.js";
+import { PlansLedger } from "./plans-ledger.js";
+import { plansLedgerOptions } from "./plans.js";
+import { verifyBusinessRequest } from "../../web/business-auth.js";
+import { PlanError } from "../../web/wallet-plan-model.js";
+
+// Simulate sales fulfillment only in this isolated Miniflare instance. The
+// real Worker must first authenticate the command, consume its nonce and
+// return the specific sales gate. Never translate another denial.
+const fixtureSales = new Set(["business.create", "billing.invoice", "wallet.reserve", "wallet.attach"]);
 export class AndroidBusinessProbe extends WalletPlans {
   async fetch(req) {
     const command = req.method === "POST" ? await req.clone().json().catch(() => null) : null;
-    const reply = await super.fetch(req);
+    const sales = fixtureSales.has(command?.type) ? req.clone() : null;
+    let reply = await super.fetch(req);
+    if (sales && reply.status === 403 && (await reply.clone().json()).error?.code === "contact_sales") {
+      const scope = sales.headers.get("x-zigs-plans-scope");
+      if (!/^[a-f0-9]{32}$/.test(scope)) return reply;
+      const { actor } = await verifyBusinessRequest(sales, await sales.text());
+      const ledger = new PlansLedger(this.ctx.storage, this.env, { ...plansLedgerOptions(this.env, scope), scope });
+      try {
+        reply = Response.json(await ledger.run(command, actor));
+      } catch (error) {
+        if (!(error instanceof PlanError)) throw error;
+        return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status });
+      }
+    }
     if (reply.ok && command?.type === "wallet.attach" &&
         await this.ctx.storage.get("fixture-drop-attach") === command.walletId) {
       await this.ctx.storage.delete("fixture-drop-attach");
@@ -183,8 +204,12 @@ export class AndroidBusinessProbe extends WalletPlans {
   }
 }
 `;
+await build({ stdin: { contents: fixture, resolveDir: fileURLToPath(new URL("../../../cf/src/", import.meta.url)) },
+  outfile: bundle, bundle: true, format: "esm", platform: "browser", target: "es2024",
+  external: ["cloudflare:workers"], logLevel: "silent" });
+
 const options = convertV4MiniflareOptions({
-  script: readFileSync(bundle, "utf8") + fixture, modules: true, host: "127.0.0.1", port: 18791,
+  script: readFileSync(bundle, "utf8"), modules: true, host: "127.0.0.1", port: 18791,
   compatibilityDate: "2026-09-15", log: new Log(LogLevel.NONE),
   bindings: { PLANS_ENABLED: "1", DEV_NO_AUTH: "1", BUSINESS_FEATURES_READY: "1",
     ZOLANA_BILLING_RECEIVER: billingReceiver, ...(fixtureNetwork === "devnet" ? { PLANS_TEST_NETWORK: "devnet" } : {}) },

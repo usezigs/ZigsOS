@@ -130,6 +130,17 @@ fn the_commitment_of_the_landed_transact_data_is_the_commitment_of_the_body() {
             body.commitment,
             "{name}"
         );
+        let mut wire = t.transact.clone();
+        wire.push(0);
+        wire.extend_from_slice(&[4; 64]);
+        wire.push(1);
+        let signed = transact::parse(&wire).unwrap();
+        assert_eq!(signed.write().unwrap(), wire);
+        assert_eq!(
+            commitment(&signed.private_tx_hash, &signed, &[]).unwrap(),
+            body.commitment,
+            "{name}: attestation changed the approval"
+        );
         assert_eq!(
             tx.expiry, body.expiry,
             "{name}: the pool expiry is the body expiry"

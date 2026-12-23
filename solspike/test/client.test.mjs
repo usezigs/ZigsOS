@@ -36,6 +36,8 @@ async function answers() {
   assert.deepEqual([worker.url, worker.options], ["/sol/worker.js", { type: "module" }]);
   const first = client.call("sync");
   const second = client.call("send", { tx: "AQID" });
+  // call() awaits worker readiness before dispatch, even in a normal session.
+  await Promise.resolve();
   assert.deepEqual(worker.sent, [
     { id: 1, cmd: "sync", args: {} },
     { id: 2, cmd: "send", args: { tx: "AQID" } },

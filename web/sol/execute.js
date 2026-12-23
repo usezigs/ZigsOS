@@ -12,6 +12,7 @@
 // A sealed browser record keeps a submitted transaction identifiable after reload.
 // Only finalized failure of that exact transaction can release it for another try.
 // A missing or changed proposal account does not establish the outcome of an approved payment.
+import { attestationRefusal } from "./spr-attestation.js";
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
 import { feeOf, feeProblem, poorFeeText, readyFee } from "./fee.js";
@@ -201,6 +202,8 @@ async function signedExecute(c, worker, ss, { seat, isCurrent }) {
 
 /** Why a test run of the execute failed, as a text for the page. */
 function refusalOf(c, sim, seat, tokenWithdrawal) {
+  const why = attestationRefusal(sim);
+  if (why) return why;
   if (STALE_ROOT.test(sim.err)) {
     if (tokenWithdrawal) return "The pool could not verify the rebuilt USDC proof. "
       + "The approval is still saved.";

@@ -10,13 +10,13 @@ import { KEY_DIGESTS } from "/sol/prover/key-digests.js";
 export const KEY_FOLDER = "https://d3gbdb0egjwcw9.cloudfront.net/proving-keys/78751f5d1c591777/";
 /**
  * The ProgramData account of the pool program ring1G (the same address on both clusters) and the
- * slot of its deploy, by Helius host (ZOLANA.md, zolana-v1.md 0.1). A pool upgrade changes the
+ * deploy slot by Helius host (docs/reviews/spr-v010-readiness.md). A pool upgrade changes the
  * slot. The page checks the slot before it turns local proving on.
  */
 export const POOL_DATA = "CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr";
 export const POOL_SLOTS = {
-  "devnet.helius-rpc.com": "520179383",
-  "mainnet.helius-rpc.com": "467127839",
+  "devnet.helius-rpc.com": "535904913",
+  "mainnet.helius-rpc.com": "484623741",
 };
 const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 // The circuits of our payments: N inputs to 2 outputs (transfer.js COUNTS).
