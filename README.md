@@ -34,9 +34,17 @@ npm ci --prefix web --no-audit --no-fund
 npm run build --prefix web
 ```
 
-## What’s in this snapshot
+## Development history
 
-This is a fresh export. It omits previous Git history, internal review records, deployment configuration, live transaction captures and design workspaces. Some integration or historical comparison tests reference those resources. The app’s source links point to this repository. Historical design notes describe the feature set at the time of writing. Consult the current code and [security status](SECURITY.md) before relying on them.
+[Browse the 986 reconstructed commits](https://github.com/usezigs/ZigsOS/commits/development-history/) leading to the December 23, 2026 source snapshot. The import preserves the order of parents for all 241 merges. Each original commit has a public counterpart, including revisions with no visible file changes after filtering.
+
+We replaced author and committer identities, preserved UTC calendar dates, and assigned synthetic times within each day to retain ordering. We removed message bodies, trailers and signatures. Some subjects were rewritten. Commit IDs differ from the originals. The dates describe development, not the date of public release.
+
+We omitted internal reviews, deployment settings, live transaction captures and private workspaces. Historical revisions may depend on omitted resources. The last imported commit matches the original public `snapshot` file for file. To verify that comparison in a full clone, run the following command and check for an exit status of zero.
+
+```sh
+git diff --exit-code origin/snapshot 45083a82053f49353d339b3e95431c56daeab923
+```
 
 For feedback, please include a file path and a reproducible example using synthetic data. Report security issues privately.
 
