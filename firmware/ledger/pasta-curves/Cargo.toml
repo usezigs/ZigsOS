@@ -1,0 +1,24 @@
+[package]
+name = "pasta_curves"
+version = "0.6.1"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+upstream = { package = "pasta_curves", git = "https://github.com/zcash/pasta_curves.git", rev = "674bf82910d19fefdcad323d7dd05e8c77baa0bd", default-features = false }
+
+[features]
+# Preserve upstream features and use its bounded-memory square root by default.
+default = ["bits"]
+alloc = ["upstream/alloc"]
+asm = ["upstream/asm"]
+bits = ["upstream/bits"]
+deferred = ["upstream/deferred"]
+glv = ["upstream/glv"]
+gpu = ["upstream/gpu"]
+repr-c = ["upstream/repr-c"]
+serde = ["upstream/serde"]
+sqrt-table = ["upstream/sqrt-table"]
+uninline-portable = ["upstream/uninline-portable"]
+zeroize = ["upstream/zeroize"]

@@ -1,0 +1,135 @@
+/* Receipt presentation only. Opaque financial surfaces use the existing theme tokens. */
+.transaction-receipt {
+  display:grid; gap:var(--section-gap); min-width:0; padding:var(--panel-pad);
+  color:var(--text); background:var(--panel); border:1px solid var(--line-2);
+  border-radius:var(--r); box-shadow:inset 0 1px 0 var(--edge);
+}
+.transaction-receipt>* { min-width:0; }
+.transaction-receipt .review-context { padding-bottom:20px; border-bottom:1px solid var(--line); }
+.transaction-receipt .review-context strong { flex-basis:100%; overflow-wrap:anywhere; }
+.transaction-receipt .pay-status { gap:8px; }
+.transaction-receipt .pay-status h3 { font-size:1.125rem; line-height:1.5; }
+.drawer .transaction-receipt .leaves {
+  padding:0 0 var(--section-gap); border:0; border-bottom:1px solid var(--line);
+  border-radius:0; background:transparent; gap:10px;
+}
+.drawer .transaction-receipt .leaves .money.lg {
+  font:var(--font-review); line-height:1.3; font-variant-numeric:tabular-nums;
+  letter-spacing:var(--tracking-tight); overflow-wrap:anywhere; max-width:100%;
+}
+.transaction-receipt .to-box { padding:0; border:0; border-radius:0; background:transparent; gap:16px; }
+.transaction-receipt .to-box .card-head { align-items:start; flex-wrap:wrap; gap:8px; }
+.transaction-receipt .to-box .badge { white-space:normal; }
+.transaction-receipt .payee-item { display:grid; gap:12px; min-width:0; }
+.transaction-receipt .payee { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.transaction-receipt .payee .hex { line-height:1.8; overflow-wrap:anywhere; }
+.transaction-receipt .payee-end { justify-self:start; }
+.transaction-receipt .money { white-space:normal; overflow-wrap:anywhere; overflow:visible; }
+.transaction-receipt .money .cur { display:inline-block; white-space:nowrap; }
+.transaction-receipt .payee-item>.btn { justify-self:start; }
+.transaction-receipt .review-costs { border-top:1px solid var(--line); padding-top:var(--section-gap); }
+.receipt-execution {
+  display:grid; gap:16px; min-width:0; padding-top:var(--section-gap); border-top:1px solid var(--line);
+}
+.receipt-execution .receipt-identifier { display:grid; gap:12px; min-width:0; margin:0; }
+.receipt-identifier .hex { overflow-wrap:anywhere; line-height:1.8; user-select:all; }
+.receipt-identifier .btn { justify-self:start; max-width:100%; white-space:normal; }
+.receipt-execution .log { overflow-wrap:anywhere; word-break:break-all; }
+.receipt-execution h3 { margin:0; font:var(--font-control); }
+.receipt-explorer { display:grid; justify-items:start; gap:8px; min-width:0; }
+.receipt-explorer .btn { min-height:44px; white-space:normal; }
+.drawer[data-payment-view=record] .review-context {
+  padding-bottom:0; border:0;
+}
+.drawer[data-payment-view=record] .review-context>.wallet-context-label { flex:1 1 10rem; }
+.drawer[data-payment-view=record] .receipt-outcome { display:grid; gap:8px; min-width:0; }
+.drawer[data-payment-view=record] .receipt-outcome .pay-status { margin:0; }
+.drawer[data-payment-view=record] .receipt-outcome .callout { margin:0; }
+.drawer[data-payment-view=record] .transaction-receipt .leaves { padding-bottom:16px; }
+.drawer[data-payment-view=record] .receipt-identifier .btn { min-height:44px; }
+.drawer[data-payment-view=record] .stage-panel :is(.motion-complete-enter,.motion-feedback-enter) { animation:none; }
+.sol-review { background:var(--panel); color:var(--text); min-width:0; }
+.sol-review>.receipt-stage { justify-self:start; white-space:normal; max-width:100%; }
+.sol-review [data-sol=result] { padding-top:20px; border-top:1px solid var(--line); }
+.sol-review [data-sol=result] a { overflow-wrap:anywhere; word-break:break-all; }
+.solana-ledger-entry { display:grid; gap:8px; min-width:0; padding-block:12px; }
+.solana-ledger-entry-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.solana-ledger-entry-heading strong { min-width:0; overflow-wrap:anywhere; }
+.solana-ledger-entry-heading .badge { white-space:normal; }
+.solana-ledger-entry .row-actions > :is(button,a) { min-height:44px; }
+.drawer:has(.transaction-receipt) .stage-panel,
+.drawer:has(.transaction-receipt) .kv { overflow-wrap:anywhere; }
+.drawer:has(.transaction-receipt) .stage-panel .tick { overflow:hidden; }
+.drawer:has(.transaction-receipt) { border-color:var(--glass-rim); box-shadow:var(--shadow-floating); }
+.drawer:has(.transaction-receipt) .drawer-head { background:var(--glass-fallback); }
+.transaction-receipt { border-color:var(--line); position:relative; }
+.transaction-receipt::before { content:""; width:32px; height:2px; background:var(--accent); position:absolute; top:0; left:24px; }
+.transaction-receipt .review-context { gap:6px 10px; }
+.transaction-receipt .privacy-notice { padding:14px; background:var(--sunk); border:0; border-radius:var(--r-md); }
+.transaction-receipt .privacy-notice p { font-size:.8125rem; line-height:1.7; }
+.transaction-receipt .pay-status h3 { font-size:17px; }
+.transaction-receipt .review-costs { font-variant-numeric:tabular-nums; }
+@supports (backdrop-filter:blur(1px)) {
+  .drawer:has(.transaction-receipt) .drawer-head { background:var(--floating-glass); backdrop-filter:blur(12px); }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .drawer:has(.transaction-receipt) .drawer-head { background:var(--glass-fallback); backdrop-filter:none; }
+}
+@media (max-width:480px) {
+  .transaction-receipt { padding:16px; gap:20px; }
+  .drawer:has(.transaction-receipt) .kv { grid-template-columns:minmax(0,1fr)!important; gap:8px; }
+  .receipt-execution .kv dd+dt { margin-top:12px; }
+}
+@media (forced-colors:active) {
+  .transaction-receipt,.sol-review { background:Canvas; color:CanvasText; border-color:CanvasText; }
+}
+
+.drawer.approval-review .review-heading>h2 { justify-self:start; border-radius:2px; }
+.receipt-payment-name {
+  margin:0;
+  color:var(--text);
+  font:var(--font-control);
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+}
+.drawer[data-payment-view=record] .drawer-head { background:var(--sheet); backdrop-filter:none; -webkit-backdrop-filter:none; }
+.drawer[data-payment-view=record] .transaction-receipt .approval-handoff-ledger {
+  padding:18px;
+  border:1px solid var(--line-2);
+  border-radius:var(--r-md);
+  background:var(--sunk);
+}
+.receipt-open-activity { display:flex; justify-content:flex-end; }
+.receipt-open-activity>.btn {
+  gap:9px;
+  text-align:left;
+  white-space:normal;
+}
+.approval-review .receipt-outcome .pay-status[data-outcome-kind=included] {
+  background:color-mix(in srgb, var(--ok) 7%, var(--panel));
+}
+.approval-review .receipt-outcome .outcome-seal--included {
+  color:var(--ok);
+  border:1px solid var(--line-2);
+  border-radius:var(--r-md);
+  background:var(--raised);
+}
+.approval-review .receipt-outcome .outcome-seal--included::before,
+.approval-review .receipt-outcome .outcome-seal--included::after { display:none; }
+.receipt-outcome .outcome-seal.motion-complete-enter {
+  animation:none;
+}
+@media(max-width:480px) {
+  .receipt-open-activity>.btn { width:100%; justify-content:space-between; }
+  .drawer[data-payment-view=record] .transaction-receipt .approval-handoff-ledger { padding:14px; }
+}
+@media(forced-colors:active) {
+  .drawer[data-payment-view=record] :is(.drawer-head,.transaction-receipt .approval-handoff-ledger),
+  .approval-review .receipt-outcome .pay-status[data-outcome-kind=included],
+  .approval-review .receipt-outcome .outcome-seal--included {
+    background:Canvas; color:CanvasText; border-color:CanvasText;
+  }
+}

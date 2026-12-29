@@ -1,0 +1,7 @@
+[profile.release]
+opt-level = "z"
+lto = true
+
+[env]
+# Leave stack room for the curve operations within Flex's 36 KiB application RAM.
+HEAP_SIZE = "flex: 12288"

@@ -1,0 +1,259 @@
+/* Zigs icon craft: consistent small instruments, dimensional objects at larger sizes.
+   Objects are original inline vectors; all material and lighting stay inside their silhouettes. */
+.symbol:not(.icon-object) svg { stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.symbol .icon-relief { display:none; }
+.symbol:not(.icon-object) .icon-body,.symbol:not(.icon-object) .icon-face { stroke:currentColor; }
+/* A fill belongs to a selected control with a closed silhouette. Open glyphs keep
+   an outline, including navigation arrows and send/receive. The icon box stays fixed. */
+.symbol[data-icon] :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) {
+  fill:currentColor; fill-opacity:0; stroke:none;
+  transition:fill-opacity 120ms var(--ease);
+}
+.symbol[data-icon] .ribbon-symbol path,
+.side-item .symbol svg {
+  transition:opacity 120ms var(--ease), transform 180ms var(--ease);
+}
+/* 103: Graphite asset medallions with coloured rim edge */
+#panel-overview .coin-mark[data-asset],
+.coin-mark[data-asset] {
+  display:inline-grid; place-items:center; width:34px; height:34px; border-radius:50%;
+  background:linear-gradient(145deg,#28282d,#151518);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 4px 10px -4px rgba(0,0,0,.55);
+  border:1.5px solid var(--line-2); flex:none;
+}
+#panel-overview .coin-mark[data-asset="zec"],
+.coin-mark[data-asset="zec"] { border-color:#f4b728; }
+#panel-overview .coin-mark[data-asset="sol"],
+.coin-mark[data-asset="sol"] { border-color:#9945ff; }
+#panel-overview .coin-mark[data-asset="usdc"],
+.coin-mark[data-asset="usdc"] { border-color:#2775ca; }
+#panel-overview .coin-mark[data-asset] .symbol,
+#panel-overview .coin-mark[data-asset] svg,
+.coin-mark[data-asset] .symbol,
+.coin-mark[data-asset] svg { width:18px; height:18px; }
+:root[data-theme="light"] #panel-overview .coin-mark[data-asset],
+:root[data-theme="light"] .coin-mark[data-asset] {
+  background:linear-gradient(145deg,#333339,#1d1d22);
+}
+/* 104–110: Purposeful icon micro-motion (reduced-motion safe) */
+@media(prefers-reduced-motion:no-preference) {
+  @media(hover:hover) and (pointer:fine) {
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="send"] svg { transform:translate(2px,-2px); }
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="receive"] svg { transform:translate(-2px,2px); }
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="swap"] svg { transform:translateX(2px); }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="settings"] svg {
+      transform:rotate(30deg);
+      transition:transform 320ms cubic-bezier(.34,1.56,.64,1);
+    }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="activity"] svg { animation:zigs-icon-pulse 520ms var(--ease) 1; }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="restore"] svg { animation:zigs-icon-vault 420ms var(--ease) 1; }
+  }
+  [data-approvals-cleared="true"] .symbol[data-icon="approvals"] svg {
+    animation:zigs-icon-tick 460ms var(--ease) 1;
+  }
+  [data-activity-pulse="true"] .symbol[data-icon="activity"] svg {
+    animation:zigs-icon-pulse 520ms var(--ease) 1;
+  }
+  [data-backup-saved="true"] .symbol[data-icon="restore"] svg {
+    animation:zigs-icon-vault 480ms var(--ease) 1;
+  }
+  #tab-chats[data-unread="true"] .symbol[data-icon="chat"] {
+    position:relative;
+  }
+  #tab-chats[data-unread="true"] .symbol[data-icon="chat"]::after {
+    content:"···"; position:absolute; right:-4px; top:-4px;
+    font:700 10px/1 var(--sans); letter-spacing:1px; color:var(--text);
+    animation:zigs-typing-dots 1.4s ease-in-out infinite;
+  }
+}
+@keyframes zigs-icon-tick { 0% { transform:scale(.84); opacity:.5; } 60% { transform:scale(1.1); opacity:1; } 100% { transform:scale(1); } }
+@keyframes zigs-icon-pulse { 0% { transform:scaleX(1); } 45% { transform:scaleX(1.12) translateX(1px); } 100% { transform:scaleX(1); } }
+@keyframes zigs-icon-vault { 0% { transform:translateY(-2px); } 55% { transform:translateY(2px) scale(.95); } 100% { transform:translateY(0) scale(1); } }
+@keyframes zigs-typing-dots { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+/* 111–115: Copy-to-tick morph, QR snap-in, status chip glyphs, dashed Testnet pill */
+@media(prefers-reduced-motion:no-preference) {
+  :is([data-copy-state="copied"],[data-result="copied"]) .symbol[data-icon="check"] svg {
+    animation:zigs-icon-tick 260ms cubic-bezier(.22,1,.36,1) 1;
+  }
+  .badge.ok::before {
+    animation:zigs-icon-tick 320ms var(--ease) 1;
+  }
+}
+.badge:is(.ok,.warn)::before { width:auto; height:auto; background:none; }
+.badge.ok::before { content:"✓"; font-weight:700; }
+.badge.warn::before { content:"◷"; }
+.dashboard-network[data-network-kind="testnet"] { border-style:dashed; }
+.dashboard-network[data-network-kind="mainnet"] { border-style:solid; }
+.symbol[data-icon] :is(.interface-glyph-body,.sidebar-glyph-body) { stroke-opacity:1; }
+:is([aria-current="page"],[aria-current="location"],[aria-current="true"],[aria-selected="true"],[aria-pressed="true"])
+  .symbol[data-glyph-surface]
+  :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) {
+  fill-opacity:.20;
+}
+#side-nav .sidebar-symbol[data-vault-emblem] svg { width:22px; height:22px; }
+#side-nav [data-sidebar-nav] [data-sidebar-icon] > svg { transform-origin:center; }
+/* Vault emblems share geometry across control and illustration sizes.
+   Only the rear plate moves, keeping the working face anchored. */
+.symbol[data-vault-emblem]:not(.icon-object) .vault-emblem-back {
+  fill:color-mix(in srgb,currentColor 48%,transparent); stroke:currentColor; stroke-width:.5;
+}
+.symbol[data-vault-emblem]:not(.icon-object) .vault-emblem-face {
+  fill:color-mix(in srgb,currentColor 83%,var(--panel)); stroke:currentColor; stroke-width:.55;
+}
+.symbol[data-vault-emblem] .vault-emblem-mark { stroke:var(--panel); stroke-width:1.45; }
+.symbol[data-vault-emblem] .vault-emblem-rim { stroke:var(--text); stroke-width:.7; opacity:0; }
+[aria-current="page"] .symbol[data-vault-emblem] .vault-emblem-rim { opacity:.7; }
+.icon-object[data-vault-emblem] .vault-emblem-back { stroke:#85827b; stroke-width:.22; }
+.icon-object[data-vault-emblem] .vault-emblem-face { stroke:#a29f99; stroke-width:.22; }
+.icon-object[data-vault-emblem] .vault-emblem-mark { stroke:#242424; stroke-width:1.05; }
+.icon-object[data-vault-emblem] .vault-emblem-rim { stroke:#fffefa; opacity:.75; stroke-width:.42; }
+.icon-object[data-vault-emblem] .vault-emblem-engraving { stroke:#343331; opacity:.72; stroke-width:.5; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .side-item .symbol[data-vault-emblem] .vault-emblem-back {
+    transition:transform var(--motion-release) var(--ease);
+  }
+  .side-item .symbol[data-vault-emblem] .vault-emblem-rim {
+    transition:opacity var(--motion-hover) var(--ease);
+  }
+  .side-item:not(:disabled):not([aria-disabled="true"]):is(:active,[data-vault-pressed]) .symbol[data-vault-emblem] .vault-emblem-back {
+    transform:translateY(.7px);
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .side-item:not(:disabled):not([aria-disabled="true"]):hover:not(:active) .symbol[data-vault-emblem] .vault-emblem-back {
+      transform:translate(.35px,-1.25px);
+    }
+    .side-item:not(:disabled):not([aria-disabled="true"]):hover .symbol[data-vault-emblem] .vault-emblem-rim {
+      opacity:.85;
+    }
+  }
+}
+
+.side-item>.symbol { width:28px; height:30px; border:0; border-radius:0;
+  background:none; box-shadow:none; }
+.side .side-item>.symbol svg { width:20px; height:20px; }
+.side-item.active>.symbol,.side-item:hover>.symbol { background:none; border-color:transparent;
+  box-shadow:none; }
+.btn .symbol,.btn.lg .symbol { width:18px; height:18px; }
+.icon-btn .symbol { width:20px; height:20px; }
+
+.icon-object { width:96px; height:96px; color:#000; overflow:visible; }
+.icon-object svg { width:100%; height:100%; overflow:visible;
+  filter:drop-shadow(0 6px 5px #0003); }
+.icon-object .object-part { transform:none; }
+.icon-object .object-line { fill:none; }
+.messages-empty-art,.recipient-empty-art { display:grid; place-items:center;
+  width:112px; height:112px; margin:0 0 16px; padding:0;
+  border:0; border-radius:0; background:none; box-shadow:none; }
+.messages-empty-art>.icon-object,.recipient-empty-art>.icon-object { width:104px; height:104px; }
+.activity-empty-art { display:grid; place-items:center; width:88px; height:88px; }
+.activity-empty-art>.icon-object { width:80px; height:80px; }
+.approval-empty-mark:has(.icon-object) { display:grid; place-items:center; width:88px;
+  height:88px; padding:8px; background:var(--raised); border:1px solid var(--line);
+  box-shadow:none; border-radius:var(--r-md); }
+.approval-empty-mark>.icon-object { width:72px; height:72px; }
+.security-emblem:has(.icon-object) { width:48px; height:48px; padding:0;
+  border:0; background:none; box-shadow:none; border-radius:0; }
+.security-emblem>.icon-object { width:48px; height:48px; }
+.workflow-empty>.empty-illustration:has(.icon-object) { display:grid; place-items:center;
+  width:96px; height:96px; margin:0 auto 12px; border:0; background:none; box-shadow:none; }
+.workflow-empty>.empty-illustration:has(.icon-object)::before { display:none; }
+.workflow-empty>.empty-illustration>.icon-object { visibility:visible; width:96px; height:96px; }
+.launch-card>.icon-object,.lock-card>.icon-object { width:96px; height:96px; margin:0 auto 16px; }
+.security-access-icon>.symbol { width:20px; height:20px; }
+.security-access-chevron>.symbol { width:16px; height:16px; }
+.preference-symbol { display:grid; place-items:center; width:32px; height:32px;
+  flex:0 0 32px; color:var(--muted); }
+.preference-symbol>.symbol { width:20px; height:20px; }
+.btn:has(>.symbol[data-icon=copy]),.btn:has(>.symbol[data-icon=check]) { gap:8px; }
+.recovery-dialog-heading { display:flex; align-items:center; gap:12px; min-width:0; }
+.recovery-dialog-heading>.icon-object { width:56px; height:56px; }
+.recovery-dialog-heading>h2 { margin:0; }
+
+/* Light mode keeps the same material; its silhouette comes from the darker extruded edge. */
+:root[data-theme=light] .icon-object { --object-edge:#e2eeeccc; }
+@media(prefers-color-scheme:light) {
+  :root:not([data-theme=dark]) .icon-object { --object-edge:#e2eeeccc; }
+}
+@media(max-width:600px) {
+  .preference-row:has(>.preference-symbol) { gap:8px; }
+  .preference-symbol { width:24px; flex-basis:24px; }
+  .messages-empty-art,.recipient-empty-art { width:96px; height:96px; }
+  .messages-empty-art>.icon-object,.recipient-empty-art>.icon-object { width:88px; height:88px; }
+}
+@media(forced-colors:active) {
+  .symbol[data-vault-emblem] svg { forced-color-adjust:none; color:CanvasText; }
+  :root .symbol[data-vault-emblem] :is(.vault-emblem-back,.vault-emblem-face) {
+    fill:Canvas; stroke:CanvasText; stroke-width:1;
+  }
+  .symbol[data-vault-emblem] :is(.vault-emblem-mark,.vault-emblem-engraving) { stroke:CanvasText; }
+  .symbol[data-vault-emblem] .vault-emblem-rim { display:none; }
+  .symbol :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) { display:none; }
+  .icon-object svg { filter:none; }
+  .icon-object .object-depth,.icon-object .object-ground { display:none; }
+  .icon-object .object-face { fill:Canvas; stroke:CanvasText; stroke-width:1.5; }
+  .icon-object .object-face[data-material=accent],
+  .icon-object .object-face[data-material=metal] { fill:CanvasText; }
+  .icon-object .object-line { stroke:CanvasText; }
+  .side-item.active>.symbol { color:HighlightText; }
+}
+
+/* Ribbon icons use their parent control's foreground in both themes. */
+.ribbon-icon svg { fill:currentColor; stroke:none; }
+.icon-object.ribbon-icon { color:var(--text); }
+.icon-object.ribbon-icon svg { filter:none; }
+@media (forced-colors:active) { .ribbon-icon { color:CanvasText; } }
+
+/* The shell menu swaps its Ribbon bars for the same close symbol when expanded. */
+.sidebar-glyph-ribbon { transition:opacity var(--motion-hover) var(--ease); }
+.side.menu-open #wallet-menu .sidebar-glyph-ribbon { opacity:0; }
+@media (prefers-reduced-motion:reduce) { .sidebar-glyph-ribbon { transition:none; } }
+
+/* Passkey wait: four corner brackets frame the artwork and one line passes over it. It is drawn
+   only while the device prompt is open, and it never reports a result. */
+.lock-card .icon-object[data-icon="lock"] {
+  transition:filter 420ms var(--ease);
+}
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"] {
+  filter:blur(2px);
+}
+@media(prefers-reduced-motion:reduce) {
+  .lock-card .icon-object[data-icon="lock"] { transition:none; filter:none; }
+}
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"],
+.passkey-illustration[data-protection-art="pending"] .passkey-art { position:relative; }
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
+.passkey-illustration[data-protection-art="pending"] .passkey-art::before {
+  content:""; position:absolute; inset:-8px; pointer-events:none;
+  border:2px solid var(--text); border-radius:var(--r);
+  -webkit-mask:linear-gradient(#000 0 0) 0 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 0 100%/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 100%/22px 22px no-repeat;
+  mask:linear-gradient(#000 0 0) 0 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 0 100%/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 100%/22px 22px no-repeat;
+}
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+.passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+  content:""; position:absolute; inset:0 2px; pointer-events:none; opacity:.55;
+  background:linear-gradient(90deg,transparent,var(--text) 22%,var(--text) 78%,transparent)
+    center/100% 2px no-repeat;
+}
+@keyframes passkey-scan-line { from { transform:translateY(-44%); } to { transform:translateY(44%); } }
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+    opacity:.9; animation:passkey-scan-line 1200ms cubic-bezier(.45,0,.55,1) 2 alternate;
+  }
+}
+@media (forced-colors:active) {
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::before { border-color:CanvasText; }
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+    background:linear-gradient(CanvasText,CanvasText) center/100% 2px no-repeat; animation:none;
+  }
+}
+.passkey-illustration[data-protection-art="pending"] .passkey-art::before { inset:0; }

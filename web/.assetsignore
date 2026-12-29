@@ -1,0 +1,14 @@
+dist
+sim.mjs
+bundle.mjs
+.assetsignore
+test
+dev/stageshow
+dev/hardware
+node_modules
+openglass
+package.json
+package-lock.json
+build.mjs
+build-file-setup.mjs
+file-setup-sw.template

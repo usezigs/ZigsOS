@@ -1,0 +1,35 @@
+/target
+/wallet-data
+/wasm/target
+/web/dist
+/web/node_modules
+/web/openglass-dist
+/web/extension-dist
+/.impeccable/review/
+/cf/node_modules
+/cf/.wrangler
+/cf/.dev.vars
+/cf/.dev.vars.*
+!/cf/.dev.vars.example
+/cf-cards/node_modules
+/cf-cards/.wrangler
+/cf-cards/.dev.vars
+/cf-cards/.dev.vars.*
+/.env.staging
+/.env.staging.local
+/cf/.env.staging
+/cf/.env.staging.local
+/.wrangler
+/infra/lwd/.env.tunnel
+/infra/lwd/.env.lwd-key
+/dist
+/build/
+.DS_Store
+/solspike/.state
+
+# Impeccable local engine cache and per-developer settings.
+/.agents/skills/impeccable/scripts/bin/
+/.impeccable/config.local.json
+
+# Local browser automation diagnostics.
+/.playwright-mcp/

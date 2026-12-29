@@ -1,0 +1,726 @@
+import SwiftUI
+import TipKit
+
+@main
+struct ZigsApp: App {
+    @State private var model = GroupModel()
+    @AppStorage("zf-appearance") private var appearance = "system"
+    @Environment(\.scenePhase) private var phase
+
+    init() { try? Tips.configure() }
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if model.locked { LockView() } else { RootView() }
+            }
+                .environment(model)
+                .nativeSheetSizing()
+                .tint(.signal)
+                .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+                .buttonStyle(InstrumentButtonStyle())
+                .textFieldStyle(InstrumentFieldStyle())
+                .onOpenURL { model.join($0.absoluteString) }
+                .onChange(of: phase) { model.setActive(phase == .active) }
+        }
+        #if os(macOS)
+        .defaultSize(width: 1200, height: 860)
+        #endif
+    }
+}
+
+struct RootView: View {
+    @Environment(GroupModel.self) private var model
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    @State private var sheet: RootSheet?
+    @State private var importing = false
+    @State private var workspace = NativeWorkspace.overview
+    @State private var earnRefreshID = 0
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var routeIntent: NativeWorkspace?
+
+    enum RootSheet: Identifiable {
+        case join, settings, create, chat, hub
+        case restore(name: String, text: String)
+        var id: String {
+            switch self {
+            case .join: "join"
+            case .settings: "settings"
+            case .create: "create"
+            case .chat: "chat"
+            case .hub: "hub"
+            case .restore: "restore"
+            }
+        }
+    }
+
+    private var approvalsCount: Int {
+        model.gid.flatMap { model.toApprove[$0] } ?? 0
+    }
+
+    private var isCompactPhone: Bool {
+        #if os(iOS)
+        return sizeClass == .compact
+        #else
+        return false
+        #endif
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        Group {
+            if isCompactPhone {
+                compactPhoneShell
+            } else {
+                splitViewShell
+            }
+        }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .join: JoinSheet()
+            case .settings: SettingsSheet()
+            case .create: CreateSheet(from: nil)
+            case .chat: NewChatSheet()
+            case .hub:
+                NativeProfileHubSheet(
+                    groups: model.groups,
+                    activeId: model.gid,
+                    approvals: approvalsCount,
+                    connected: model.connected,
+                    openWallet: { openWallet($0, in: .overview) },
+                    navigate: { navigate($0) },
+                    createWallet: { sheet = .create },
+                    joinWallet: { sheet = .join },
+                    recoverBackup: { importing = true },
+                    openSettings: { sheet = .settings }
+                )
+            case .restore(let name, let text): RestoreSheet(name: name, text: text)
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { importBackup($0) }
+        .onChange(of: model.path, initial: true) { _, path in
+            if let requested = routeIntent {
+                routeIntent = nil
+                workspace = requested
+            } else if let route = path.last {
+                workspace = Chat.chatId(ofRoute: route) != nil ? .chats : .overview
+            }
+            if !path.isEmpty { showDetail() }
+        }
+        .onChange(of: model.chat.offers.keys.sorted(), initial: true) { _, offers in
+            if !offers.isEmpty { workspace = .chats; showDetail() }
+        }
+        .modifier(Banners())
+    }
+
+    private var compactTabBinding: Binding<NativeWorkspace> {
+        Binding(
+            get: {
+                switch workspace {
+                case .overview, .earn, .spend, .approvals, .activity: workspace
+                default: .overview
+                }
+            },
+            set: { navigate($0) }
+        )
+    }
+
+    @ViewBuilder private var compactPhoneShell: some View {
+        TabView(selection: compactTabBinding) {
+            compactTabRoot(for: .overview)
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(NativeWorkspace.overview)
+            compactTabRoot(for: .earn)
+                .tabItem { Label("Earn", systemImage: NativeWorkspace.earn.symbol) }
+                .tag(NativeWorkspace.earn)
+            compactTabRoot(for: .spend)
+                .tabItem { Label("Spend", systemImage: NativeWorkspace.spend.symbol) }
+                .tag(NativeWorkspace.spend)
+            compactTabRoot(for: .approvals)
+                .tabItem { Label("Approvals", systemImage: NativeWorkspace.approvals.symbol) }
+                .badge(approvalsCount)
+                .tag(NativeWorkspace.approvals)
+            compactTabRoot(for: .activity)
+                .tabItem { Label("Activity", systemImage: NativeWorkspace.activity.symbol) }
+                .tag(NativeWorkspace.activity)
+        }
+        .environment(\.nativeHome, { home() })
+    }
+
+    @ViewBuilder private func compactTabRoot(for tab: NativeWorkspace) -> some View {
+        @Bindable var model = model
+        NavigationStack(path: $model.path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if workspace == tab { workspaceContent }
+                    else { tabPlaceholderContent(tab) }
+                }
+                .padding(20).frame(maxWidth: .infinity)
+            }
+            .refreshable {
+                if tab == .earn { earnRefreshID += 1 }
+                model.refresh()
+            }
+            .instrumentScreen()
+            .navigationTitle(workspace == .overview ? "Zigs" : workspace.rawValue)
+            .navigationDestination(for: String.self) { id in
+                if let cid = Chat.chatId(ofRoute: id) { ChatScreen(cid: cid) }
+                else {
+                    GroupView(workspace: $workspace, home: home)
+                        .onAppear { model.select(id) }
+                        .toolbar {
+                            ToolbarItem(placement: .primaryAction) {
+                                Button { sheet = .hub } label: {
+                                    Image(systemName: "slider.horizontal.3")
+                                }
+                                .accessibilityLabel("Vault hub and settings")
+                            }
+                        }
+                }
+            }
+            .toolbar {
+                if tab == .overview && !isPrimaryCompactTab(workspace) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back", systemImage: "chevron.left") {
+                            workspace = .overview
+                        }
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        sheet = .hub
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("Vault hub and settings")
+                }
+            }
+        }
+    }
+
+    private func isPrimaryCompactTab(_ item: NativeWorkspace) -> Bool {
+        switch item {
+        case .overview, .earn, .spend, .approvals, .activity: true
+        default: false
+        }
+    }
+
+    @ViewBuilder private func tabPlaceholderContent(_ tab: NativeWorkspace) -> some View {
+        switch tab {
+        case .earn: NativeEarnView(refreshID: $earnRefreshID)
+        case .spend: NativeSpendView().id(model.gid)
+        case .chats: ChatsWorkspace()
+        default: workspaceContent
+        }
+    }
+
+    @ViewBuilder private var splitViewShell: some View {
+        @Bindable var model = model
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Button(action: home) {
+                        HStack(spacing: 10) {
+                            Image("Logo").resizable().scaledToFit().frame(width: 36, height: 36)
+                            Text("Zigs").font(.title2.weight(.semibold))
+                            Spacer()
+                        }.padding(12)
+                    }.buttonStyle(.plain).accessibilityLabel("Zigs · Your wallets")
+                    NativeNavigation(selected: workspace,
+                        approvals: approvalsCount, choose: navigate)
+                    if !model.groups.isEmpty {
+                        SectionLabel(text: "Wallets").padding(.horizontal, 14)
+                        ForEach(model.groups) { g in
+                            Button {
+                                openWallet(g.id, in: .overview)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Avatar(text: initials(g.name), size: 28)
+                                    Text(g.name).font(.nativeSubheadline).multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                    if model.gid == g.id && !model.path.isEmpty {
+                                        Image(systemName: "checkmark").font(.nativeCaption).foregroundStyle(Color.signal)
+                                    }
+                                }.padding(12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    ConnectionLine(connected: model.connected).padding(.horizontal, 14)
+                }.padding(12)
+            }
+            .modifier(GlassChrome())
+            .navigationTitle("Workspace")
+            .navigationSplitViewColumnWidth(min: 216, ideal: 240, max: 300)
+        } detail: {
+            NavigationStack(path: $model.path) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) { workspaceContent }
+                        .padding(20).frame(maxWidth: 1100).frame(maxWidth: .infinity)
+                }
+                .refreshable {
+                    if workspace == .earn { earnRefreshID += 1 }
+                    model.refresh()
+                }
+                .instrumentScreen()
+                .navigationTitle(workspace == .overview ? "Your wallets" : workspace.rawValue)
+                .navigationDestination(for: String.self) { id in
+                    if let cid = Chat.chatId(ofRoute: id) { ChatScreen(cid: cid) }
+                    else {
+                        GroupView(workspace: $workspace, home: home)
+                            .onAppear { model.select(id) }
+                    }
+                }
+                .toolbar {
+                    #if os(iOS)
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Menu", systemImage: "sidebar.left") {
+                            columns = .all
+                            compactColumn = .sidebar
+                        }.accessibilityLabel("Open navigation")
+                    }
+                    #endif
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Add", systemImage: "plus") {
+                            Button("New wallet", systemImage: "plus.circle") { workspace = .overview; sheet = .create }
+                            Button("Join with an invite link", systemImage: "link") { workspace = .overview; sheet = .join }
+                            Button("New chat", systemImage: "bubble.left") { workspace = .chats; sheet = .chat }
+                            Button("Recover from backup", systemImage: "arrow.down.doc") { importing = true }
+                        }
+                    }
+                }
+            }
+            .id(workspace)
+            .environment(\.nativeHome, { home() })
+        }
+    }
+
+    private func showDetail() {
+        #if os(iOS)
+        columns = .detailOnly
+        compactColumn = .detail
+        #endif
+    }
+
+    private func home() {
+        workspace = .overview
+        model.path = []
+        model.select(nil)
+        showDetail()
+    }
+
+    private func navigate(_ item: NativeWorkspace) {
+        workspace = item
+        let path = model.gid.map { [$0] } ?? []
+        if model.path != path { routeIntent = item; model.path = path }
+        showDetail()
+    }
+
+    private func openWallet(_ id: String, in item: NativeWorkspace) {
+        workspace = item
+        model.select(id)
+        if model.path != [id] { routeIntent = item; model.path = [id] }
+        showDetail()
+    }
+
+    @ViewBuilder private var workspaceContent: some View {
+        switch workspace {
+        case .overview:
+            NativeWelcome(create: { sheet = .create }, join: { sheet = .join },
+                restore: { importing = true }, learn: { workspace = .help }, returning: !model.groups.isEmpty)
+            if !model.groups.isEmpty {
+                SectionLabel(text: "Saved on this device")
+                VStack(spacing: 0) {
+                    ForEach(model.groups) { g in
+                        Button { openWallet(g.id, in: .overview) } label: { WalletRow(g: g) }.buttonStyle(.plain)
+                        if g.id != model.groups.last?.id { Divider().overlay(Color.line) }
+                    }
+                }.modifier(SatinSurface())
+            }
+        case .earn: NativeEarnView(refreshID: $earnRefreshID)
+        case .spend: NativeSpendView().id(model.gid)
+        case .addressBook: RecipientBookView()
+        case .chats: ChatsWorkspace()
+        case .swap: UnavailableSwap()
+        case .help: NativeHelpView()
+        case .settings: NativeSettingsView(openSettings: { sheet = .settings }, recover: { importing = true })
+        case .activity, .approvals, .security:
+            InstrumentHeading(title: workspace.rawValue, detail: "Choose a wallet to see its " + workspace.rawValue.lowercased() + ".")
+            ForEach(model.groups) { g in
+                Button { openWallet(g.id, in: workspace) } label: { WalletRow(g: g) }.buttonStyle(.plain)
+            }
+            if model.groups.isEmpty {
+                InstrumentEmptyState(symbol: workspace.symbol, title: "No wallets on this device",
+                    detail: "Create a wallet, join with an invite, or recover an existing key share.")
+            }
+        }
+    }
+
+    private func importBackup(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let text = try readBackupFile(url)
+            if try model.receiveBackup(text) {
+                sheet = .restore(name: url.lastPathComponent, text: text)
+            }
+        } catch {
+            model.banner = error.localizedDescription
+        }
+    }
+}
+
+private struct NativeProfileHubSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let groups: [GroupInfo]
+    let activeId: String?
+    let approvals: Int
+    let connected: Bool
+    let openWallet: (String) -> Void
+    let navigate: (NativeWorkspace) -> Void
+    let createWallet: () -> Void
+    let joinWallet: () -> Void
+    let recoverBackup: () -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !groups.isEmpty {
+                    Section("Wallets") {
+                        ForEach(groups) { g in
+                            Button {
+                                dismiss()
+                                openWallet(g.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Avatar(text: initials(g.name), size: 28)
+                                    Text(g.name).font(.nativeSubheadline)
+                                    Spacer()
+                                    if activeId == g.id {
+                                        Image(systemName: "checkmark").foregroundStyle(Color.signal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Vault & Security") {
+                    hubRow(.security)
+                    hubRow(.addressBook)
+                    hubRow(.swap)
+                    hubRow(.help)
+                }
+                Section("Actions") {
+                    Button { dismiss(); createWallet() } label: { Label("New wallet", systemImage: "plus.circle") }
+                    Button { dismiss(); joinWallet() } label: { Label("Join with an invite link", systemImage: "link") }
+                    Button { dismiss(); recoverBackup() } label: { Label("Recover from backup", systemImage: "arrow.down.doc") }
+                    Button { dismiss(); openSettings() } label: { Label("Settings", systemImage: "gearshape") }
+                }
+                Section {
+                    ConnectionLine(connected: connected)
+                }
+            }
+            .navigationTitle("Vault Hub")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func hubRow(_ destination: NativeWorkspace) -> some View {
+        Button {
+            dismiss()
+            navigate(destination)
+        } label: {
+            Label(destination.rawValue, systemImage: destination.symbol)
+        }
+    }
+}
+
+struct LockView: View {
+    @Environment(GroupModel.self) private var model
+    @State private var forgetting = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ZebraEmblem(size: 112)
+            Text("Zigs is locked").font(.title2.weight(.semibold)).foregroundStyle(Color.primary)
+            Text("The key shares and saved recipients on this device are encrypted. "
+                 + "Unlock with \(lockName) or your passcode.")
+                .font(.nativeSubheadline).foregroundStyle(Color.mist).multilineTextAlignment(.center)
+            Button("Unlock") { Task { await model.unlock() } }
+                .primaryButton()
+            Button("Cannot unlock?") { forgetting = true }
+                .font(.nativeFootnote).foregroundStyle(Color.mist)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .instrumentScreen()
+        .task { await model.unlock() }
+        .modifier(Banners())
+        .confirmationDialog("Delete the locked keys?", isPresented: $forgetting,
+                            titleVisibility: .visible) {
+            Button("Delete the locked keys", role: .destructive) { model.forgetLockedKeys() }
+        } message: {
+            Text("Do this only if this device cannot unlock them. The seats and saved recipients on this device "
+                 + "are lost, but each wallet still works while enough other signers remain.")
+        }
+    }
+}
+
+struct WalletRow: View {
+    @Environment(GroupModel.self) private var model
+    let g: GroupInfo
+
+    var body: some View {
+        NativeSavedWalletSummary(name: g.name, network: ZcashNetwork.of(g.network).label,
+            rule: "\(g.t) of \(g.n) approvals", viewOnly: model.vault.seats(in: g.id).isEmpty,
+            amount: g.movedTo == nil && model.wallets[g.id] != nil ? model.balances[g.id] : nil,
+            status: g.movedTo != nil ? "Moved" : model.wallets[g.id] == nil ? "Setting up" : nil,
+            pending: model.toApprove[g.id] ?? 0, unread: model.unread(g.id))
+    }
+}
+
+struct Welcome: View {
+    let create: () -> Void
+    let join: () -> Void
+    let restore: () -> Void
+    @State private var help = false
+    var body: some View {
+        NativeWelcome(create: create, join: join, restore: restore, learn: { help = true })
+            .sheet(isPresented: $help) {
+                NavigationStack {
+                    ScrollView { NativeHelpView().padding(20) }.instrumentScreen()
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { help = false } } }
+                }
+            }
+    }
+}
+
+struct ConnectionLine: View {
+    let connected: Bool
+    var body: some View {
+        Label(connected ? "Connected to the group server" : "Connecting to the group server…",
+              systemImage: connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
+            .font(.nativeCaption)
+            .foregroundStyle(connected ? Color.mist : Color.signal)
+    }
+}
+
+/// Errors as an alert, short confirmations as a toast at the bottom.
+struct Banners: ViewModifier {
+    @Environment(GroupModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Something went wrong", isPresented: Binding(get: { model.banner != nil },
+                                                                set: { if !$0 { model.banner = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.banner ?? "")
+            }
+            .alert("Check this", isPresented: Binding(get: { model.warning != nil },
+                                                      set: { if !$0 { model.warning = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.warning ?? "")
+            }
+            .overlay(alignment: .bottom) {
+                ZStack {
+                    if let n = model.notice {
+                        let id = model.noticeID
+                        Text(n).font(.nativeSubheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Color.room, in: Capsule()).overlay(Capsule().stroke(Color.mist.opacity(0.5)))
+                            .padding(.bottom, 24)
+                            .transition(reduceMotion ? .identity : .opacity)
+                            .task(id: id) {
+                                try? await Task.sleep(for: .seconds(3))
+                                guard !Task.isCancelled, model.noticeID == id else { return }
+                                model.notice = nil
+                            }
+                    }
+                }
+                .animation(reduceMotion ? nil : Instrument.motion, value: model.notice != nil)
+            }
+    }
+}
+
+struct JoinSheet: View {
+    @Environment(GroupModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            Form {
+                Section("Your name") {
+                    TextField("Any nickname · shown to your signers", text: $model.name)
+                }
+                Section {
+                    TextField("https://…/#wallet.key", text: $link)
+                        .font(.nativeBody.monospaced())
+                        .codeEntry()
+                    PasteButton(payloadType: String.self) { s in Task { @MainActor in link = s.first ?? "" } }
+                } header: {
+                    Text("Invite link")
+                } footer: {
+                    Text("A wallet invite link or a chat contact link. The secret after # stays on "
+                         + "this \(deviceName). The server never sees it.")
+                }
+            }
+            .instrumentScreen().nativeSheetSizing()
+            .navigationTitle("Join a wallet")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Join") { model.join(link); dismiss() }.disabled(link.isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// New wallet, or with `from` the wallet that replaces `from` with new signers or a new rule.
+struct CreateSheet: View {
+    @Environment(GroupModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let from: GroupState?
+    @State private var walletName = ""
+    @State private var n = 3
+    @State private var t = 2
+    @State private var working = false
+
+    @State private var step = 0
+    private let stepTitles = ["Name your wallet", "Choose shared control", "Choose the network", "Review your wallet"]
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    NativeCreationProgress(step: step, titles: stepTitles)
+                    InstrumentHeading(title: stepTitles[step], detail: from == nil
+                        ? "A private shared wallet. Each signer keeps a separate key share."
+                        : "Create a replacement wallet, then approve the move from your old wallet.")
+                    NativeCreationStepContent(step: step, from: from, nickname: $model.name,
+                        walletName: $walletName, n: $n, t: $t)
+                    if step == 0 {
+                        #if os(iOS)
+                        Card {
+                            Label(model.lockOn ? "This device is protected" : "Protect this device · recommended",
+                                systemImage: model.lockOn ? "lock.shield" : "lock.open").font(.nativeHeadline)
+                            Text("The existing device lock encrypts local key shares and asks for \(lockName) or your passcode at startup. It does not change the wallet's approval rule.")
+                                .font(.nativeFootnote).foregroundStyle(Color.mist)
+                            if !model.lockOn {
+                                Button("Protect with \(lockName)") { model.turnOnLock() }
+                                Text("Protection is optional. Continue to keep the current device-storage setting.")
+                                    .font(.nativeCaption).foregroundStyle(Color.mist)
+                            }
+                        }
+                        #endif
+                        DisclosureGroup("How shared wallets work") { SetupEducation().padding(.top, 12) }
+                    }
+                }.padding(20).frame(maxWidth: 640).frame(maxWidth: .infinity)
+            }
+            .instrumentScreen().nativeSheetSizing()
+            .navigationTitle(from == nil ? "Create wallet" : "Change signers").inlineTitle()
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 12) {
+                    if step > 0 { Button("Back") { step -= 1 }.disabled(working) }
+                    Spacer()
+                    if step < 3 {
+                        Button("Continue") { step += 1 }.primaryButton()
+                    } else {
+                        Button(working ? "Creating…" : (from == nil ? "Create wallet" : "Create new wallet")) { create() }
+                            .primaryButton().disabled(working)
+                    }
+                }.padding(16).modifier(GlassChrome())
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
+            .onAppear { if let from { n = from.n; t = from.t } }
+        }
+        .interactiveDismissDisabled(working)
+    }
+
+    private func create() {
+        working = true
+        let name = walletName.trimmingCharacters(in: .whitespaces)
+        Task {
+            do {
+                // A replacement wallet stays on its predecessor's network: funds cannot move between networks.
+                let network = from?.g?.str("network") ?? "testnet"
+                try await model.createGroup(name: name.isEmpty ? (from?.name ?? "Treasury") : name, n: n, t: t,
+                                            from: from == nil ? nil : model.gid, network: network)
+                dismiss()
+            } catch {
+                model.banner = error.localizedDescription
+            }
+            working = false
+        }
+    }
+}
+
+struct SettingsSheet: View {
+    @Environment(GroupModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("zf-appearance") private var appearance = "system"
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            Form {
+                Section("Appearance") {
+                    Picker("Theme", selection: $appearance) {
+                        Text("System").tag("system")
+                        Text("Dark").tag("dark")
+                        Text("Light").tag("light")
+                    }
+                }
+                Section("Your name") {
+                    TextField("Any nickname · shown to your signers", text: $model.name)
+                }
+                // The ad-hoc signed Mac build cannot use Keychain access control.
+                #if os(iOS)
+                Section {
+                    if model.lockOn {
+                        Label("Locked with \(lockName)", systemImage: "lock.fill")
+                    } else {
+                        Button("Lock with \(lockName)", systemImage: "lock") { model.turnOnLock() }
+                    }
+                } header: {
+                    Text("Key shares")
+                } footer: {
+                    Text("With the lock on, the key shares are encrypted, and Zigs asks for "
+                         + "\(lockName) or your passcode each time it starts. If you turn off the "
+                         + "device passcode, the key shares on this device are lost.")
+                }
+                #endif
+                Section {
+                    TextField("Server", text: $model.server)
+                        .codeEntry()
+                    SecureField("Password (if the server has one)", text: $model.password)
+                } header: {
+                    Text("Group server")
+                } footer: {
+                    Text("The server relays sealed messages only. It cannot read your wallets.")
+                }
+            }
+            .instrumentScreen().nativeSheetSizing()
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { model.reconnect(); dismiss() }
+                }
+            }
+        }
+    }
+}

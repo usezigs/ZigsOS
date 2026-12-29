@@ -1,0 +1,16 @@
+{
+  "name": "zigs-cards",
+  "version": "1.0.0",
+  "description": "Standalone Laso U.S. Prepaid Cards Worker for Zigs (separate from the coordination relay)",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/cards-worker.mjs"
+  },
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "wrangler": "^4.149.0"
+  }
+}

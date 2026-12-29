@@ -1,0 +1,124 @@
+/* Subtle elevation and frosted utility chrome in both themes.
+   Financial content stays opaque; the existing state and focus behaviour own interactions. */
+.symbol svg { overflow:visible; }
+.symbol .icon-relief,.symbol-sculpted .relief-shadow { display:none; }
+.symbol .icon-body,.symbol .icon-face,.symbol .icon-detail { stroke:currentColor; }
+.symbol .icon-detail { transform:none; translate:none; rotate:none; }
+.symbol-sculpted .relief-face { stroke:currentColor; stroke-width:1.5; filter:none; }
+.symbol-sculpted .relief-part { transform:none; translate:none; rotate:none; }
+:is(.icon-btn,.chev,.preference-chevron,.wallet-picker-chevron,.security-access-chevron)>.symbol {
+  width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center;
+}
+.symbol-sculpted svg { width:100%; height:100%; }
+[data-premium-surface]::after { display:none; }
+.premium-surface-enter,.premium-nav-enter,.premium-art-enter { animation:none; }
+.wallet-vault-card,.wallet-art,.wallet-avatar,.wallet-marble { filter:none; box-shadow:none; }
+.wallet-marble { animation:none; }
+.wallet-marble>.wallet-art,.wallet-marble>canvas { filter:none; }
+.wallet-reveal { background:var(--panel); border-color:var(--line); box-shadow:none; padding:32px; gap:16px; }
+.wallet-reveal-halo,.wallet-reveal-orb::after { display:none; }
+.wallet-reveal-orb .wallet-art,.wallet-reveal-orb canvas { filter:none; }
+.wallet-reveal h2 { font-weight:500; }
+.wallet-context-header>.wallet-home { max-width:none; white-space:nowrap; }
+:is(.btn,.icon-btn,.side-item,.row-item,.asset-choice,.guided-stage-button,summary):active:not(:disabled):not([aria-disabled=true]) {
+  transform:none; box-shadow:none;
+}
+.wallet-picker-chevron,.preference-chevron { transition:rotate var(--motion-hover) var(--ease); }
+.wallet-picker[open] .wallet-picker-chevron,details[open]>.preference-row .preference-chevron { rotate:180deg; }
+.input:focus { box-shadow:none; }
+.input[aria-invalid=true]:focus { outline-color:var(--bad); }
+/* Light rims and broad, low-opacity shadows give windows a small amount of lift. */
+.page :is(.card,.surface,.assets-grid,.shared-control,.approval-empty,.approval-request,
+  .security-overview,.security-signer,.preferences-surface,.messages-layout,
+  .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger,.activity-empty,
+  .send-stage-heading,.send-entry-card,.send-ledger,.business-content,.transaction-empty),
+.recipients-page > .card,
+.lobby-home .welcome-wallet-list .wallet-vault-card {
+  box-shadow:var(--shadow-card);
+}
+.page :is(.card,.surface) :is(.card,.surface),
+.asset-rows>.asset-row,.asset-rows>.asset-row+.asset-row { box-shadow:none; }
+.premium-overview-grid>.overview-hero {
+  background:linear-gradient(160deg,var(--edge-quiet),transparent 60%),var(--portfolio-bg);
+  box-shadow:var(--shadow-raised),inset 0 1px 0 var(--edge);
+}
+.wallet-topbar.wallet-context-header {
+  padding:16px 20px; border:1px solid var(--line); border-radius:var(--r-hero);
+  background:var(--glass-fallback); box-shadow:var(--shadow-card);
+}
+.side { box-shadow:inset -1px 0 0 var(--edge-quiet); }
+.btn:not(.ghost):not(:disabled),.icon-btn:not(:disabled) { box-shadow:var(--shadow-control); }
+.btn.ghost,.side-head>.icon-btn { box-shadow:none; }
+.swap-settings-panel,.asset-choices,.wallet-popover { box-shadow:var(--shadow-floating); }
+.privacy-demo-popup,.swap-modal {
+  background:var(--sheet); border-color:var(--line-2); box-shadow:var(--shadow);
+}
+.pp-camouflage { background:var(--sunk); border-color:var(--line); box-shadow:var(--shadow-card); }
+.pp-camouflage::after { background:none; }
+.hw-figure,.hw-journey-figure { color:var(--text); }
+.hw-animation-controls { border-top-color:var(--line); background:var(--sunk); }
+.hw-journey-figure :is(.hw-eyebrow,.hw-position,.hw-journey-caption),
+.hw-figure :is(.hw-eyebrow,.hw-figure-index,.hw-illustration-label),
+.hw-figure figcaption>p,.hw-stages li,.hw-stages li>span { color:var(--muted); }
+.dxa-art .dxa-label.dxa-small,
+.dxa-art>.dxa-label:not(.dxa-bright):not(.dxa-coin-type) { fill:var(--muted); }
+.hw-art .xp-label { fill:var(--muted); }
+.hw-art .xp-label.xp-small { fill:var(--muted); }
+.hw-art .xp-label.xp-bright { fill:var(--text); }
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+  .side {
+    background:var(--rail-glass);
+    backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  }
+  .wallet-topbar.wallet-context-header,.swap-settings-panel,.wallet-popover,
+  .premium-overview-grid .asset-choices,.drawer .drawer-head {
+    background:var(--glass);
+    backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  }
+}
+@media(hover:hover) and (pointer:fine) {
+  .lobby-home .welcome-wallet-list .wallet-vault-card,.approval-request {
+    transition:border-color var(--motion-hover) var(--ease);
+  }
+  .lobby-home .welcome-wallet-list .wallet-vault-card:hover,.approval-request:hover {
+    border-color:var(--line-2);
+  }
+}
+@media(max-width:760px) {
+  .wallet-topbar.wallet-context-header { padding:16px; }
+}
+@media(prefers-reduced-transparency:reduce) {
+  .side { background:var(--side); }
+  .wallet-topbar.wallet-context-header,.swap-settings-panel,.wallet-popover,
+  .premium-overview-grid .asset-choices,.drawer .drawer-head { background:var(--glass-fallback); }
+  .side,.wallet-topbar.wallet-context-header,.swap-settings-panel,.wallet-popover,
+  .premium-overview-grid .asset-choices,.drawer .drawer-head {
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .symbol,.symbol *,.wallet-picker-chevron,.preference-chevron { animation:none!important; transition:none!important; }
+}
+@media(forced-colors:active) {
+  .symbol .icon-body,.symbol .icon-face,.symbol .icon-detail,.symbol-sculpted .relief-face { stroke:currentColor; }
+  .side,.wallet-topbar.wallet-context-header,.premium-overview-grid>.overview-hero,
+  .page :is(.card,.surface,.assets-grid,.shared-control,.approval-empty,.approval-request,
+    .security-overview,.security-signer,.preferences-surface,.messages-layout,
+    .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger),
+  .lobby-home .welcome-wallet-list .wallet-vault-card {
+    background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .swap-settings-panel,.wallet-popover,.premium-overview-grid .asset-choices,.drawer .drawer-head {
+    background:Canvas; color:CanvasText; box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .btn:not(.ghost):not(:disabled),.icon-btn:not(:disabled) { box-shadow:none; }
+  .dxa-art .dxa-label.dxa-small,
+  .dxa-art>.dxa-label:not(.dxa-bright):not(.dxa-coin-type),
+  .hw-art .xp-label,.hw-art .xp-label.xp-small,.hw-art .xp-label.xp-bright {
+    fill:CanvasText;
+  }
+}

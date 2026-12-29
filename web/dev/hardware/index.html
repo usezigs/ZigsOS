@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ledger Flex checks · Zigs</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/design-system.css">
+  <link rel="stylesheet" href="./probe.css">
+  <script type="module" src="./probe.js"></script>
+</head>
+<body>
+  <main class="probe">
+    <header class="probe-header">
+      <img src="/favicon.png" alt="" width="32" height="32">
+      <p>Zigs hardware test</p>
+    </header>
+    <section class="probe-intro" aria-labelledby="probe-title">
+      <h1 id="probe-title">Check a Ledger Flex</h1>
+      <p>Connect an unlocked Flex by USB and open Zigs Test on the device.</p>
+      <a href="./review.html">Preview payment review and wallet replacement</a>
+    </section>
+    <section class="probe-connection" aria-label="Device connection">
+      <div>
+        <h2>Connection</h2>
+        <p id="probe-status" role="status">No device connected.</p>
+        <p id="probe-error" role="alert" hidden></p>
+      </div>
+      <button id="probe-connect" class="btn primary" type="button">Connect Ledger</button>
+      <button id="probe-disconnect" class="btn" type="button" hidden>Disconnect</button>
+    </section>
+    <p id="probe-setup-status" class="probe-pair-status" role="status" hidden></p>
+    <section id="probe-checks" class="probe-checks" aria-labelledby="probe-checks-title" hidden>
+      <h2 id="probe-checks-title">Device checks</h2>
+      <p>Run these checks with a dedicated test device and public test data.</p>
+      <dl class="probe-results">
+        <div><dt>Pallas point multiplication</dt><dd id="probe-pallas">Not run</dd></div>
+        <div><dt>Ed25519 point multiplication</dt><dd id="probe-ed25519">Not run</dd></div>
+        <div><dt>Device randomness smoke test</dt><dd id="probe-entropy">Not run</dd></div>
+        <div><dt>Solana program address</dt><dd id="probe-solana">Not run</dd></div>
+        <div><dt>Saved test counter</dt><dd id="probe-counter">Not read</dd></div>
+      </dl>
+      <div class="probe-actions">
+        <button id="probe-vectors" class="btn primary" type="button">Run device checks</button>
+        <button id="probe-read" class="btn" type="button">Read counter</button>
+        <button id="probe-write" class="btn" type="button">Write test record</button>
+        <button id="probe-read-wallet" class="btn" type="button" hidden>Read saved test wallet</button>
+      </div>
+      <p id="probe-wallet-status" class="probe-pair-status" role="status" hidden></p>
+      <section id="probe-frost-section" class="probe-pairing"
+        aria-labelledby="probe-frost-title" hidden>
+        <h2 id="probe-frost-title">Multisig check</h2>
+        <dl class="probe-results" aria-live="polite">
+          <div><dt id="probe-frost-zcash-kind">Zcash multisig round</dt><dd id="probe-frost-zcash">Not run</dd></div>
+          <div><dt id="probe-frost-solana-kind">Solana multisig round</dt><dd id="probe-frost-solana">Not run</dd></div>
+        </dl>
+        <div class="probe-actions">
+          <button id="probe-frost" class="btn" type="button">Run multisig check</button>
+        </div>
+      </section>
+      <section class="probe-pairing" aria-labelledby="probe-pairing-title">
+        <h2 id="probe-pairing-title">Pairing check</h2>
+        <p>Verify that the device controls the keys for a fresh test identity.</p>
+        <div id="probe-pairing-code" class="probe-code" hidden>
+          <p>Compare this code with the Ledger before confirming on its screen.</p>
+          <output id="probe-code" aria-label="Pairing code"></output>
+        </div>
+        <p id="probe-pair-status" class="probe-pair-status" role="status" hidden></p>
+        <div id="probe-roster-code" class="probe-code" hidden>
+          <p>Compare the roster code on the Ledger before confirming.</p>
+          <output id="probe-roster-fingerprint" aria-label="Roster code"></output>
+        </div>
+        <p id="probe-roster-status" class="probe-pair-status" role="status" hidden></p>
+        <dl id="probe-exchange-results" class="probe-results" aria-live="polite" hidden>
+          <div><dt>Zcash test key exchange</dt><dd id="probe-exchange-zcash">Not run</dd></div>
+          <div><dt>Solana test key exchange</dt><dd id="probe-exchange-solana">Not run</dd></div>
+        </dl>
+        <div class="probe-actions">
+          <button id="probe-pair" class="btn" type="button">Start pairing check</button>
+          <button id="probe-confirm" class="btn primary" type="button" hidden>Review on Ledger</button>
+          <button id="probe-cancel" class="btn" type="button" hidden>Cancel pairing</button>
+          <button id="probe-review-roster" class="btn primary" type="button" hidden>
+            Review test roster
+          </button>
+          <button id="probe-exchange" class="btn primary" type="button" hidden>
+            Run test key exchange
+          </button>
+          <button id="probe-save-wallet" class="btn primary" type="button" hidden>
+            Save disposable test keys
+          </button>
+        </div>
+      </section>
+      <section id="probe-signing" class="probe-pairing" aria-labelledby="probe-signing-title" hidden>
+        <h2 id="probe-signing-title">Saved signer check</h2>
+        <p>Verify each pair with fixed test data. Keep this tab open to retain the software seats.</p>
+        <dl class="probe-results" aria-live="polite">
+          <div><dt>Zcash signing pairs</dt><dd id="probe-sign-zcash">Not run</dd></div>
+          <div><dt>Solana signing pairs</dt><dd id="probe-sign-solana">Not run</dd></div>
+          <div><dt>Zcash signing journal</dt><dd id="probe-journal-zcash">Not read</dd></div>
+          <div><dt>Solana signing journal</dt><dd id="probe-journal-solana">Not read</dd></div>
+        </dl>
+        <div class="probe-actions">
+          <button id="probe-run-signing" class="btn primary" type="button" hidden>
+            Verify signing pairs
+          </button>
+          <button id="probe-read-journals" class="btn" type="button">Read signing journals</button>
+        </div>
+      </section>
+    </section>
+    <section id="probe-recovery" class="probe-pairing" aria-labelledby="probe-recovery-title" hidden>
+      <h2 id="probe-recovery-title">Software recovery check</h2>
+      <p>Restore both disposable software seats and check that they can sign without the Ledger.</p>
+      <button id="probe-rehearse" class="btn" type="button">Check software recovery</button>
+      <p id="probe-recovery-status" class="probe-pair-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

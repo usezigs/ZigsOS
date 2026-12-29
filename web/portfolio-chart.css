@@ -1,0 +1,170 @@
+/* A compact financial instrument. Detail surfaces use the top layer, never extra page height. */
+.premium-overview-grid .overview-hero.overview-portfolio {
+  display:flex; flex-direction:column; align-items:stretch; gap:10px;
+  background:var(--panel); color:var(--text); border-color:var(--line);
+  box-shadow:none; padding:16px 20px;
+}
+.portfolio-slot,.portfolio-chart { min-width:0; width:100%; }
+.portfolio-chart { position:relative; --portfolio-balance-base:38px;
+  --chart-positive:var(--ok); --chart-negative:var(--bad);
+  --chart-color:var(--accent-ink, var(--text)); font-variant-numeric:tabular-nums; }
+.portfolio-chart-summary { position:relative; min-width:0; }
+.portfolio-chart[data-direction=positive] { --chart-color:var(--chart-positive); }
+.portfolio-chart[data-direction=negative] { --chart-color:var(--chart-negative); }
+.portfolio-chart-heading { display:flex; align-items:center; justify-content:space-between;
+  gap:12px; padding-right:30px; }
+.portfolio-chart .portfolio-chart-title { margin:0; color:var(--muted);
+  font:500 12px/20px var(--sans); letter-spacing:0; text-transform:none; }
+.portfolio-chart-unit { color:var(--muted); font:500 11px/20px var(--sans); }
+.portfolio-chart .portfolio-chart-summary .portfolio-chart-value { margin:3px 0 0; color:var(--text);
+  font:500 38px/1.1 var(--sans); letter-spacing:-.035em; height:auto;
+  font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere;
+  min-height:1.12em; display:block; text-wrap:balance; }
+.portfolio-chart-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.portfolio-countdown,.portfolio-pending { font:500 .8125rem/1.4 var(--sans); color:var(--muted); }
+.portfolio-countdown:empty { display:none; }
+.portfolio-chart .portfolio-chart-change { display:flex; flex:1; min-width:0; align-items:baseline; gap:6px; flex-wrap:wrap;
+  min-height:24px; margin:0; font:400 .75rem/1.5 var(--sans); overflow-wrap:anywhere; }
+.portfolio-change-value { color:var(--chart-color); font-weight:600; }
+.portfolio-change-label { color:var(--muted); }
+.portfolio-chart-date { position:absolute; top:0; right:6px; z-index:1; margin:0;
+  color:var(--muted); font:400 .75rem/1.35 var(--sans); opacity:0; pointer-events:none;
+  background:var(--sunk); padding:0 3px; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-date { opacity:1; }
+.portfolio-chart-plot { position:relative; height:96px; width:100%; color:var(--chart-color);
+  touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:crosshair;
+  border-radius:0; background:transparent; box-shadow:none; }
+.portfolio-chart-plot[aria-disabled=true] { cursor:default; }
+.portfolio-chart-plot:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.portfolio-chart-plot>svg { display:block; width:100%; height:100%; overflow:visible; }
+.portfolio-chart-baseline { stroke-dasharray:3 4; stroke-opacity:.38; transition:color 180ms ease-out; }
+.portfolio-chart-baseline[data-flat=true] { stroke-dasharray:none; stroke-opacity:.86; }
+.portfolio-chart-line,.portfolio-chart-end,.portfolio-chart-dots,.portfolio-chart-area {
+  transition:color 180ms ease-out; }
+.portfolio-chart-end { fill:currentColor; }
+.portfolio-chart-crosshair { stroke:var(--muted); opacity:0; }
+.portfolio-chart-marker { fill:var(--panel); stroke:currentColor; opacity:0; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-crosshair { opacity:.45; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-marker { opacity:1; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-end { opacity:.4; }
+.portfolio-chart-endpoints { position:absolute; inset:auto 0 -2px; display:flex;
+  justify-content:space-between; gap:12px; color:var(--muted); pointer-events:none;
+  font:400 10px/16px var(--sans); }
+.portfolio-chart-ranges { position:relative; display:grid; grid-template-columns:repeat(6,minmax(0,1fr));
+  padding:2px; margin-top:6px; border-radius:var(--r-control); background:transparent; isolation:isolate; }
+.portfolio-chart-ranges>button { appearance:none; position:relative; z-index:1; display:block;
+  min-width:0; min-height:44px; border:0; border-radius:var(--r-sm); background:transparent;
+  color:var(--muted); font:500 11px/18px var(--sans); cursor:pointer;
+  transition:color var(--motion-hover) var(--ease); }
+.portfolio-chart-ranges>button:hover { color:var(--text); }
+.portfolio-chart-ranges>button[aria-pressed=true] { color:var(--text); }
+.portfolio-chart-ranges>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
+  width:calc((100% - 4px)/6); background:var(--raised); border-radius:var(--r-sm);
+  box-shadow:none; pointer-events:none; }
+/* The pill slides to the chosen range. The chart and its values change at once. */
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none) and (not (update:slow)) {
+  .portfolio-range-indicator { transition:transform var(--motion-dialog) var(--ease); }
+}
+.portfolio-chart-storage,.portfolio-transfer-note { margin:6px 0 0; color:var(--muted);
+  font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
+.portfolio-chart-storage { color:var(--bad); }
+.portfolio-chart-method {
+  position:absolute;
+  top:-12px;
+  inset-inline-end:calc(var(--overview-engraving-width) + var(--overview-engraving-gap) - 8px);
+}
+.portfolio-chart-method>button { appearance:none; display:grid; place-items:center;
+  width:44px; height:44px; padding:0; border:0; border-radius:var(--r-control); color:var(--muted);
+  background:transparent; cursor:pointer; }
+.portfolio-chart-method>button:hover { color:var(--text); background:var(--sunk); }
+.portfolio-chart-method>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.overview-detail-popover { position:fixed; inset:auto; margin:0; padding:18px;
+  max-height:min(320px,calc(100dvh - 32px)); overflow:auto; border:1px solid var(--line);
+  border-radius:var(--r-md); background:var(--panel); color:var(--text);
+  font:400 .75rem/1.1875rem var(--sans); box-shadow:var(--shadow-floating); }
+.overview-detail-popover>p,.overview-detail-popover>h3 { margin:0 0 12px; }
+.overview-detail-popover>a { color:var(--muted); text-decoration:underline;
+  text-underline-offset:3px; }
+.portfolio-chart-empty { position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:3px; text-align:center; color:var(--muted);
+  padding:4px 12px 14px; pointer-events:none; }
+.portfolio-chart-empty[hidden],.portfolio-retry[hidden],.portfolio-chart-storage[hidden],
+.portfolio-chart-plot[hidden],.portfolio-chart-ranges[hidden] { display:none; }
+.portfolio-transfer-note[hidden] { display:none; }
+.portfolio-empty-title { font:500 12px/18px var(--sans); color:var(--text); margin:0; }
+.portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
+.portfolio-chart[data-history=single] .portfolio-chart-endpoints { justify-content:center; }
+.portfolio-chart[data-history=single] .portfolio-chart-endpoints>span:empty { display:none; }
+.portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:var(--r-sm);
+  background:var(--panel); color:var(--text);
+  font:500 .8125rem/1.4 var(--sans); text-decoration:underline; text-underline-offset:3px;
+  min-width:44px; min-height:44px; padding:8px 10px; white-space:nowrap; cursor:pointer; }
+.portfolio-retry:disabled { color:var(--muted); cursor:default; text-decoration:none; }
+.portfolio-chart-status:has(.portfolio-retry:not([hidden])) { margin-bottom:6px; }
+.portfolio-chart-status:has(.portfolio-retry:not([hidden])) .portfolio-change-label {
+  white-space:normal; overflow-wrap:anywhere; }
+.portfolio-chart[data-failed=true] .portfolio-empty-text { display:none; }
+.portfolio-chart[data-loading=true] .portfolio-chart-value { opacity:.45; }
+.premium-overview-grid .overview-portfolio .overview-actions { width:100%; max-width:none;
+  grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.premium-overview-grid .overview-portfolio .overview-actions .btn { min-height:44px;
+  flex-direction:row; gap:6px; padding:8px; font-size:12px;
+  color:var(--text); background:var(--raised); border-color:var(--line); box-shadow:none; }
+.premium-overview-grid .overview-portfolio .overview-actions .btn>.symbol { width:15px; height:15px; }
+.premium-overview-grid .overview-portfolio .overview-actions .btn:hover { background:var(--sunk); }
+.premium-overview-grid .overview-portfolio .overview-actions .btn:disabled { color:var(--muted); }
+@media (max-width:760px) {
+  .premium-overview-grid .overview-hero.overview-portfolio { padding:12px 14px; gap:6px; }
+  .portfolio-chart { --portfolio-balance-base:30px; }
+  .portfolio-chart .portfolio-chart-title { line-height:18px; }
+  .portfolio-chart .portfolio-chart-summary .portfolio-chart-value {
+    font-size:30px; line-height:1.3; margin-top:0; }
+  .portfolio-chart .portfolio-chart-change { min-height:32px; gap:0; line-height:1.35;
+    flex-direction:column; flex-wrap:nowrap; align-items:flex-start; }
+  .portfolio-change-value,.portfolio-change-label { min-height:16px; max-width:100%;
+    overflow-wrap:anywhere; }
+  .portfolio-chart-plot { height:76px; }
+  .portfolio-chart-ranges { margin-top:4px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .portfolio-chart * { animation:none !important; transition:none !important; }
+}
+@media (forced-colors:active) {
+  .portfolio-chart { --chart-color:CanvasText; --chart-positive:CanvasText; --chart-negative:CanvasText; }
+  .portfolio-chart-marker { fill:Canvas; stroke:Highlight; }
+  .portfolio-chart-crosshair { stroke:CanvasText; }
+  .portfolio-range-indicator { background:Highlight; forced-color-adjust:none; }
+  .portfolio-chart-ranges>button[aria-pressed=true] { color:HighlightText; }
+  .portfolio-chart-area { display:none; }
+}
+
+/* One observation is a point, so keep its plot compact until a history exists. */
+.portfolio-chart[data-history=single] .portfolio-chart-plot { height:64px; }
+
+/* Disconnected observations remain distinct, with no shaded blocks across uncertain periods. */
+.portfolio-chart:is([data-gaps=true],[data-flat=true]) .portfolio-chart-area { display:none; }
+.portfolio-chart-gaps { margin:2px 0 0; color:var(--muted); font:400 11px/16px var(--sans); }
+.portfolio-chart-gaps[hidden] { display:none; }
+
+/* This is the time axis, separate from the recorded-value marks. */
+.portfolio-chart[data-gaps=true] .portfolio-chart-plot::after {
+  content:""; position:absolute; left:8px; right:8px; bottom:16px;
+  border-top:1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  pointer-events:none;
+}
+.portfolio-chart-gaps { color:var(--muted); font:400 12px/18px var(--sans); }
+@media (forced-colors:active) {
+  .portfolio-chart[data-gaps=true] .portfolio-chart-plot::after { border-color:CanvasText; }
+}
+
+/* The balance heading no longer reserves space for the removed information control. */
+#panel-overview .portfolio-chart-heading { padding-right:0; }
+
+.portfolio-by-date { margin-top:4px; font:var(--font-label); overflow-wrap:anywhere; }
+.portfolio-by-date summary { padding-block:12px; min-height:44px; cursor:pointer; }
+.portfolio-by-date p { color:var(--muted); margin:0 0 8px; }
+.portfolio-by-date .input { width:100%; min-width:0; margin-bottom:8px; height:auto; min-height:44px; }
+.portfolio-by-date :is(select,input) { font-size:1rem; }
+.portfolio-by-date output { font-variant-numeric:tabular-nums; }
+.portfolio-by-date[hidden],.portfolio-by-date select[hidden] { display:none; }

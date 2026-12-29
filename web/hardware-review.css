@@ -1,0 +1,203 @@
+.hardware-review-page {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--font-body);
+}
+
+.hardware-review-page .hardware-review {
+  width: min(100% - 2rem, 42rem);
+  margin-inline: auto;
+  padding-block: clamp(1.25rem, 5vw, 3rem) 4rem;
+}
+
+.hardware-review :is(h1, h2, h3, h4, p, dl, dd, ul) { margin: 0; }
+.hardware-review [hidden] { display: none; }
+.hardware-review a { color: var(--accent-text); text-underline-offset: .22em; }
+.dialog.hardware-review-window { width: min(100%, 42rem); gap: .75rem; }
+.hardware-review-window .hardware-review { display: grid; min-width: 0; gap: .75rem; }
+.hardware-review-window .hw-review-screen { margin-block-start: .8rem; }
+.hardware-review-window .hw-review-nav { gap: .5rem; }
+.hardware-review-window .hw-review-nav [aria-pressed="true"] {
+  border-color: var(--accent-border);
+  font-weight: 650;
+}
+
+.hw-review-header {
+  display: grid;
+  gap: .75rem;
+  padding-block-end: 1.5rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.hw-review-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  margin-block-end: .75rem;
+  justify-self: start;
+  min-height: 44px;
+}
+.hw-review-brand img { border-radius: var(--r-control); }
+
+.hw-review-header h1 {
+  max-inline-size: 19ch;
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  line-height: 1.05;
+  letter-spacing: -.045em;
+}
+
+.hw-review-header > p { color: var(--muted); }
+.hw-review-nav { display: flex; flex-wrap: wrap; gap: .25rem 1.2rem; }
+.hw-review-nav a { display: inline-grid; min-height: 44px; align-items: center; }
+
+.hw-review-screen {
+  display: grid;
+  gap: .75rem;
+  margin-block-start: 2rem;
+  scroll-margin-block-start: 1rem;
+}
+
+.hw-review-scenario {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem 1rem;
+}
+.hw-review-scenario label { display: grid; gap: .35rem; color: var(--muted); font-size: .85rem; }
+.hw-review-scenario select, .hw-review-button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  color: var(--text);
+  padding-inline: .65rem;
+  font: inherit;
+}
+.hw-review-button { cursor: pointer; }
+.hardware-review :is(a, select, summary, button):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.hw-review-button:disabled { opacity: .6; cursor: default; }
+
+.hw-review-pair-picker {
+  min-width: 0;
+  padding-inline: .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.hw-review-pair-picker summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.hw-review-pair-picker fieldset { margin: 0; border: 0; padding: 0 0 .75rem; min-width: 0; }
+.hw-review-pair-picker legend { padding: .2rem 0; color: var(--muted); font-size: .85rem; }
+.hw-review-pair-picker label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+.hw-review-pair-picker input { flex: 0 0 auto; margin: 0; accent-color: var(--primary); }
+.hw-review-pair-picker input:focus-visible { outline: var(--focus-ring); }
+.hw-review-pair-picker .hw-review-button { margin-block-start: .4rem; }
+
+.hw-review-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.hw-review-amount { display: grid; gap: .22rem; padding-block-end: 1rem; }
+.hw-review-amount :is(h2, h3) { font-size: 1.2rem; line-height: 1.3; }
+.hw-review-network, .hw-review-visibility { color: var(--muted); }
+.hw-review-total {
+  font-size: clamp(1.8rem, 6vw, 2.65rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hw-review-details > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr);
+  gap: .25rem .75rem;
+  border-block-start: 1px solid var(--line);
+  padding-block: .85rem;
+}
+.hw-review-details dt, .hw-review-device-note { color: var(--muted); }
+.hw-review-details dd { min-width: 0; }
+.hw-review-details summary, .hw-replacement-transfer > summary {
+  align-content: center;
+  color: var(--accent-text);
+  cursor: pointer;
+  min-block-size: 44px;
+}
+.hw-review-address {
+  display: block;
+  margin-block: 0 .65rem;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: .85rem;
+  user-select: all;
+}
+.hw-review-copy-status:not(:empty) { margin-block-start: .45rem; color: var(--muted); }
+.hw-review-devices { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0; list-style: none; }
+.hw-review-devices li { display: grid; align-content: start; gap: .1rem; }
+.hw-review-device-note { font-size: .85rem; }
+.hw-review-devices + p { margin-block-start: .25rem; }
+
+.hw-review-result {
+  margin-block-start: .8rem;
+  border-inline-start: 2px solid var(--line-2);
+  padding: .65rem .8rem;
+  background: var(--sunk);
+}
+.hw-review-result[data-tone="attention"] { border-color: var(--warning); }
+.hw-review-result[data-tone="success"] { border-color: var(--ok); }
+.hw-review-result-title { font-weight: 650; }
+#payment-signing-progress { font-variant-numeric: tabular-nums; }
+.hw-review-result > p:last-child { color: var(--muted); }
+
+.hw-replacement-wallets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding-block: .8rem;
+  border-block: 1px solid var(--line);
+}
+.hw-replacement-wallets :is(h3, h4) { font-size: .85rem; font-weight: 550; color: var(--muted); }
+.hw-replacement-wallets p { overflow-wrap: anywhere; }
+.hw-replacement-networks { padding: 0; list-style: none; }
+.hw-replacement-networks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr);
+  gap: .25rem .75rem;
+  padding-block: .85rem;
+  border-block-end: 1px solid var(--line);
+}
+.hw-replacement-state { color: var(--muted); }
+.hw-replacement-transfer { grid-column: 1 / -1; }
+.hw-replacement-transfer-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .25rem .75rem;
+  padding-block-end: .25rem;
+  overflow-wrap: anywhere;
+}
+.hw-replacement-transfer-fields dt { color: var(--muted); }
+.hw-replacement-amount { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+@media (max-width: 29rem) {
+  .hardware-review-window .hw-review-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hw-review-scenario, .hw-review-details > div { grid-template-columns: minmax(0, 1fr); }
+  .hw-replacement-networks li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .hw-replacement-state { grid-column: 1 / -1; }
+}

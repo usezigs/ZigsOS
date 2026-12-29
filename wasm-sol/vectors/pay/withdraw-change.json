@@ -1,0 +1,61 @@
+{
+ "name": "withdraw-change",
+ "groupKey": "2bc2800b3316e009209ffd757dab19ccf0ae84bc7ae90654e1e81712d270f653",
+ "group": {
+  "key": "ff8013b1b35090ee79c6d3a5d9bc85cafb43eace57cfba21d7ba7427ca59ab5a",
+  "payer": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+  "nullifierSecret": "ca4b3b8f6b6da48ad0b0a64167b66eaba9fbccdc7ed4d96445efe6b8bc3ead",
+  "viewingSk": "d8407e0af257d7201d098bfdc5dc49da2a3f469a33ebc89a821f6d41f227205d",
+  "nullifierPk": "2e56a8fa112acaaa7cafd668955c31c50fe86688aa3a222062f149511e7f00c6",
+  "viewingPk": "04286822c76b028c11dd5ae8fbf6d7af577b503358ad284bd1956c32beda728640",
+  "ownerHash": "2de0700a69ea1b9cd50ef3516e5acc8126afce1d95be05824a622c252ef7b4df"
+ },
+ "payee": {
+  "address": "0122fc297792f0b6ffc0bfcfdb7edb0c0aa14e025a365ec0e342e86e3829cb74b60005a5845ca25ea03719f270b724195efdbea8a9a400dd0ce3bde11b7cb64da316049952fb7e5383c522c954de94f2e4620d3e08cd9e7248ad23207f9ef55c904144",
+  "key": "22fc297792f0b6ffc0bfcfdb7edb0c0aa14e025a365ec0e342e86e3829cb74b6"
+ },
+ "salt": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+ "blindingSeed": "004154172a544921ed0904911929f0ddeaf99af0dad667aa627a716fdb2bd71b",
+ "txViewingPk": "04f3819bb92a4af9692bdf66cfa602a6299181512fcbeaa017d880aa89e0389c58",
+ "expiry": "1800000000",
+ "inputs": [
+  {
+   "mint": "11111111111111111111111111111111",
+   "amount": "5000000",
+   "blinding": "1010101010101010101010101010101010101010101010101010101010101010",
+   "utxoHash": "2f06ef8ddb5cde96c9b318abb665ef8074e57a6a9f9a3a92a0d44581d5a3d5c3",
+   "nullifier": "26d981007261b3829265cb37223d8be5126d048694ef69e9d11e63d8ff96c525"
+  }
+ ],
+ "withdraw": "2000000",
+ "recipient": "e2fe2a39b7326642827d6d82d497622cd6c297fe78270eaa436b01f086b6f3cb",
+ "outputs": [
+  {
+   "role": "change",
+   "mint": "11111111111111111111111111111111",
+   "amount": "3000000",
+   "blinding": "16935aa688600e220decf6cd1db7da1332f9c37281e14b803db5bbcfbc0c600e",
+   "utxoHash": "192acdd313f21a54738b883ef48cc55bfd489f5abb9a52c7d2391342c9f0735b",
+   "ownerTag": {
+    "kind": "inline",
+    "value": "ff8013b1b35090ee79c6d3a5d9bc85cafb43eace57cfba21d7ba7427ca59ab5a"
+   },
+   "data": "01540000000304286822c76b028c11dd5ae8fbf6d7af577b503358ad284bd1956c32beda728640c5980d5c8b5acf2856a4c91671e395200d544b5f6db5b0ba6b0622ac53625b7b94297083fe431149dd58a0bcdc3d962ada74"
+  },
+  {
+   "role": "dummy",
+   "mint": "11111111111111111111111111111111",
+   "amount": "0",
+   "blinding": "017d26a1fb64e55386e0c8d3a62639997779e65dbb9fcfa910ae7ea0a69e197b",
+   "utxoHash": "2cd3ca87a2e1c6e3dbd93dcd3c17b1721ce1c0b3f8f04a0a95d293fa8af51f85",
+   "ownerTag": {
+    "kind": "inline",
+    "value": "ff8013b1b35090ee79c6d3a5d9bc85cafb43eace57cfba21d7ba7427ca59ab5a"
+   },
+   "data": "11ee78e2c3713071bf0c1b50d167eb8aea222a5427c4a9dbe53d6f135e84deb9bdecf5b477aad96fbc023b08664da7e4e1f8754c9992a417d092d1a5376408a2cad65462287b887b39bc471c7ddf7fa3036d120b5e493d0ed5"
+  }
+ ],
+ "privateTxHash": "0c7742bdbddd241b56e7cbae912f2f25cfb12c697a721f2de7c22bd6047c5a14",
+ "externalDataHash": "007dabb72ac57d47f75555fa210289dc8957886d5d1615625d24aeddfc835f36",
+ "messageHash": "675bd1a73c116d73a62fd60b7d9f4756083fefd39645a1b28f36ca74267b3907"
+}

@@ -1,0 +1,408 @@
+/* tslint:disable */
+/* eslint-disable */
+/**
+ * The `ReadableStreamType` enum.
+ *
+ * *This API requires the following crate features to be activated: `ReadableStreamType`*
+ */
+
+export type ReadableStreamType = "bytes";
+
+export class ChainWallet {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Reads the memos of this wallet's notes from a full transaction (base64). `txid` is the
+     * `txid` of `memoNeeds` for it. Returns `{"attached": <notes that left the pending state>}`.
+     * A transaction with another id is an error.
+     */
+    attachTransaction(txid: string, raw: string): string;
+    balance(): string;
+    broadcast(tx_hex: string): Promise<string>;
+    /**
+     * A message on chain. `to` is a unified address with an Orchard receiver and `text` is the
+     * message (`splitMessage` gives the rules). Each part is an output of zero value with its
+     * memo, so the account pays the fee only. Returns `{"pczt", "pool", "fee", "parts",
+     * "note_value", "change"}`. Sign it with `accountSign`, then `finalize`.
+     */
+    createMessage(to: string, text: string): Promise<string>;
+    /**
+     * A send of `amount` zatoshis from `coins` of the group P2SH address to `to` (transparent or
+     * shielded unified address), with transparent change returning to the group P2SH address.
+     * Returns `{"pczt", "amount", "change", "fee", "inputs"}`. Each seat checks and signs it with
+     * `p2shSendSign`, and one finishes it with `p2shSendFinish`.
+     */
+    createP2shSend(coins: string, group: string, to: string, amount: number, memo: string): Promise<string>;
+    /**
+     * `payees` is a JSON list: `[{"to": "<unified address>", "amount": <zat>, "memo": "<text>"},
+     * …]`. The memo is optional: at most 512 UTF-8 bytes. `priority` pays 10 times the ZIP 317
+     * fee. The payment expires one day after it is built (see `expiry`). `after` (optional) is
+     * the PCZT of an expired payment that this one replaces: this one also spends every note of
+     * it, and fails if one of them is spent now, or if it spends more than `MAX_SPENDS` notes.
+     */
+    createSpend(payees: string, priority: boolean, after?: string | null): Promise<string>;
+    /**
+     * A move of the payments `coins` (the `utxos` of `transparentUtxos`) of the group address to
+     * the shielded address of this wallet. `group` is JSON {t, keys, key_package} (the group
+     * script, as for `p2shAddress`). Returns `{"pczt", "value", "fee", "inputs"}`. Each seat
+     * checks and signs it with `sweepSign`, and one finishes it with `sweepFinish`.
+     */
+    createSweep(coins: string, group: string): Promise<string>;
+    /**
+     * Transactions whose memos are not read yet: `[{"txid", "hash", "height"}, …]`. Pass `hash`
+     * to `fetchTransaction`, then the result to `attachTransaction`.
+     */
+    memoNeeds(): string;
+    /**
+     * Payments to this wallet that sit in the mempool of the server and that no block of this
+     * wallet holds yet: `[{"txid", "value", "index"}, …]` (zatoshis; `index` is the address that
+     * got the note, null if it does not fit in a u32). It asks the server for its whole Ironwood
+     * mempool, reads at most 1,000 transactions and 20,000 actions, and opens their notes with
+     * the external viewing key, so change is never listed. A note above 21,000,000 ZEC is left
+     * out. It changes nothing in the wallet: balance, snapshot and notes stay as they are. The
+     * server learns the time of the call, not which payment is ours.
+     */
+    mempool(): Promise<string>;
+    constructor(ufvk: string, birthday: number, endpoint: string);
+    received(): string;
+    /**
+     * A wallet that continues from `snapshot` (from `snapshot()`) instead of the birthday.
+     */
+    static restore(ufvk: string, birthday: number, endpoint: string, snapshot: string): ChainWallet;
+    /**
+     * Ids of mined transactions that spent this wallet's notes.
+     */
+    sent(): string;
+    /**
+     * Whether a payment is "done", "expired" or "unknown", from verified data only:
+     * `{"state", "txid", "why"}`. `pczt` is the proposal, `signed` the combined signatures and
+     * `approved` the sighash (hex) that this device approved; each may be empty. Only a device
+     * that approved the payment can see "expired".
+     */
+    sessionState(pczt: string, signed: string, approved: string): string;
+    /**
+     * The sync state as JSON: notes, scan position and note commitment tree.
+     */
+    snapshot(): string;
+    /**
+     * Scans to the tip. `on_progress` gets each batch. `pause`, if given, is asked after each
+     * block: a Promise that it returns holds the sync until it settles (pacer in app-kit.js).
+     */
+    sync(on_progress: Function, pause?: Function | null): Promise<string>;
+}
+
+/**
+ * A one-shot software nonce for the fixed, non-transaction hardware signing test.
+ */
+export class HardwareTestSigner {
+    free(): void;
+    [Symbol.dispose](): void;
+    commitment(): Uint8Array;
+    finish(pair: Uint8Array): Uint8Array;
+    constructor(key: string, seat: number);
+}
+
+declare class IntoUnderlyingByteSource {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    cancel(): void;
+    pull(controller: ReadableByteStreamController): Promise<any>;
+    start(controller: ReadableByteStreamController): void;
+    readonly autoAllocateChunkSize: number;
+    readonly type: ReadableStreamType;
+}
+export type { IntoUnderlyingByteSource };
+
+declare class IntoUnderlyingSink {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    abort(reason: any): Promise<any>;
+    close(): Promise<any>;
+    write(chunk: any): Promise<any>;
+}
+export type { IntoUnderlyingSink };
+
+declare class IntoUnderlyingSource {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    cancel(): void;
+    pull(controller: ReadableStreamDefaultController): Promise<any>;
+}
+export type { IntoUnderlyingSource };
+
+export function accountKeys(seed: string, net: string): string;
+
+export function accountNew(net: string): string;
+
+export function accountSign(pczt: string, seed: string, net: string): string;
+
+/**
+ * `index` is a whole number from 0 to 4294967295. Anything else, also `undefined`, is an error.
+ */
+export function addressAt(ufvk: string, index: any): string;
+
+export function backupOpen(passphrase: string, sealed: string): string;
+
+export function backupSeal(passphrase: string, plaintext: string): string;
+
+/**
+ * The expected seconds from block `from` to block `to` on `network`, at the block time of each
+ * block (75 seconds before NU7, 25 from it).
+ */
+export function blockSpanSeconds(network_name: string, from: number, to: number): number;
+
+export function boxKeypair(): string;
+
+export function boxOpen(sk: string, pk: string, ctx: string, ct: string): string;
+
+export function boxSeal(sk: string, pk: string, ctx: string, pt: string): string;
+
+export function dkgEcho(wallet_id: string, round1: string): string;
+
+export function dkgPart1(id: number, n: number, t: number): string;
+
+export function dkgPart2(secret: string, round1: string): string;
+
+export function dkgPart3(secret2: string, round1: string, round2: string): string;
+
+export function docPayload(wallet_id: string, path: string, seat: number, fields: string): string;
+
+/**
+ * For a payment that expires at block `expiry`, seen at chain height `tip`:
+ * `{"expired", "blocks_left", "seconds_left"}`. An expired payment can no longer be sent.
+ */
+export function expiryState(network_name: string, expiry: number, tip: number): string;
+
+/**
+ * Downloads one full transaction from the light-wallet server. The server learns that this
+ * device is interested in it. Needs no wallet, so no wallet is borrowed during the download.
+ */
+export function fetchTransaction(endpoint: string, hash: string): Promise<string>;
+
+export function finalize(signed: string): string;
+
+export function hardwareDkgWire(operation: string, input: string): string;
+
+export function hardwareSigningWire(operation: string, input: string): string;
+
+export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
+
+/**
+ * Verify each partial independently before applying it to the reviewed Zcash payment.
+ */
+export function hardwareZcashAggregate(pczt: string, viewing_key: string, public_keys: string, _package: string, shares: string, pair: Uint8Array): string;
+
+/**
+ * Encode the bounded Flex review from a canonical Zcash Testnet PCZT.
+ */
+export function hardwareZcashReviewProjection(pczt: string): Uint8Array;
+
+export function inspect(pczt: string, fvk: string): string;
+
+/**
+ * True when an error message says that a reorganisation was deeper than the wallet can undo.
+ */
+export function isDeepReorg(message: string): boolean;
+
+/**
+ * True when an error message says that the node answered and refused the transaction.
+ */
+export function isNodeRefusal(message: string): boolean;
+
+export function joinMessage(memos: string): string;
+
+export function latestHeight(endpoint: string): Promise<number>;
+
+export function makeRequest(payees: string, net: string): string;
+
+export function normalizeAddress(addr: string): string;
+
+export function p2shAddress(t: number, keys: string[], key_package: string, net: string): string;
+
+export function p2shKey(key_package: string, net: string): string;
+
+export function p2shSendCheck(pczt: string, group: string, fvk: string, net: string): string;
+
+export function p2shSendFinish(pczt: string, signatures: string, t: number): string;
+
+export function p2shSendSign(pczt: string, group: string, fvk: string, net: string, tip: number): string;
+
+export function parseRequest(uri: string, net: string): string;
+
+export function payeeAddress(addr: string): string;
+
+export function safetyNumber(wallet_id: string, t: number, n: number, network: string, seats: string): string;
+
+export function secretOpen(secret: string, aad: string, ct: string): string;
+
+export function secretSeal(secret: string, aad: string, pt: string): string;
+
+export function signAggregate(pczt: string, pkp: string, _package: string, shares: string): string;
+
+export function signCommit(pczt: string, fvk: string, kp: string, tip: number): string;
+
+export function signPackage(pczt: string, fvk: string, commitments: string, min: number): string;
+
+export function signShare(pczt: string, fvk: string, _package: string, approval: string, kp: string, id: number): string;
+
+export function skCommit(wallet_id: string, seat: number, box_pk: string, r: string): string;
+
+export function splitMessage(text: string): string;
+
+export function start(): void;
+
+export function sweepCheck(pczt: string, group: string, fvk: string, net: string): string;
+
+export function sweepFinish(pczt: string, signatures: string, t: number): string;
+
+export function sweepSign(pczt: string, group: string, fvk: string, net: string, tip: number): string;
+
+export function transparentUtxos(endpoint: string, address: string): Promise<string>;
+
+export function vaultSk(wallet_id: string, echo: string, parts: string): string;
+
+export function walletCreate(pkp: string, net: string): string;
+
+export function walletCreateV2(pkp: string, net: string, sk: string): string;
+
+export function walletVerify(wallet: string, pkp: string): string;
+
+export function walletVerifyV2(wallet: string, pkp: string, sk: string): string;
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_chainwallet_free: (a: number, b: number) => void;
+    readonly __wbg_hardwaretestsigner_free: (a: number, b: number) => void;
+    readonly __wbg_intounderlyingbytesource_free: (a: number, b: number) => void;
+    readonly __wbg_intounderlyingsink_free: (a: number, b: number) => void;
+    readonly __wbg_intounderlyingsource_free: (a: number, b: number) => void;
+    readonly accountKeys: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly accountNew: (a: number, b: number) => [number, number, number, number];
+    readonly accountSign: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly addressAt: (a: number, b: number, c: any) => [number, number, number, number];
+    readonly backupOpen: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly backupSeal: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly blockSpanSeconds: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly boxKeypair: () => [number, number];
+    readonly boxOpen: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly boxSeal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly chainwallet_attachTransaction: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly chainwallet_balance: (a: number) => [number, number];
+    readonly chainwallet_broadcast: (a: number, b: number, c: number) => any;
+    readonly chainwallet_createMessage: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly chainwallet_createP2shSend: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
+    readonly chainwallet_createSpend: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly chainwallet_createSweep: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly chainwallet_memoNeeds: (a: number) => [number, number, number, number];
+    readonly chainwallet_mempool: (a: number) => any;
+    readonly chainwallet_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly chainwallet_received: (a: number) => [number, number];
+    readonly chainwallet_restore: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly chainwallet_sent: (a: number) => [number, number];
+    readonly chainwallet_sessionState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly chainwallet_snapshot: (a: number) => [number, number, number, number];
+    readonly chainwallet_sync: (a: number, b: any, c: number) => any;
+    readonly dkgEcho: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly dkgPart1: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly dkgPart2: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly dkgPart3: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly docPayload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly expiryState: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly fetchTransaction: (a: number, b: number, c: number, d: number) => any;
+    readonly finalize: (a: number, b: number) => [number, number, number, number];
+    readonly hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly hardwareSigningWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hardwareZcashAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
+    readonly hardwareZcashReviewProjection: (a: number, b: number) => [number, number, number];
+    readonly hardwaretestsigner_commitment: (a: number) => [number, number, number, number];
+    readonly hardwaretestsigner_finish: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly hardwaretestsigner_new: (a: number, b: number, c: number) => [number, number, number];
+    readonly inspect: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly intounderlyingbytesource_autoAllocateChunkSize: (a: number) => number;
+    readonly intounderlyingbytesource_cancel: (a: number) => void;
+    readonly intounderlyingbytesource_pull: (a: number, b: any) => any;
+    readonly intounderlyingbytesource_start: (a: number, b: any) => void;
+    readonly intounderlyingbytesource_type: (a: number) => number;
+    readonly intounderlyingsink_abort: (a: number, b: any) => any;
+    readonly intounderlyingsink_close: (a: number) => any;
+    readonly intounderlyingsink_write: (a: number, b: any) => any;
+    readonly intounderlyingsource_cancel: (a: number) => void;
+    readonly intounderlyingsource_pull: (a: number, b: any) => any;
+    readonly isDeepReorg: (a: number, b: number) => number;
+    readonly isNodeRefusal: (a: number, b: number) => number;
+    readonly joinMessage: (a: number, b: number) => [number, number, number, number];
+    readonly latestHeight: (a: number, b: number) => any;
+    readonly makeRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly normalizeAddress: (a: number, b: number) => [number, number, number, number];
+    readonly p2shAddress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly p2shKey: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly p2shSendCheck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly p2shSendFinish: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly p2shSendSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+    readonly parseRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly payeeAddress: (a: number, b: number) => [number, number, number, number];
+    readonly safetyNumber: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly secretOpen: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly secretSeal: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly signAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly signCommit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly signPackage: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly signShare: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
+    readonly skCommit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly splitMessage: (a: number, b: number) => [number, number, number, number];
+    readonly start: () => void;
+    readonly sweepCheck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly sweepFinish: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly sweepSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+    readonly transparentUtxos: (a: number, b: number, c: number, d: number) => any;
+    readonly vaultSk: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly walletCreate: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly walletCreateV2: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly walletVerify: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly walletVerifyV2: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: number) => void;
+    readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
+    readonly rustsecp256k1_v0_14_context_create: (a: number) => number;
+    readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue__core_879b8a6401fb5fbf___result__Result_____wasm_bindgen_fc1cde3b7444f624___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

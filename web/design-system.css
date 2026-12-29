@@ -1,0 +1,301 @@
+@import url("./approval-visualization.css");
+
+/* Zigs: ink, graphite and silver. All money surfaces are opaque.
+   Design process: unslop by Damir Sokolovsky, https://github.com/heydamir/unslop (CC BY 4.0). */
+:root {
+  color-scheme:dark;
+  --bg:#050508; --side:#08080d; --panel:#0d0d14;
+  --raised:#151520; --sunk:#09090f; --sheet:#0e0e16;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.14);
+  --control-line:rgba(255,255,255,.13); --line-field:#626273;
+  --button-line:rgba(255,255,255,.13);
+  --edge:rgba(230,234,255,.09); --edge-quiet:rgba(230,234,255,.04);
+  --text:#f4f3f0; --muted:#a9a9b8; --quiet:#8c8c9e;
+  --accent:#e2e1dd; --accent-text:#e2e1dd; --on-accent:#0d0d14;
+  --accent-hi:#f3f2ef; --accent-pressed:#c9c8c4; --accent-border:#e2e1dd;
+  --accent-soft:rgba(224,228,255,.08); --accent-edge:rgba(224,228,255,.24);
+  /* Ember marks attention that needs the user: pending-approval count, active approval step,
+     not-backed-up mark or emblem inlay. Pair each mark with text. Never use for buttons,
+     links, focus, warnings, success, charts, gradients or hover. */
+  --ember:#e78b50; --ember-soft:rgba(231,139,80,.12); --ember-line:rgba(231,139,80,.4);
+  --on-ember:#171717;
+  --focus:#e2e1dd;
+  --focus-ring:2px solid var(--focus); --focus-offset:3px;
+  --primary:#f3f2ee; --primary-hover:#ffffff; --on-primary:#171717;
+  --ok:#8bd5b5; --ok-soft:rgba(139,213,181,.1);
+  --bad:#f5a1a9; --bad-soft:rgba(245,161,169,.1);
+  --info:#d1d1cd; --info-soft:rgba(209,209,205,.1);
+  --warning:#eac17d; --warning-soft:rgba(234,193,125,.1);
+  --control-hi:#252525; --control-lo:#252525; --control-hover:#333738;
+  --metal:#b5b4b1; --metal-light:#f4f3f0; --metal-mid:#828282; --metal-dark:#343434;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
+  --pending:var(--silver-mid); --pending-soft:var(--info-soft); --unverified:var(--warning);
+  --brand-face-hi:#252525; --brand-face-lo:#252525;
+  /* Balance surfaces and their controls follow the selected theme. */
+  --portfolio-control:#171824; --portfolio-control-hover:#222436;
+  --portfolio-control-line:rgba(255,255,255,.14);
+  --portfolio-disabled-line:rgba(255,255,255,.06);
+  --portfolio-focus:#e2e1dd;
+  --hero-hi:#0d0e16; --hero-lo:#0b0c12; --hero-edge:rgba(255,255,255,.09);
+  --on-portfolio:#f4f3f0; --on-portfolio-muted:#a9a9b8;
+  --portfolio-bg:#0c0d14; --portfolio-line:rgba(255,255,255,.08); --portfolio-decor:#0c0d14;
+  --shielded:#8bd5b5; --unshielded:#d1d1cd; --shielding-unknown:#828282;
+  --chrome-hi:rgba(230,234,255,.04); --chrome-lo:rgba(230,234,255,0);
+  --ambient:transparent; --scrim:rgba(2,3,8,.72);
+  --light-rail:transparent; --light-surface:transparent; --light-portfolio:transparent;
+  --portfolio-rim:rgba(224,228,255,.12); --surface-rim:var(--line);
+  --glass:rgba(14,15,23,.92); --glass-fallback:#0d0d14;
+  --floating-glass:rgba(18,19,29,.95); --rail-glass:rgba(8,9,14,.9);
+  --glass-rim:rgba(255,255,255,.08); --floating-rim:rgba(255,255,255,.13);
+  --glass-blur:18px; --glass-saturation:115%;
+  --nav-selected:#191a26;
+  --editorial-art-opacity:1;
+  --editorial-art-filter:none;
+  --editorial-art-blend:normal;
+  --card-rim:inset 0 1px 0 rgba(230,234,255,.11),0 14px 36px -22px rgba(0,0,0,.72);
+  --hero-rim:inset 0 1px 0 rgba(230,234,255,.16),0 24px 56px -28px rgba(0,0,0,.85);
+  --shadow:0 24px 80px -24px rgba(0,0,0,.4);
+  --shadow-floating:0 12px 32px -12px rgba(0,0,0,.4);
+  --shadow-raised:0 4px 12px -8px rgba(0,0,0,.4),0 24px 48px -32px rgba(0,0,0,.5);
+  --shadow-card:inset 0 1px 0 rgba(242,243,238,.04);
+  --shadow-control:0 1px 2px rgba(0,0,0,.08);
+  --surface-grain:block;
+  --shadow-pressed:none; --shadow-primary:none; --shadow-selected:none;
+  --elev-0:none; --elev-1:var(--shadow-card); --elev-2:var(--shadow-floating);
+  --elev-3:var(--shadow);
+  --z-raised:20; --z-sticky:30; --z-menu-scrim:34; --z-side:35; --z-bar:36;
+  --z-scrim:40; --z-sheet:41; --z-toast:60; --z-toast-top:65; --z-skip:100;
+  --button-sheen:rgba(255,255,255,0); --button-shade:rgba(0,0,0,0);
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --font-body:400 .9375rem/1.5rem var(--sans);
+  --font-page:550 1.75rem/2.25rem var(--sans);
+  --font-welcome:500 3.5rem/1.08 var(--sans);
+  --font-balance:600 3rem/3.4rem var(--sans);
+  --font-asset:500 1.5rem/2rem var(--sans);
+  --font-section:550 1.125rem/1.75rem var(--sans);
+  --font-subsection:500 1.25rem/1.75rem var(--sans);
+  --font-control:550 .875rem/1.25rem var(--sans);
+  --font-meta:400 .8125rem/1.25rem var(--sans);
+  --font-notice:400 .875rem/1.375rem var(--sans);
+  --font-available:500 2rem/1.25 var(--sans);
+  --font-review:550 2rem/1.25 var(--sans);
+  --font-unit:550 .875rem/1.4 var(--sans);
+  --font-metric:500 1rem/1.5 var(--sans);
+  --font-label:550 .8125rem/1.25rem var(--sans);
+  --font-caption:400 .8125rem/1.25rem var(--sans);
+  --font-small:400 .75rem/1.125rem var(--sans);
+  --font-micro:500 .6875rem/1rem var(--sans);
+  --font-mono:400 .8125rem/1.25rem var(--mono);
+  --font-mono-lg:400 .9375rem/1.5rem var(--mono);
+  --font-input:400 1rem/1.5rem var(--sans);
+  --tracking-display:-.03em; --tracking-tight:-.01em; --tracking-caps:.04em;
+  --tracking-number:0; --tracking-label:0;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px; --space-8:32px; --space-10:40px;
+  --space-12:48px; --space-16:64px; --space-20:80px;
+  --r-sm:6px; --r-control:8px; --r-inset:8px; --r:16px; --r-hero:16px; --r-sheet:20px;
+  --r-md:12px; --r-pill:999px;
+  --control-height:48px; --control-pad:var(--space-3) var(--space-4);
+  --press-scale:.98; --press-scale-row:.995; --press-tone:var(--accent-pressed);
+  --disabled-opacity:.48; --tap-min:44px;
+  --panel-pad:24px; --panel-pad-compact:24px;
+  --page-gap:24px; --section-gap:16px; --layout-gutter:32px;
+  --row-pad:24px; --empty-pad:40px 24px; --hero-min-height:216px;
+  --empty-icon:48px; --empty-max:44ch;
+  --skeleton:var(--raised); --skeleton-hi:var(--control-hover);
+  --skeleton-radius:var(--r-sm); --skeleton-period:1s;
+  --icon-16:16px; --icon-20:20px; --icon-24:24px;
+  --icon-stroke:1.75; --icon-stroke-dense:1.5; --icon-plane:.4;
+  --illustration-size:192px; --sidebar-width:248px; --content-width:1440px;
+  --press-rim:inset 0 0 0 2px color-mix(in srgb,currentColor 32%,transparent),
+    inset 0 3px 6px rgb(0 0 0 / .18);
+  --motion-press:80ms; --motion-hover:120ms; --motion-release:160ms;
+  --motion-selection:160ms; --motion-dialog:220ms; --motion-content:240ms;
+  --motion-exit:120ms; --motion-completion:240ms; --motion-highlight:240ms;
+  --motion-sheet:var(--motion-dialog); --motion-sheet-exit:200ms;
+  --motion-confirm:var(--motion-completion); --stagger:0ms;
+  --fast:var(--motion-hover); --settle:var(--motion-dialog); --arrive:var(--motion-content);
+  --ease:cubic-bezier(.2,.8,.2,1); --entrance:var(--ease); --exit:var(--ease); --spring:var(--ease);
+  --ease-exit:var(--exit);
+  --transition-surface:background-color var(--motion-hover) var(--ease),
+    border-color var(--motion-hover) var(--ease),color var(--motion-hover) var(--ease);
+  --transition-control:var(--transition-surface),transform var(--motion-press) var(--ease);
+}
+:root[data-theme="light"] {
+  color-scheme:light;
+  --surface-grain:none;
+  --bg:#f5f4f1; --side:#eeedea; --panel:#ffffff;
+  --raised:#eeede8; --sunk:#f4f3ef; --sheet:#ffffff;
+  --line:#dcdad6; --line-2:#c6c9c2;
+  --control-line:#777773; --line-field:#777773; --button-line:#777773;
+  --edge:rgba(255,255,255,.6); --edge-quiet:rgba(34,37,35,.025);
+  --text:#202020; --muted:#565654; --quiet:#626260;
+  --accent-text:#454543; --accent-border:#454543;
+  --accent-soft:rgba(66,66,64,.07); --accent-edge:rgba(66,66,64,.24);
+  --ember:#a8501a; --ember-soft:rgba(168,80,26,.08); --ember-line:rgba(168,80,26,.36);
+  --on-ember:#ffffff;
+  --focus:#454543;
+  --primary:#202020; --primary-hover:#383838; --on-primary:#ffffff;
+  --ok:#176549; --ok-soft:rgba(23,101,73,.08);
+  --bad:#a52d37; --bad-soft:rgba(165,45,55,.08);
+  --info:#505652; --info-soft:rgba(80,86,82,.08);
+  --warning:#795012; --warning-soft:rgba(121,80,18,.08);
+  --control-hi:#ffffff; --control-lo:#ffffff; --control-hover:#e7e8e1;
+  --metal:#565654; --metal-light:#202020; --metal-mid:#777773; --metal-dark:#d4d7cf;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
+  --brand-face-hi:#eeede8; --brand-face-lo:#eeede8;
+  --chrome-hi:rgba(34,37,35,.03); --chrome-lo:rgba(34,37,35,0);
+  --shielded:#176549; --unshielded:#505652; --shielding-unknown:#777773;
+  --scrim:rgba(19,22,20,.4);
+  --glass:rgba(255,255,255,.94); --glass-fallback:#ffffff;
+  --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
+  --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
+  --nav-selected:#dfdedb;
+  --editorial-art-opacity:0.5;
+  --editorial-art-filter:invert(1) contrast(0.88);
+  --editorial-art-blend:multiply;
+  --card-rim:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --hero-rim:0 1px 2px rgba(32,43,37,.05),inset 0 1px 0 rgba(255,255,255,.95);
+  --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
+  --on-portfolio:#202020; --on-portfolio-muted:#565654;
+  --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;
+  --portfolio-control-line:#777773; --portfolio-disabled-line:#d7ded9;
+  --portfolio-focus:#454543;
+  --hero-hi:#ffffff; --hero-lo:#ffffff; --hero-edge:#d7ded9;
+  --shadow-raised:0 4px 12px -8px rgba(32,43,37,.12),0 24px 48px -32px rgba(32,43,37,.2);
+  --shadow-card:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --shadow-control:0 1px 2px rgba(32,43,37,.04);
+  --shadow:0 24px 80px -24px rgba(19,22,20,.2);
+  --shadow-floating:0 12px 32px -12px rgba(19,22,20,.18);
+}
+@media(prefers-color-scheme:light) {
+  :root:not([data-theme="dark"]) {
+  color-scheme:light;
+  --surface-grain:none;
+  --bg:#f5f4f1; --side:#eeedea; --panel:#ffffff;
+  --raised:#eeede8; --sunk:#f4f3ef; --sheet:#ffffff;
+  --line:#dcdad6; --line-2:#c6c9c2;
+  --control-line:#777773; --line-field:#777773; --button-line:#777773;
+  --edge:rgba(255,255,255,.6); --edge-quiet:rgba(34,37,35,.025);
+  --text:#202020; --muted:#565654; --quiet:#626260;
+  --accent-text:#454543; --accent-border:#454543;
+  --accent-soft:rgba(66,66,64,.07); --accent-edge:rgba(66,66,64,.24);
+  --ember:#a8501a; --ember-soft:rgba(168,80,26,.08); --ember-line:rgba(168,80,26,.36);
+  --on-ember:#ffffff;
+  --focus:#454543;
+  --primary:#202020; --primary-hover:#383838; --on-primary:#ffffff;
+  --ok:#176549; --ok-soft:rgba(23,101,73,.08);
+  --bad:#a52d37; --bad-soft:rgba(165,45,55,.08);
+  --info:#505652; --info-soft:rgba(80,86,82,.08);
+  --warning:#795012; --warning-soft:rgba(121,80,18,.08);
+  --control-hi:#ffffff; --control-lo:#ffffff; --control-hover:#e7e8e1;
+  --metal:#565654; --metal-light:#202020; --metal-mid:#777773; --metal-dark:#d4d7cf;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
+  --brand-face-hi:#eeede8; --brand-face-lo:#eeede8;
+  --chrome-hi:rgba(34,37,35,.03); --chrome-lo:rgba(34,37,35,0);
+  --shielded:#176549; --unshielded:#505652; --shielding-unknown:#777773;
+  --scrim:rgba(19,22,20,.4);
+  --glass:rgba(255,255,255,.94); --glass-fallback:#ffffff;
+  --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
+  --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
+  --nav-selected:#dfdedb;
+  --editorial-art-opacity:0.5;
+  --editorial-art-filter:invert(1) contrast(0.88);
+  --editorial-art-blend:multiply;
+  --card-rim:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --hero-rim:0 1px 2px rgba(32,43,37,.05),inset 0 1px 0 rgba(255,255,255,.95);
+  --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
+  --on-portfolio:#202020; --on-portfolio-muted:#565654;
+  --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;
+  --portfolio-control-line:#777773; --portfolio-disabled-line:#d7ded9;
+  --portfolio-focus:#454543;
+  --hero-hi:#ffffff; --hero-lo:#ffffff; --hero-edge:#d7ded9;
+  --shadow-raised:0 4px 12px -8px rgba(32,43,37,.12),0 24px 48px -32px rgba(32,43,37,.2);
+  --shadow-card:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --shadow-control:0 1px 2px rgba(32,43,37,.04);
+  --shadow:0 24px 80px -24px rgba(19,22,20,.2);
+  --shadow-floating:0 12px 32px -12px rgba(19,22,20,.18);
+  }
+}
+.fig,.money,.amount,.balance,.portfolio-value {
+  font-variant-numeric:tabular-nums lining-nums;
+  font-feature-settings:"tnum" 1,"lnum" 1;
+  letter-spacing:var(--tracking-number);
+  white-space:nowrap;
+}
+/* Compare figures across a ledger, even when the containing row uses a proportional face. */
+:where(input[inputmode=decimal],input[inputmode=numeric],.earn-tab-rate,.earn-gauge-num,
+  .send-ledger-value,.activity-filter-badge,.transaction-receipt,.portfolio-change-value,
+  .openglass-balance-stat,.plan-price,.ws-table,.swap-rate-bar) {
+  font-variant-numeric:tabular-nums lining-nums;
+}
+:where(input[type=checkbox],input[type=radio],progress) { accent-color:var(--accent); }
+:where(input,select,textarea,button,summary,a[href]) { scroll-margin-block:var(--space-3); }
+/* The group wraps between whole options before any label needs to break. */
+.ds-choices {
+  display:flex; flex-wrap:wrap; gap:var(--space-1); inline-size:fit-content;
+  max-inline-size:100%; min-inline-size:0; padding:var(--space-1);
+  border:1px solid var(--line); border-radius:var(--r); background:var(--sunk);
+}
+.ds-choices > button {
+  flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center;
+  min-inline-size:min(100%,var(--tap-min)); min-block-size:var(--tap-min);
+  gap:var(--space-2); padding:var(--space-2) var(--space-3); overflow-wrap:anywhere;
+  border:1px solid transparent; border-radius:var(--r-md); background:transparent;
+  color:var(--muted); font:var(--font-control); cursor:pointer;
+  transition:var(--transition-surface);
+}
+.ds-choices > button[aria-pressed=true] {
+  border-color:var(--line-field); background:var(--raised); color:var(--text); font-weight:600;
+}
+.ds-choices > button:disabled { cursor:not-allowed; color:var(--quiet); }
+.ds-choices > button:focus-visible { outline:var(--focus-ring); outline-offset:-3px; }
+@media(hover:hover) {
+  .ds-choices > button:hover:enabled { color:var(--text); border-color:var(--line-field); }
+}
+@media(forced-colors:active) {
+  .ds-choices > button[aria-pressed=true] { border-color:Highlight; color:Highlight; }
+}
+.ds-skeleton {
+  background:var(--skeleton);
+  border-radius:var(--skeleton-radius);
+}
+.ds-empty {
+  display:grid;
+  justify-items:center;
+  gap:var(--space-3);
+  padding:var(--empty-pad);
+  text-align:center;
+}
+.ds-empty-copy { max-inline-size:var(--empty-max); }
+.ds-empty-icon { inline-size:var(--empty-icon); block-size:var(--empty-icon); }
+@media(max-width:480px) {
+  :root { --font-micro:var(--font-meta); }
+}
+@media(pointer:coarse) {
+  .input.input { font:var(--font-input); }
+  .input.input.mono { font-family:var(--mono); }
+}
+@media(forced-colors:active) {
+  :root:root {
+    --ember:Highlight; --ember-soft:Canvas; --ember-line:Highlight; --on-ember:HighlightText;
+  }
+}
+@keyframes material-in { from {opacity:.8;translate:0 4px} to {opacity:1;translate:0 0} }
+@keyframes veil-in { from {opacity:0} to {opacity:1} }
+@keyframes sheet-in { from {opacity:1;translate:0 4px} to {opacity:1;translate:0 0} }
+@media(max-width:760px) {
+  :root {
+    --font-body:400 .9375rem/1.5rem var(--sans);
+    --layout-gutter:20px; --page-gap:24px; --section-gap:16px;
+    --panel-pad:20px; --panel-pad-compact:20px; --row-pad:20px;
+    --font-page:550 1.625rem/2rem var(--sans); --font-welcome:400 2.5rem/1.1 var(--sans);
+    --font-balance:400 2.5rem/3rem var(--sans); --font-asset:500 1.5rem/2rem var(--sans);
+    --font-available:500 2rem/1.25 var(--sans); --font-review:550 1.75rem/1.25 var(--sans);
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important;
+    scroll-behavior:auto!important; }
+}

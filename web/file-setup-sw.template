@@ -1,0 +1,42 @@
+const version = "zigs-file-setup-" + BUILD_VERSION;
+const entries = BUILD_ENTRIES;
+self.addEventListener("install", event => event.waitUntil((async () => {
+  const cache = await caches.open(version);
+  // Complete and verify this version before it becomes eligible to serve a wallet.
+  for (let at = 0; at < entries.length; at += 16) {
+    await Promise.all(entries.slice(at,at+16).map(async ([path, source, digest]) => {
+      const res = await fetch("/" + source, { cache: "reload", credentials: "same-origin",
+        integrity: "sha256-" + digest });
+      if (!res.ok) throw new Error("Offline asset unavailable");
+      const headers = new Headers(res.headers);
+      if (path.endsWith("/file-setup-sol-worker.js") || path.startsWith("openglass-dist/file-setup-local/")) {
+        headers.set("Content-Security-Policy","default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'");
+      }
+      if (path.endsWith("/file-setup-crypto.js")) headers.set("Content-Security-Policy",
+        "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src " +
+        location.origin + "/pkg/zigs_engine_bg.wasm; worker-src 'none'");
+      await cache.put("/" + path, new Response(res.body, { headers }));
+    }));
+  }
+})()));
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (key.startsWith("zigs-file-setup-") && key !== version) await caches.delete(key);
+  await clients.claim();
+})()));
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.origin !== location.origin) {
+    event.respondWith(Response.error()); return;
+  }
+  // The optional carrier iframe has its own sandbox, CSP and fixed, online-only script.
+  if (url.pathname === "/openglass-dist/file-pipe.html" || url.pathname === "/openglass-dist/file-pipe.js") {
+    event.respondWith((async () => {
+      const client = await clients.get(event.clientId);
+      if (!client || ["tor", "setup"].includes(new URL(client.url).searchParams.get("session"))) return Response.error();
+      return fetch(event.request);
+    })());
+    return;
+  }
+  const path = url.pathname === "/openglass-dist/file-setup" ? url.pathname + ".html" : url.pathname;
+  event.respondWith(caches.open(version).then(async cache => await cache.match(path) || Response.error()));
+});

@@ -1,0 +1,25 @@
+/* Transparent, noninteractive sculptures. Motion follows visibility and system preferences. */
+.wallet-art { display:block; flex:none; object-fit:contain; max-width:100%; }
+.wallet-art[data-art-state=unavailable] { opacity:.35; }
+.wallet-marble { position:relative; isolation:isolate; display:block; flex:0 0 var(--wallet-marble-size,64px);
+  width:var(--wallet-marble-size,64px); height:var(--wallet-marble-size,64px);
+  max-width:100%; padding:0; margin:0; border:0; border-radius:0;
+  background:transparent; box-shadow:none; color:var(--muted); }
+.wallet-marble>.wallet-art,.wallet-marble>canvas { position:absolute; inset:0;
+  display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; background:transparent; }
+.wallet-marble-live>.wallet-art { visibility:hidden; }
+.wallet-topbar .wallet-identity { flex:1 1 300px; flex-wrap:nowrap; }
+.wallet-topbar .wallet-name-block { flex:1; min-width:0; }
+.overview-wallet-summary { display:flex; align-items:center; gap:16px; min-width:0; }
+.overview-wallet-summary>.portfolio-summary { flex:1; min-width:0; }
+.wallet-picker-row>.wallet-marble { width:32px; height:32px; }
+@media(max-width:600px) {
+  .wallet-topbar .wallet-identity { display:flex; width:100%; gap:10px; }
+  .wallet-topbar .wallet-marble { flex-basis:48px; width:48px; height:48px; }
+  .overview-wallet-summary { gap:12px; }
+}
+@media(forced-colors:active) {
+  .wallet-marble>.wallet-art { forced-color-adjust:none; }
+  .wallet-marble>canvas { display:none; }
+  .wallet-marble-live>.wallet-art { visibility:visible; }
+}

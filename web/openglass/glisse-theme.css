@@ -1,0 +1,503 @@
+/* Glisse Liquid Glass theme tokens mapped to Zigs monochrome graphite and silver. */
+:root,
+[data-theme="light"] {
+  --lg-foreground: var(--text);
+  --lg-muted: var(--muted);
+  --lg-fill: #18181b;
+  --lg-on: var(--ok, #16a34a);
+  --lg-destructive: var(--bad, #dc2626);
+  --lg-glass: rgb(255 255 255 / 0.72);
+  --lg-sidebar-glass: rgb(246 246 248 / 0.78);
+  --lg-chrome-glass: rgb(250 250 252 / 0.74);
+  --lg-glass-active: rgb(232 232 238 / 0.88);
+  --lg-edge: rgb(0 0 0 / 0.1);
+  --lg-rim-top: rgb(255 255 255 / 0.75);
+  --lg-drop: rgb(0 0 0 / 0.12);
+  --lg-blur: 18px;
+  --lg-rim-shine: 0.34;
+  --lg-glass-dispersion: 0.22;
+  --lg-press-stretch: normal;
+}
+
+[data-theme="dark"] {
+  --lg-foreground: var(--text);
+  --lg-muted: var(--muted);
+  --lg-fill: #f4f4f5;
+  --lg-on: var(--ok, #30d158);
+  --lg-destructive: var(--bad, #ff453a);
+  --lg-glass: rgb(28 28 32 / 0.68);
+  --lg-sidebar-glass: rgb(18 18 22 / 0.78);
+  --lg-chrome-glass: rgb(24 24 28 / 0.72);
+  --lg-glass-active: rgb(54 54 62 / 0.82);
+  --lg-edge: rgb(255 255 255 / 0.13);
+  --lg-rim-top: rgb(255 255 255 / 0.16);
+  --lg-drop: rgb(0 0 0 / 0.42);
+  --lg-blur: 20px;
+  --lg-rim-shine: 0.22;
+  --lg-glass-dispersion: 0.18;
+  --lg-press-stretch: normal;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lg-foreground: var(--text);
+    --lg-muted: var(--muted);
+    --lg-fill: #f4f4f5;
+    --lg-on: var(--ok, #30d158);
+    --lg-destructive: var(--bad, #ff453a);
+    --lg-glass: rgb(28 28 32 / 0.68);
+    --lg-sidebar-glass: rgb(18 18 22 / 0.78);
+    --lg-chrome-glass: rgb(24 24 28 / 0.72);
+    --lg-glass-active: rgb(54 54 62 / 0.82);
+    --lg-edge: rgb(255 255 255 / 0.13);
+    --lg-rim-top: rgb(255 255 255 / 0.16);
+    --lg-drop: rgb(0 0 0 / 0.42);
+    --lg-blur: 20px;
+    --lg-rim-shine: 0.22;
+    --lg-glass-dispersion: 0.18;
+  }
+}
+
+/* Sidebar Liquid Glass uses stable CSS backdrop blur (no full-height SVG displacement filter). */
+:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass] {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--lg-sidebar-glass) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+  box-shadow: inset -1px 0 0 var(--lg-edge);
+}
+
+/* Floating chrome, dialogs, popovers, banners, tab bars, and toasts. */
+.openglass-sheet-material.zigs-glisse-material.lg-glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 0;
+  background-color: var(--lg-glass);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 4px 16px -4px var(--lg-drop);
+}
+
+/* Phase 2A: Sticky Liquid Glass wallet header bar with scroll-under refraction. */
+:is(.zigs-openglass, .openglass-overlay) .wallet-topbar.wallet-context-header.openglass-sheet {
+  /* Keep the sticky edge flush. Clearance belongs inside the glass. */
+  border: 0 !important;
+  border-radius: 0 0 20px 20px !important;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 10px !important;
+  background: transparent !important;
+  overflow: visible;
+}
+
+:is(.zigs-openglass, .openglass-overlay)
+  .wallet-topbar.wallet-context-header.openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--lg-chrome-glass);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 10px 28px -12px var(--lg-drop);
+}
+
+/* Phase 2A: Floating Liquid Glass mobile capsule tab bar. */
+@media (max-width: 600px) {
+  :root[data-tab-bar] {
+    --tab-bar-height: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    min-height: 60px;
+    height: auto;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 30px;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 14px 36px -10px var(--lg-drop);
+  }
+
+  :root[data-tab-bar]
+    .tab-bar.openglass-sheet
+    > .openglass-backdrop-slot
+    > .zigs-glisse-material.lg-glass {
+    background-color: var(--lg-chrome-glass);
+    box-shadow: inset 0 1px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+      0 10px 28px -8px var(--lg-drop);
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-marker {
+    display: none;
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-item {
+    min-height: 50px;
+    padding-block: 2px;
+    border-radius: 24px;
+    margin: 5px 1px;
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-item[aria-current="page"] {
+    background: var(--lg-glass-active);
+    box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge);
+  }
+
+  :is(.zigs-openglass, .openglass-overlay) .wallet-topbar.wallet-context-header.openglass-sheet {
+    border-radius: 0 0 18px 18px !important;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px !important;
+  }
+}
+
+/* Phase 2A: Floating Liquid Glass Command Menu (Cmd/Ctrl+K). */
+dialog.command-menu.openglass-sheet {
+  border: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: transparent !important;
+  box-shadow: 0 24px 64px -16px var(--lg-drop);
+}
+
+dialog.command-menu::backdrop {
+  background: rgb(0 0 0 / 0.34);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-input {
+  background: transparent;
+  border-bottom: 1px solid var(--lg-edge);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-option {
+  border-radius: var(--r-control);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
+  background: var(--nav-selected);
+  box-shadow: inset 3px 0 var(--focus);
+}
+
+/* Phase 2A: Floating Liquid Glass banners and toasts. */
+:is(#banner, .toast, #toast, .ws-toast).openglass-sheet {
+  border: 0;
+  border-radius: 18px;
+  background: transparent !important;
+  box-shadow: 0 14px 36px -10px var(--lg-drop);
+}
+
+:is(#banner, .toast, #toast, .ws-toast).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--panel);
+}
+
+/* Dialog and drawer sheets (Phase 2C: Send Review, Approvals, Receive QR, Enterprise). */
+:is(.zigs-openglass, .openglass-overlay) :is(dialog, [role="dialog"], .drawer).openglass-sheet {
+  background: transparent !important;
+  border-color: var(--lg-edge);
+  box-shadow: 0 24px 64px -18px var(--lg-drop);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.34);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+:is(.zigs-openglass, .openglass-overlay)
+  :is(dialog, [role="dialog"], .drawer).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--sheet);
+}
+
+/* Phase 2B: Liquid Glass segmented controls, tab rails, and sliding lens pills. */
+:is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+  [role="tablist"], .transaction-views, .asset-choices).openglass-sheet {
+  isolation: isolate;
+  border-radius: 16px;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+:is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+  [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
+  :is([aria-selected="true"], [aria-pressed="true"], .active) {
+  background: var(--lg-glass-active);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 2px 8px -3px var(--lg-drop);
+}
+
+.zigs-sliding-pill {
+  background: var(--lg-glass-active) !important;
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 2px 10px -3px var(--lg-drop);
+  backdrop-filter: blur(10px) saturate(1.3);
+  -webkit-backdrop-filter: blur(10px) saturate(1.3);
+}
+
+/* Phase 2B: Tactile Liquid Glass rim highlight on switches and primary CTAs. */
+:is(.toggle, input[type="checkbox"][role="switch"]) {
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge);
+}
+
+:is(.zigs-openglass, .openglass-overlay) .btn.primary:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 6px 18px -8px var(--lg-drop);
+}
+
+/* Phase 2C: Focal Liquid Glass sheets for Swap composer, Review, Approvals, and Receive. */
+:is(.swap-composer, .swap-privacy-explainer, .sol-review, .approval-verify,
+  .transaction-receipt, .receive-surface, .sol-receive-card).openglass-sheet {
+  border-color: var(--lg-edge);
+  background: transparent !important;
+}
+
+:is(.swap-composer, .swap-privacy-explainer, .sol-review, .approval-verify,
+  .transaction-receipt, .receive-surface, .sol-receive-card).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+/* Phase 3: macOS Glisse Switch, Checkbox, Slider, Menu/ContextMenu, Sheet, SearchField, Progress/Spinner & Stepper. */
+.preference-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.swap-slippage-slider {
+  padding: 6px 2px 10px;
+}
+
+.swap-slippage-slider .lg-slider {
+  width: 100%;
+}
+
+/* macOS Liquid Glass Checkbox on native inputs (preserves native DOM & form validation). */
+:is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line-field);
+  background: var(--sunk);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+:is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]):checked {
+  background: var(--primary);
+  border-color: var(--primary);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.24), 0 2px 6px -2px var(--lg-drop);
+}
+
+:is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"])::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border-right: 2px solid var(--on-primary, #fff);
+  border-bottom: 2px solid var(--on-primary, #fff);
+  transform: translateY(-1px) rotate(42deg) scale(0);
+  opacity: 0;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease;
+}
+
+:is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]):checked::after {
+  transform: translateY(-1px) rotate(42deg) scale(1);
+  opacity: 1;
+}
+
+:is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Floating wallet switcher and utility popovers. */
+:is(.wallet-picker-panel, .utility-popover).openglass-sheet {
+  border-radius: 16px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: 0 20px 52px -16px var(--lg-drop);
+}
+
+:is(.wallet-picker-panel, .utility-popover).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--panel);
+}
+
+.wallet-picker-panel.openglass-sheet .wallet-picker-row {
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+
+.wallet-picker-panel.openglass-sheet .wallet-picker-row:is(:hover, :focus-visible, [aria-checked="true"]) {
+  background: var(--nav-selected);
+  box-shadow: inset 3px 0 var(--focus);
+}
+
+/* macOS Glisse capsule SearchField styling on native search inputs. */
+:is(.zigs-openglass, .openglass-overlay) input[type="search"],
+dialog.command-menu.openglass-sheet .command-menu-input {
+  border-radius: 999px;
+  background: var(--lg-glass);
+  border: 1px solid var(--lg-edge);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), 0 2px 8px -4px var(--lg-drop);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* macOS Glisse capsule Stepper for Setup approval-rule counters (Devices / Approvals needed). */
+.rule-counter-control.openglass-sheet {
+  border-radius: 999px !important;
+  border-color: var(--lg-edge);
+  background: transparent !important;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.rule-counter-control.openglass-sheet > .openglass-backdrop-slot > .zigs-glisse-material.lg-glass {
+  background-color: var(--lg-chrome-glass);
+}
+
+.rule-counter-control.openglass-sheet .rule-adjust {
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rule-counter-control.openglass-sheet .rule-adjust:hover:not(:disabled) {
+  background: var(--lg-glass-active);
+}
+
+.rule-counter-control.openglass-sheet input[type="number"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Inline Glisse Spinner & Progress alignment. */
+.sync > span,
+#swap-deposit-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress {
+  border-radius: 999px;
+  background: var(--lg-glass);
+  box-shadow: inset 0 0.5px 0 var(--lg-edge);
+  overflow: hidden;
+}
+
+/* iOS 26 / Glisse floating inset bottom Sheet on mobile viewports. */
+@media (max-width: 600px) {
+  :is(.zigs-openglass, .openglass-overlay) .drawer.openglass-sheet {
+    border-radius: 28px !important;
+    margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :is(.zigs-openglass, .openglass-overlay) .drawer.openglass-sheet::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 4px;
+    border-radius: 999px;
+    background: var(--lg-edge);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .zigs-glisse-sidebar-lens.lg-glass {
+    background-color: var(--side) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .openglass-sheet-material.zigs-glisse-material.lg-glass {
+    background-color: var(--panel) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  :is(.zigs-openglass, .openglass-overlay) input[type="search"],
+  dialog.command-menu.openglass-sheet .command-menu-input {
+    background: var(--panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  dialog::backdrop,
+  dialog.command-menu::backdrop,
+  .zigs-sliding-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --lg-press-stretch: none; }
+  :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]),
+  :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"])::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .zigs-glisse-sidebar-lens.lg-glass,
+  .openglass-sheet-material.zigs-glisse-material.lg-glass {
+    background-color: Canvas !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  :root[data-tab-bar] .tab-bar.openglass-sheet,
+  :is(.wallet-picker-panel, .utility-popover, .rule-counter-control).openglass-sheet {
+    border: 1px solid CanvasText !important;
+  }
+  :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"]) {
+    -webkit-appearance: auto;
+    appearance: auto;
+    box-shadow: none;
+  }
+  :is(.zigs-openglass, .openglass-overlay) input[type="checkbox"]:not([role="switch"])::after {
+    display: none;
+  }
+  .wallet-picker-panel.openglass-sheet .wallet-picker-row:is(:hover, :focus-visible, [aria-checked="true"]) {
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none;
+  }
+  dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"],
+  :is(.seg, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+    [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
+    :is([aria-selected="true"], [aria-pressed="true"], .active) {
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none;
+  }
+  .zigs-sliding-pill {
+    background: Highlight !important;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

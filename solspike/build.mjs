@@ -1,0 +1,168 @@
+// Builds the Solana browser bundle web/sol/zolana.bundle.js (one ES module, minified) and copies
+// the two slim hasher wasm files next to it (with the home folder of their author cut out of the
+// panic text). Reads the Zolana repo and changes nothing in it. The build rewrites no SDK source:
+// it only maps module names (aliases), and build.test.mjs checks that every SDK file in the
+// bundle equals its blob at the pin.
+// Usage: node solspike/build.mjs [--out DIR] [--unminified]
+// ZOLANA_REPO names the repo. It must be at PIN.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+// The deploy commit of shielded-pool-v1.0.0 in helius-labs/privacy-rings (docs/zolana-v1.md 4).
+export const PIN = "3c018b82fbc08322114990b88906872f4e72d65c";
+// The id of the tree sdk-libs/ts/src at PIN. A checkout at 06eccf91 has the same tree.
+export const SDK_TREE = "d4f0af29bb0b140d960d167f868258dcb385f24e";
+// Experimental only. The v0.10 wallet hasher no longer needs the two WASM files.
+export const CANDIDATE_PIN = "275ead1d9898ae66665b0d39cb919d477a11241c";
+export const CANDIDATE_TREE = "63015c365610dd500eec27f2ddc24ef034c6faf9";
+// The slim hasher loads its wasm with new URL(name, import.meta.url): the two files sit next to
+// the bundle under the names that the hasher package gives them.
+const SISD = "light_wasm_hasher_bg.wasm";
+const SIMD = "hasher_wasm_simd_bg.wasm";
+const FILES = ["zolana.bundle.js", SISD, SIMD];
+
+// No import of tools/paths.mjs: build.test.mjs copies this file to another folder.
+function repoDir() {
+  if (!process.env.ZOLANA_REPO) throw new Error("set ZOLANA_REPO (a privacy-rings checkout)");
+  return process.env.ZOLANA_REPO;
+}
+const git = (repo, ...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+
+/** The build needs the SDK source tree of the pin, without local changes. */
+function checkPin(repo, pin = PIN, expected = SDK_TREE) {
+  const head = git(repo, "rev-parse", "HEAD").trim();
+  const tree = git(repo, "rev-parse", "HEAD:sdk-libs/ts/src").trim();
+  if (tree !== expected || (pin === CANDIDATE_PIN && head !== pin)) {
+    throw new Error(`SDK source tree at ${head} is ${tree}, expected ${expected} (pin ${pin})`);
+  }
+  if (git(repo, "status", "--porcelain", "--", "sdk-libs/ts/src").trim() !== "") {
+    throw new Error("sdk-libs/ts/src has local changes; the build needs the pinned source");
+  }
+  return head;
+}
+
+/**
+ * The module names of entry.js and the two stubs. "zolana-sdk", "zolana-interface",
+ * "zolana-internal", "zolana-keypair" and "zolana-transaction" are the public subpaths of the
+ * SDK package (its `exports` map). The hasher alias takes the slim build of the same package,
+ * which its `exports` map lists as "./slim": the SDK imports the fat build, which holds the wasm
+ * as text and is 4.39 MB.
+ */
+export function aliases(repo) {
+  const src = join(repo, "sdk-libs/ts/src");
+  const hasher = "node_modules/@lightprotocol/hasher.rs/dist/browser-slim/es/index_browser_slim.js";
+  return {
+    "zolana-sdk": join(src, "index.ts"),
+    "zolana-interface": join(src, "interface/index.ts"),
+    "zolana-internal": join(src, "internal.ts"),
+    "zolana-keypair": join(src, "keypair/index.ts"),
+    "zolana-transaction": join(src, "transaction/index.ts"),
+    "@phala/dcap-qvl": join(HERE, "stubs/dcap-qvl-stub.js"),
+    crypto: join(HERE, "stubs/node-crypto-stub.js"),
+    "@lightprotocol/hasher.rs": join(repo, hasher),
+  };
+}
+
+/**
+ * The slim hasher wasm holds the home folder of its author in panic text (a path below the
+ * macOS home root, then the crate registry). The same number of bytes of a neutral name go in its
+ * place, so every offset stays valid.
+ */
+export function withoutHomePaths(bytes) {
+  // The class stops a match at a NUL byte, so that a match stays in one string of the wasm data.
+  // oxlint-disable-next-line no-control-regex
+  const home = /\/Users\/[^/\0]*\//g;
+  const text = bytes.toString("latin1");
+  return Buffer.from(
+    text.replace(home, (m) => `/build/${"x".repeat(m.length - 8)}/`),
+    "latin1",
+  );
+}
+
+const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+function wasmFiles(repo) {
+  const dir = join(repo, "node_modules/@lightprotocol/hasher.rs/dist");
+  return [SISD, SIMD].map((name) => ({ from: join(dir, name), to: name }));
+}
+
+/** The esbuild options. No plugin: nothing here changes the text of a source file. */
+export function buildOptions({ out, minify, repo }) {
+  return {
+    absWorkingDir: HERE,
+    entryPoints: [join(HERE, "src/entry.js")],
+    outfile: join(out, "zolana.bundle.js"),
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    minify,
+    metafile: true,
+    legalComments: "eof",
+    logLevel: "warning",
+    nodePaths: [join(repo, "node_modules")],
+    define: { "process.env.NODE_ENV": '"production"' },
+    alias: aliases(repo),
+  };
+}
+
+/**
+ * Builds into `out`. Returns the file hashes and the esbuild metafile.
+ * The minified bundle is the same in every checkout location.
+ */
+export async function buildBundle({ out, minify = true, repo = repoDir() }) {
+  const commit = checkPin(repo);
+  const wasm = wasmFiles(repo);
+  const result = await build(buildOptions({ out, minify, repo }));
+  mkdirSync(out, { recursive: true });
+  for (const w of wasm) {
+    writeFileSync(join(out, w.to), withoutHomePaths(readFileSync(w.from)));
+  }
+  const hashes = Object.fromEntries(FILES.map((f) => [f, sha256(join(out, f))]));
+  const sums = FILES.map((f) => `${hashes[f]}  ${f}`).join("\n");
+  writeFileSync(join(out, "SHA256SUMS"), `${sums}\n`);
+  return { commit, hashes, metafile: result.metafile };
+}
+
+// Usage: ZOLANA_REPO=... node solspike/build.mjs --candidate-v010
+// A fresh directory keeps experimental artifacts away from the shipping bundle.
+export async function buildCandidate(repo = repoDir()) {
+  const commit = checkPin(repo, CANDIDATE_PIN, CANDIDATE_TREE);
+  const state = join(HERE, ".state");
+  mkdirSync(state, { recursive: true });
+  const out = mkdtempSync(join(state, "spr-v010-"));
+  const options = buildOptions({ out, minify: true, repo });
+  delete options.alias["@lightprotocol/hasher.rs"];
+  const { metafile } = await build(options);
+  const hash = sha256(options.outfile);
+  writeFileSync(join(out, "SHA256SUMS"), `${hash}  zolana.bundle.js\n`);
+  return { commit, hash, metafile, out };
+}
+
+async function cli() {
+  const args = process.argv.slice(2);
+  if (args.includes("--candidate-v010")) {
+    if (args.length !== 1) throw new Error("--candidate-v010 takes no other options");
+    return buildCandidate().then(({ out, hash }) => {
+      console.log(`Candidate ${hash} in solspike/.state/${basename(out)}`);
+    });
+  }
+  const at = args.indexOf("--out");
+  const out = resolve(at < 0 ? join(HERE, "../web/sol") : args[at + 1]);
+  return buildBundle({ out, minify: !args.includes("--unminified") }).then((r) => {
+    console.log(`built ${out} at privacy-rings ${r.commit.slice(0, 8)}, no SDK patch`);
+    for (const [name, hash] of Object.entries(r.hashes)) console.log(`${hash}  ${name}`);
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  cli().catch((err) => {
+    console.error(err.message);
+    process.exit(1);
+  });
+}

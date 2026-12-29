@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zigs Connector settings</title>
+<link rel="stylesheet" href="options.css">
+<main>
+  <h1>Connect to your Zigs wallet</h1>
+  <p>Use the wallet website you open from your own bookmark. Compare the address in
+    your browser before saving. Website requests go there for review and approval.</p>
+  <form>
+    <label for="origin">Zigs wallet website</label>
+    <p id="hint">Include https://, the full domain and any port number. Leave out the path
+      after the domain. HTTP works only on localhost or 127.0.0.1 for development.</p>
+    <input id="origin" type="url" aria-describedby="hint status" placeholder="https://wallet.example.com"
+      required autocomplete="off" spellcheck="false" dir="ltr">
+    <button type="submit">Save wallet website</button>
+    <section id="review" hidden aria-labelledby="review-title">
+      <h2 id="review-title">Change wallet website?</h2>
+      <dl>
+        <dt>Current website</dt><dd id="saved" dir="ltr"></dd>
+        <dt>New website</dt><dd id="proposed" dir="ltr"></dd>
+      </dl>
+      <p id="impact">Changing the wallet disconnects all websites. Check Activity for pending
+        payments before reconnecting or trying again.</p>
+      <button type="button" id="keep" aria-describedby="saved proposed impact">Keep current website</button>
+      <button type="button" id="change" aria-describedby="impact">Change wallet website</button>
+    </section>
+  </form>
+  <p id="status" role="status"></p>
+  <p>Signing shares stay in Zigs. The Connector supports SOL and USDC transfers prepared
+    by Zigs with device approvals.</p>
+</main>
+<script src="options.js"></script>
+</html>

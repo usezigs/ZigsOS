@@ -1,0 +1,289 @@
+/* The product catalogue shares the live shell; money and signing keep native owners. */
+.integrated-workspace{width:100%;max-width:1240px;margin-inline:auto;min-width:0}
+.integrated-workspace .ws-integrated-main{padding:0;max-width:none}
+.integrated-workspace .ws-head{margin:20px 0 24px}
+.ws-live-notice{display:flex;align-items:baseline;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.ws-live-notice strong{font-weight:550;color:var(--text);white-space:nowrap}
+.integrated-workspace .ws-head h1{font-size:1.75rem;font-weight:500;line-height:1.3}
+.integrated-workspace .ws-head-actions{align-items:center}
+.integrated-workspace .ws-head-actions .ws-btn{min-height:44px}
+.zigs-openglass .side #side-nav .live-nav-group{margin:0;min-width:0}
+.zigs-openglass .side #side-nav .live-nav-group>summary{display:flex;align-items:center;gap:6px;min-height:var(--tap-min);padding:8px 12px;cursor:pointer;list-style:none;color:var(--quiet);font-size:.6875rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+.live-nav-group>summary::-webkit-details-marker{display:none}
+.live-nav-group>summary::before{display:none}
+.zigs-openglass .side #side-nav .live-nav-group .plan-tier{display:none}
+.business-workspace{width:100%;max-width:1240px;min-width:0}
+.business-workspace>header.page-head{align-items:center;gap:24px}
+.business-workspace .business-page-title{display:flex;align-items:center;gap:16px}
+.business-page-title>.icon-object{width:64px;height:64px;flex:none}
+.business-page-title h1{font-size:1.75rem;font-weight:500;line-height:1.3;letter-spacing:-.025em}
+.business-page-title p{margin-top:6px}
+.business-context-line{background:var(--sunk);padding:18px 22px;border:1px solid var(--line);border-radius:var(--r-md)}
+.business-context-line>strong{font-size:13px;font-weight:500}
+.business-content{gap:20px;padding-top:20px}
+.business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
+.business-task-pane>.business-section{margin:0}
+.business-record{gap:16px;padding:18px 0}
+.business-record .badge{font-size:12px}
+.business-content .input{border-color:var(--control-line);font-size:16px;min-height:48px}
+.business-task-switch{padding:4px;border-bottom:1px solid var(--line)}
+.business-task-switch .btn[aria-pressed=true]{background:var(--raised);color:var(--text)}
+.business-content .business-section-head{margin-bottom:16px}
+.business-content .business-empty{min-height:80px;display:grid;align-content:center}
+.live-business-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+.request-workspace-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));align-items:start}
+.request-link[open]{justify-items:stretch}
+.request-link>summary{min-height:44px;align-content:center;cursor:pointer}
+.live-business-stage{min-width:0}
+.live-business-stage>h2,.live-recovery-intro>h2{margin:0 0 8px}
+.live-business-stage>.small,.live-recovery-intro>p{margin-bottom:18px}
+.live-wallet-stack{display:grid;gap:12px;margin:24px 0}
+.live-wallet-slab{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:var(--r-control);padding:16px;background:var(--sunk);min-width:0}
+.live-wallet-slab>.icon-object{width:48px;height:48px;flex:none}
+.live-wallet-slab>div{min-width:0}
+.live-wallet-slab strong{font-size:.875rem;font-weight:500;overflow-wrap:anywhere}
+.live-wallet-slab p{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.recovery-files-workspace>.business-content>.business-record{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
+@media(max-width:900px){.live-business-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .ws-live-notice{display:grid;gap:5px;font-size:12px}
+  .integrated-workspace .ws-head{margin-top:20px}
+  .integrated-workspace .ws-head h1,.business-page-title h1{font-size:1.625rem}
+  .business-page-title>.icon-object{width:48px;height:48px}
+  .business-context-line{padding:16px}
+  .business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:20px}
+  .zigs-openglass .side #side-nav .live-nav-group>summary{min-height:48px;font-size:.875rem}
+  .business-workspace>header.page-head{align-items:flex-start;flex-wrap:wrap;gap:16px}
+}
+@media(prefers-reduced-motion:no-preference){.live-nav-group>summary::before{transition:transform var(--motion-selection) cubic-bezier(.16,1,.3,1)}}
+@media(forced-colors:active){.live-nav-group>summary{color:CanvasText}.live-wallet-slab{border-color:CanvasText}}
+
+.plan-window-title h2:focus-visible{outline:none}
+
+/* Illustrative scope stays legible inside the real shell, alongside the actual task. */
+.ws-live-notice { font-size:.8125rem; line-height:1.5385; flex-wrap:wrap; }
+.ws-live-notice strong { white-space:normal; }
+.integrated-workspace .ws-head-actions .ws-btn { min-height:48px; }
+.business-record .badge { font-size:.8125rem; line-height:1.5385; }
+
+/* Availability and example disclosures share onboarding's supporting-text role. */
+.ws-live-notice { font-size:.875rem; line-height:1.5; }
+.business-workspace :is(.business-page-title p,.business-section-head p,.business-empty) {
+  font-size:.875rem;
+  line-height:1.5;
+}
+.business-workspace .business-context-line>strong { font-size:.875rem; }
+/* The overview stages are the surfaces; avoid framing them in a second card. */
+.business-workspace .business-content.live-business-overview {
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+
+.business-workspace .business-review-step {
+  display:grid;
+  justify-items:start;
+  gap:var(--space-2);
+  padding:var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  background:var(--sunk);
+}
+.business-review-step h3,.business-review-step p { margin:0; }
+.business-review-step h3,.business-review-recipients h3 { font:var(--font-control); }
+.business-review-step p { font:var(--font-notice); }
+.business-review-step .btn { min-height:var(--control-height); }
+.business-review-step :focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.business-review-recipients { min-width:0; }
+.business-review-recipients .hex { overflow-wrap:anywhere; }
+.business-workspace .business-content:has(> .business-payout-detail) {
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.business-workspace .business-content > .business-payout-detail { margin-block-start:0; }
+.business-payout-detail > .badge { justify-self:start; }
+
+/* Live Business and the feature catalogue use the same opaque Vault controls and records. */
+.ws-live-notice {
+  align-items:flex-start;
+  gap:var(--space-1) var(--space-4);
+  padding:var(--space-3) var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  background:var(--sunk);
+}
+.ws-live-notice strong { font-weight:650; }
+
+.zigs-openglass .side #side-nav .live-nav-group > summary {
+  border-radius:var(--r-control);
+}
+.zigs-openglass .side #side-nav .live-nav-group[open] > summary { color:var(--text); }
+.zigs-openglass .side #side-nav .live-nav-group > summary:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+}
+
+.business-ledger-glyph {
+  width:44px;
+  height:44px;
+  flex:none;
+  display:grid;
+  place-items:center;
+  background:var(--sunk);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  color:var(--text);
+}
+.business-ledger-glyph > .symbol { width:23px; height:23px; }
+.business-workspace .business-treasury {
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.business-treasury > .business-section { margin:0; }
+.business-treasury-totals .business-empty { min-height:0; margin:0; }
+.business-balance-list {
+  min-width:0;
+  margin:0;
+  border-block:1px solid var(--line);
+}
+.business-balance-list > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-items:baseline;
+  gap:8px 16px;
+  padding:10px 0;
+}
+.business-balance-list > div + div { border-block-start:1px solid var(--line); }
+.business-balance-list :is(dt,dd) {
+  min-width:0;
+  margin:0;
+  overflow-wrap:anywhere;
+  font:var(--font-control);
+}
+.business-balance-list dt { color:var(--muted); }
+.business-balance-list dd {
+  color:var(--text);
+  text-align:end;
+  font-variant-numeric:tabular-nums;
+}
+.business-treasury-totals .business-balance-list dd { font:var(--font-section); font-variant-numeric:tabular-nums; }
+.business-treasury-wallet .business-balance-list + p { margin-block-start:12px; }
+.business-content .business-ledger-record {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content max-content;
+  align-items:center;
+  gap:8px 16px;
+  padding:12px 0;
+}
+.business-ledger-record > .badge { justify-self:start; }
+.business-ledger-copy {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.business-ledger-copy > strong { font:var(--font-control); color:var(--text); }
+.business-ledger-amounts { margin:2px 0 0; font-variant-numeric:tabular-nums; }
+.business-ledger-actions {
+  min-width:0;
+  display:flex;
+  flex-wrap:wrap;
+  gap:var(--space-2);
+}
+.business-ledger-actions .btn { min-width:0; min-height:var(--control-height); white-space:normal; }
+.business-workspace .business-task-switch {
+  gap:var(--space-2);
+  padding:0 0 var(--space-3);
+}
+.business-workspace .business-task-switch .btn {
+  min-height:44px;
+  border:1px solid var(--control-line);
+  border-radius:var(--r-control);
+  color:var(--text);
+}
+.business-workspace .business-task-switch .btn[aria-pressed=true] {
+  border-color:var(--focus);
+  background:var(--raised);
+}
+.business-workspace .business-task-switch .btn:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+.business-payout-detail .business-record-detail {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--space-2);
+}
+.business-payout-detail .business-record-detail h4 { overflow-wrap:anywhere; }
+.business-payout-detail .business-payout-facts .hex { user-select:text; }
+
+@media(max-width:760px) {
+  .business-content .business-ledger-record { grid-template-columns:minmax(0,1fr) auto; }
+  .business-ledger-actions { grid-column:1/-1; }
+  .business-payout-detail .business-payout-facts { display:grid; gap:4px 10px; }
+  .business-payout-detail .business-payout-facts dd + dt { margin-block-start:4px; }
+}
+@media(max-width:420px) and (max-height:640px) {
+  /* Give short phones the document space when they scroll to recovery or example controls. */
+  #app:has(> :is(.recovery-files-workspace,.integrated-workspace)) > .wallet-context-header {
+    position:relative;
+    inset-block-start:auto;
+  }
+}
+@media(forced-colors:active) {
+  .zigs-openglass .side #side-nav .live-nav-group > summary {
+    forced-color-adjust:none;
+    background:Canvas;
+    color:CanvasText;
+  }
+  .zigs-openglass .side #side-nav .live-nav-group[open] > summary { color:CanvasText; }
+  .zigs-openglass .side #side-nav .live-nav-group > summary:focus-visible,
+  .business-workspace .business-task-switch .btn:focus-visible { outline-color:Highlight; }
+  .business-workspace .business-task-switch .btn[aria-pressed=true] {
+    forced-color-adjust:none;
+    color:HighlightText;
+    background:Highlight;
+    border-color:Highlight;
+  }
+  .ws-live-notice,.business-ledger-glyph { border-color:CanvasText; }
+}
+
+.business-workspace .business-payout-document { background:none; border:0; padding-inline:0; box-shadow:none; }
+.business-payout-document>.business-payout-detail { margin-block-start:0; }
+.business-payout-detail .business-queue-handoff { display:grid; gap:8px; padding-block-end:16px;
+  border-block-end:1px solid var(--line); }
+.business-queue-handoff h3 { margin:0; font-size:1rem; line-height:1.5; font-weight:650; }
+.business-queue-handoff p,.business-queue-next p { margin:0; max-inline-size:65ch; }
+.business-queue-next { display:grid; gap:8px; justify-items:start; }
+.business-queue-next .btn,.business-payout-detail .business-record .btn { min-height:48px; white-space:normal; }
+.business-queue-next .btn { margin-block-start:4px; }
+.business-payout-detail .hex { overflow-wrap:anywhere; }
+.business-queue-handoff h3:focus-visible,.business-workspace>[data-key^="business-queue-"]:focus-visible {
+  outline:2px solid var(--focus); outline-offset:4px;
+}
+
+#panel-recovery-files { max-width:860px; margin-inline:auto; gap:20px; }
+#panel-recovery-files .business-content { gap:14px; }
+#panel-recovery-files .business-record strong { display:block; margin-bottom:6px; }
+#panel-recovery-files .business-record p { margin:2px 0; font:var(--font-meta); }
+#panel-recovery-files .live-recovery-intro p { max-width:68ch; margin-block:10px; }
+#panel-recovery-files .live-recovery-intro .row-actions { margin-top:16px; }
+@media(max-width:600px) {
+  #panel-recovery-files .business-record {
+    display:grid; grid-template-columns:1fr; gap:10px; padding:16px;
+  }
+  #panel-recovery-files .business-record .btn { width:100%; min-height:48px; }
+}
+
+.live-business-overview .live-business-grid { align-items:start; }
+.live-business-grid .live-business-stage > .kv {
+  grid-template-columns:minmax(0,1fr) auto; align-items:baseline;
+  margin-block:0 12px; font-variant-numeric:tabular-nums;
+}
+.live-business-grid .live-business-stage > .kv dd { text-align:end; }
+@media(min-width:901px) {
+  .live-business-grid .live-business-stage > h2 + .small { min-height:3lh; }
+}

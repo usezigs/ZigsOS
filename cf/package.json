@@ -1,0 +1,19 @@
+{
+  "name": "cf",
+  "version": "1.0.0",
+  "description": "Wallet coordination and cross-chain routing service for Zigs",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-preview.mjs",
+    "dev:preview": "node dev-preview.mjs",
+    "test:w06": "node test/sol-execution-runtime.mjs",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "wrangler": "^4.149.0"
+  }
+}

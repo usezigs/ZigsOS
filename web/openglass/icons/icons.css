@@ -1,0 +1,84 @@
+.symbol.zi {
+  --zi-size:var(--icon-24,24px);
+  --zi-stroke:var(--icon-stroke,1.75);
+  display:inline-grid;
+  place-items:center;
+  inline-size:var(--zi-size);
+  block-size:var(--zi-size);
+  flex:none;
+  color:inherit;
+}
+.symbol.zi[data-zi-size="20"] { --zi-size:var(--icon-20,20px); }
+.symbol.zi[data-zi-size="16"] {
+  --zi-size:var(--icon-16,16px);
+  --zi-stroke:var(--icon-stroke-dense,1.5);
+}
+.symbol.zi > svg { display:block; inline-size:100%; block-size:100%; }
+.zi path[data-plane] { opacity:var(--icon-plane,.4); }
+.zi path[stroke] { stroke-width:var(--zi-stroke); }
+[data-attention] .zi path[data-accent], .zi[data-attention] path[data-accent] {
+  fill:var(--ember,currentColor);
+}
+
+.zi-copy {
+  display:inline-grid;
+  place-items:center;
+}
+.zi-copy > .zi {
+  grid-area:1 / 1;
+  transition:opacity var(--motion-confirm) var(--ease);
+}
+.zi-copy > [data-zi-name="check"], .zi-copy.is-copied > [data-zi-name="copy"] { opacity:0; }
+.zi-copy.is-copied > [data-zi-name="check"] { opacity:1; }
+.zi-copy.is-copied [data-part="draw"] {
+  stroke-dasharray:1;
+  animation:zi-draw var(--motion-confirm) var(--ease);
+}
+.zi [data-part="stamp-cover"] { opacity:0; stroke-dasharray:1; }
+.zi-approval-enter [data-part="stamp-cover"] {
+  animation:zi-stamp var(--motion-confirm) var(--ease);
+}
+.zi[data-zi-name="lock-open"] [data-part="shackle"] {
+  transform-origin:17px 11px;
+  transform:rotate(30deg);
+}
+.zi-unlock [data-zi-name="lock-open"] [data-part="shackle"],
+.zi.zi-unlock[data-zi-name="lock-open"] [data-part="shackle"] {
+  animation:zi-unlock var(--motion-selection) var(--ease);
+}
+.zi [data-part^="swap-"] {
+  transition:transform var(--motion-selection) var(--ease);
+}
+.zi-flipped [data-part="swap-top"] { transform:translateY(9px); }
+.zi-flipped [data-part="swap-bottom"] { transform:translateY(-9px); }
+@media (prefers-reduced-motion: no-preference) {
+  .zi-refreshing [data-zi-name="refresh"] > svg,
+  .zi.zi-refreshing[data-zi-name="refresh"] > svg {
+    animation:zi-refresh var(--skeleton-period) linear infinite;
+  }
+}
+
+@keyframes zi-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+@keyframes zi-stamp {
+  from { opacity:1; stroke-dashoffset:0; }
+  99% { opacity:1; }
+  to { opacity:0; stroke-dashoffset:-1; }
+}
+@keyframes zi-unlock { from { transform:rotate(0deg); } to { transform:rotate(30deg); } }
+@keyframes zi-refresh { to { transform:rotate(1turn); } }
+
+@media (forced-colors:active) {
+  .symbol.zi { color:CanvasText; }
+  [data-attention] .zi path[data-accent], .zi[data-attention] path[data-accent] {
+    forced-color-adjust:none;
+    fill:Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zi-copy > .zi, .zi-copy.is-copied [data-part="draw"], .zi-approval-enter [data-part="stamp-cover"],
+  .zi-unlock .zi[data-zi-name="lock-open"] [data-part="shackle"],
+  .zi.zi-unlock[data-zi-name="lock-open"] [data-part="shackle"], .zi [data-part^="swap-"] {
+    animation:none;
+    transition:none;
+  }
+}

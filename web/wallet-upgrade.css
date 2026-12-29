@@ -1,0 +1,48 @@
+.payment-impact{padding-block:16px;border-block:1px solid var(--line,#343434);margin-block:16px}
+.payment-impact h3{font-size:1rem;margin:0 0 12px}
+.payment-impact dl{display:grid;gap:0;margin:0}
+.payment-impact dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding-block:8px}
+.payment-impact dt{color:var(--muted,#a09f9c);font-size:.875rem}
+.payment-impact dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.payment-impact p{margin:12px 0 0;max-width:70ch}
+.wallet-funding-assist,.connected-sites{padding-block:16px;display:grid;gap:12px}
+.wallet-funding-assist p{margin:0;max-width:70ch}
+.overview-page .wallet-assets-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.wallet-balance-filters{display:flex;flex-wrap:wrap;gap:8px}
+.overview-page .wallet-balance-filters .btn[aria-pressed="true"]{
+  --interaction-rest:var(--text);--interaction-ink:var(--bg);--interaction-edge:var(--text);
+  background:var(--text)!important;color:var(--bg);border-color:var(--text)
+}
+@media(min-width:900px){
+  #panel-overview .premium-overview-grid:has(.wallet-balance-filters) .overview-hero{gap:4px;padding-block:10px}
+}
+@media(min-width:900px) and (hover:hover) and (pointer:fine){
+  .overview-page .wallet-balance-filters .btn{min-height:32px;padding:4px 8px}
+}
+@media(forced-colors:active){
+  .overview-page .wallet-balance-filters .btn[aria-pressed="true"]{
+    background:ButtonFace!important;color:ButtonText;border-color:ButtonText;
+    outline:2px solid Highlight;outline-offset:-3px
+  }
+}
+.wallet-funding-assist{border-block:1px solid var(--line,#343434)}
+.wallet-funding-assist .receive-full-address{overflow-wrap:anywhere}
+/* The request redraw restores focus itself. Browser scroll anchoring must not
+   follow the action when an asynchronous status changes height. */
+:root:has(#panel-connected-sites .site-request) { overflow-anchor:none; }
+.site-request{max-width:760px;display:grid;gap:20px}
+.connected-sites>h1{margin:0;font:var(--font-page);letter-spacing:var(--tracking-display);
+  justify-self:start;max-inline-size:100%;overflow-wrap:anywhere}
+.connected-sites h2{margin:0;font:var(--font-section)}
+.connected-sites-card,.connected-sites-empty{max-width:760px;padding:24px;display:grid;gap:10px}
+.connected-sites-card>p,.connected-sites-empty>p{margin:0}
+.connected-sites-empty{background:var(--sunk);box-shadow:none}
+.site-origin{font-size:1.25rem;overflow-wrap:anywhere;font-weight:600;display:grid;gap:2px}
+.site-origin-host{overflow-wrap:anywhere;word-break:break-word}
+.site-origin-meta{font-weight:500;letter-spacing:0.02em}
+.site-account{padding:16px 0;border-bottom:1px solid var(--line,#343434);display:grid;gap:8px}
+.site-account code,.site-request code{overflow-wrap:anywhere;white-space:normal}
+.site-request .dialog-actions{position:static}
+.site-request ul{padding-left:20px}
+.site-warning{color:var(--danger,var(--bad,#f5a1a9))}
+@media(max-width:420px){.payment-impact dl>div{grid-template-columns:minmax(0,1fr);gap:4px}.payment-impact dd{text-align:left}}

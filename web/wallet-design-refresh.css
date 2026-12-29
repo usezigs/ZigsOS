@@ -1,0 +1,223 @@
+/* Shared wallet finishing details. Keep data, focus targets and layout geometry stationary. */
+.wallet-name-line>.wallet-switcher { flex:0 1 auto; width:fit-content; max-width:100%; }
+.dashboard-wallet-header .wallet-name-line>.dashboard-network {
+  font:var(--font-meta); white-space:normal; overflow-wrap:anywhere; max-width:100%;
+}
+.wallet-switcher-compact .wallet-picker-name { overflow-wrap:normal; }
+
+:is(.btn,.icon-btn,.utility-popover-close,.wallet-picker-close):active:not(:disabled):not([aria-disabled="true"]) {
+  --everyday-press-shadow:inset 0 0 0 2px color-mix(in srgb, var(--focus) 36%, transparent),
+    inset 0 2px 5px rgb(0 0 0 / .14);
+  box-shadow:var(--everyday-press-shadow);
+  transition-duration:var(--motion-press);
+}
+[data-copy-control] .copy-control-mark {
+  width:18px;
+  height:18px;
+  flex:none;
+  display:grid;
+  place-items:center;
+}
+.copy-control-mark>.symbol { width:100%; height:100%; }
+.copy-control-label {
+  display:inline-grid;
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.copy-control-label::before,.copy-control-label::after,.copy-control-text { grid-area:1/1; }
+.copy-control-text { place-self:center; }
+.copy-control-label::before,.copy-control-label::after { visibility:hidden; }
+.copy-control-label::before { content:attr(data-copy-label); }
+.copy-control-label::after { content:"Select and copy"; }
+[data-copy-state=copied]:not(.primary) .copy-control-mark { color:var(--ok); }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+  :root:not(.motion-document-hidden) [data-copy-state=copied] .copy-control-mark>.symbol {
+    animation:wallet-copy-mark var(--motion-release) var(--entrance) both;
+  }
+}
+@keyframes wallet-copy-mark {
+  from { opacity:.55; transform:scale(.8); }
+  to { opacity:1; transform:scale(1); }
+}
+/* The check is uncovered from its short stroke to its long one, as if drawn. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+  :root:not(.motion-document-hidden) [data-copy-state=copied] .copy-control-mark>[data-icon=check]>svg,
+  :root:not(.motion-document-hidden) .receive-copy[data-result=copied]>[data-icon=check]>svg {
+    animation:wallet-copy-draw 280ms var(--entrance) both;
+  }
+}
+@keyframes wallet-copy-draw {
+  from { clip-path:inset(0 100% 0 0); }
+  to { clip-path:inset(0 0 0 0); }
+}
+
+:is(.utility-popover,.swap-page .swap-settings-panel.utility-popover) {
+  --utility-solid:var(--glass-fallback);
+  position:fixed;
+  inset:auto;
+  margin:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding-block-end:60px;
+  background:var(--utility-solid);
+  border:1px solid var(--floating-rim);
+  border-radius:var(--r-hero);
+  box-shadow:var(--shadow-floating);
+  color:var(--text);
+  --utility-travel:-4px;
+  opacity:0;
+  translate:0 var(--utility-travel);
+  pointer-events:none;
+  transition:opacity var(--motion-exit) var(--ease),translate var(--motion-exit) var(--ease),
+    display var(--motion-exit) allow-discrete,overlay var(--motion-exit) allow-discrete;
+}
+/* OpenGlass's absolute material scrolls with the contents. Keep the popover's surface behind it. */
+.utility-popover.openglass-sheet { background:var(--utility-solid)!important; }
+.utility-popover.openglass-sheet>.openglass-backdrop-slot { display:none; }
+:is(.utility-popover,.swap-page .swap-settings-panel.utility-popover)[data-placement=above] { --utility-travel:4px; }
+:is(.utility-popover,.swap-page .swap-settings-panel.utility-popover):popover-open {
+  opacity:1;
+  translate:0 0;
+  pointer-events:auto;
+  transition-duration:var(--motion-dialog);
+  transition-timing-function:var(--entrance);
+}
+@starting-style {
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover):popover-open {
+    opacity:0; translate:0 var(--utility-travel);
+  }
+}
+.utility-popover-actions {
+  position:sticky;
+  bottom:0;
+  margin-block-start:8px;
+  padding-block-start:8px;
+  border-top:1px solid var(--line);
+  border-radius:0 0 var(--r-sm) var(--r-sm);
+  background:var(--glass-fallback);
+  box-shadow:0 18px var(--utility-solid);
+}
+@media (max-height:420px) {
+  .utility-popover .utility-popover-actions { position:static; }
+  .utility-popover.overview-detail-popover:popover-open { scroll-padding-block:6px; }
+}
+.utility-popover-close {
+  display:block;
+  min-height:44px;
+  margin-inline-start:auto;
+  padding:0 12px;
+  border:1px solid var(--button-line);
+  border-radius:var(--r-control);
+  background:var(--panel);
+  color:var(--text);
+  font:inherit;
+  cursor:pointer;
+  transition:var(--transition-surface);
+}
+.utility-popover-close:focus-visible,.wallet-picker-close:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:-3px;
+}
+.wallet-picker-panel.utility-popover { scroll-padding-block:52px 8px; }
+.wallet-picker-label {
+  position:sticky;
+  top:0;
+  z-index:1;
+  border-radius:var(--r-sm);
+  background:var(--glass-fallback);
+}
+@supports (backdrop-filter:blur(1px)) {
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover) {
+    background:var(--floating-glass); backdrop-filter:blur(var(--glass-blur)); }
+}
+@media (hover:hover) and (pointer:fine) {
+  .utility-popover-close:hover { background:var(--raised); }
+}
+
+:where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.send-page,
+  .swap-page,.drawer,.dialog,.welcome) :is(.btn,.ws-btn,.icon-btn)>.symbol {
+  --control-x:0px;
+  --control-y:0px;
+  transition:translate var(--motion-hover) var(--ease);
+}
+:is(.btn,.ws-btn,.icon-btn)>.symbol:is([data-icon=forward],[data-icon=chevronRight],
+  [data-icon=external],[data-icon=send]) { --control-x:2px; }
+:is(.btn,.ws-btn,.icon-btn)>.symbol:is([data-icon=receive],[data-icon=chevronDown]) { --control-y:2px; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.send-page,
+    .swap-page,.drawer,.dialog,.welcome)
+    :is(.btn,.ws-btn,.icon-btn):hover:not(:disabled,[aria-disabled=true])
+    >.symbol { translate:var(--control-x) var(--control-y); }
+}
+:where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.swap-page)
+  :is(.input,.ws-input):focus-visible { border-color:var(--metal); }
+
+.layer-scrim-enter { animation:wallet-scrim-in var(--motion-dialog) var(--entrance) both; }
+@keyframes wallet-scrim-in { from { opacity:0; } to { opacity:1; } }
+/* The native layer can render at its final geometry while its separate scrim settles. */
+:is(.drawer,.recovery-sheet,.payment-surface,.receive-dialog,
+  .dialog[aria-labelledby="send-title"],.dialog[aria-labelledby="review-title"],
+  .dialog[aria-labelledby="move-title"]) .motion-dialog-enter { animation:none; }
+:is(.drawer,.recovery-sheet,.payment-surface,.receive-dialog) { border-color:var(--floating-rim); }
+
+.portfolio-funding-note {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 6px;
+  color:var(--muted);
+  font:var(--font-caption);
+}
+.portfolio-funding-note[hidden] { display:none; }
+.portfolio-funding-note::before {
+  content:"";
+  flex:none;
+  width:26px;
+  height:26px;
+  background:var(--muted);
+  opacity:.8;
+  mask:url("/assets/brand/empty-plate.svg") center / contain no-repeat;
+}
+.portfolio-chart-marker-halo { fill:currentColor; opacity:0; pointer-events:none; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-marker-halo { opacity:.19; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-crosshair { opacity:.65; }
+
+.wallet-milestone {
+  display:block;
+  width:20px;
+  height:20px;
+  margin:auto;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.tick .wallet-milestone { width:18px; height:18px; }
+.wallet-milestone-trace { stroke-dasharray:100; stroke-dashoffset:0; }
+.motion-complete-enter .wallet-milestone-trace:not([data-motion-library]) {
+  animation:wallet-milestone-draw var(--motion-completion) var(--entrance) both;
+}
+@keyframes wallet-milestone-draw { from { stroke-dashoffset:100; } to { stroke-dashoffset:0; } }
+
+@media (prefers-reduced-transparency:reduce),(prefers-reduced-motion:reduce),(forced-colors:active) {
+  .utility-popover,.scrim { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover) { background:var(--glass-fallback); }
+}
+@media (prefers-reduced-motion:reduce),(forced-colors:active),(update:slow) {
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover),
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover):popover-open { transition:none; translate:none; }
+  :is(.utility-popover-close,.wallet-picker-close),
+  :is(.utility-popover-close,.wallet-picker-close):active { transition:none; }
+  .layer-scrim-enter,.motion-complete-enter .wallet-milestone-trace { animation:none; }
+}
+@media (forced-colors:active) {
+  :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover) {
+    --utility-solid:Canvas;
+    background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none; }
+  .utility-popover-actions,.wallet-picker-label { background:Canvas; }
+  :is(.utility-popover-close,.wallet-picker-close):focus-visible { outline-color:Highlight; }
+  .portfolio-chart-marker-halo,.portfolio-funding-note::before { display:none; }
+}
+.motion-document-hidden .layer-scrim-enter,
+.motion-document-hidden .motion-complete-enter .wallet-milestone-trace { animation:none; }

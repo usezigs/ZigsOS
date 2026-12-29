@@ -1,0 +1,877 @@
+CHECKER_PIN: the P3 message checker inside wasm-sol
+
+Status: PIN SIGNED for the checker tree, with changes after the signature (listed below, not
+signed). The fee payer change (below, 16 October 2026) edits src/check.rs, template.rs, rules_ix.rs,
+rule.rs, spend.rs, intent.rs and pins.rs, and the program design (below, 16 October 2026) edits
+check.rs, template.rs, rules_ix.rs, rule.rs, intent.rs, pins.rs, plan.rs and approve.rs, and the
+version 5 client (below, 17 October 2026) edits template.rs again and the comments of consts.rs: the
+verdict no longer covers those ten files as they are now. The plain wallet (below, 1 November 2026)
+adds seven files to src and edits seven others, and no verifier signed them. A P3 verifier signed
+the checker tree and
+its copy in this crate: p3delta-verdict.json (verdict "pass-with-gaps"), the delta verifier of the
+P3 fix round. What it signed: the verified-tree manifest
+14b1ba4190989259e7d5ca49ba5250c7e10b6c9878c51892afda76ea61aaa5cc, the pinned-tree manifest
+59c3ac4af5e9c5f504f370e6f43eee087d398d61622871a9f659d07275a00fbf, the seven files of the delta
+below, the copy of that tree in wasm-sol at the spike commit 18e7da7 with the wasm
+df092b0eb130269db4c1e2c04c2e99093d3f456e0a97d93d566be7d87fe9b74d (982,473 bytes), and the checker
+wasm of the P3 crate f7615f0fea44cff6000b1922eccfe196528b54540ff11c7368cd33dfb2225f61 (597,931
+bytes). The verdict signs nothing else.
+
+What this is. wasm-sol/src holds the source of the P3 checker crate (the scratch crate of step P3,
+outside this repository). Every file is a byte for byte copy, except lib.rs and wasm.rs, which are
+written new here (they add the modules and the entry points of wasm-sol), and the files that the
+manifest marks `new`. The library keeps the name p3_check, so the tests are the P3 tests unchanged.
+
+The verified tree. SHA-256 of the sorted manifest of the files that the verifier checked (src,
+tests, tools, vectors and vendor of the P3 crate, with Cargo.toml, Cargo.lock, clippy.toml and
+rustfmt.toml): 14b1ba4190989259e7d5ca49ba5250c7e10b6c9878c51892afda76ea61aaa5cc
+The verifier rebuilt the wasm of that tree: SHA-256 14f97e9b3f88c157199d7d6c61ca60e39dac23d6ab4e4a86353adea200743bef,
+597,533 bytes, 267 tests, 83 rules.
+
+The pinned tree (signed). The same manifest after the two items of P8b: 59c3ac4af5e9c5f504f370e6f43eee087d398d61622871a9f659d07275a00fbf
+Files of the P3 crate that differ from the verified tree:
+  src/rule.rs
+  src/rules_out.rs
+  src/spend.rs
+  tests/pin_bytes.rs
+  tests/slot_order.rs
+  tools/complexity.py
+  tools/mutate.py
+- AssertDummiesLast: new rule `dummies-last` (a real output after a dummy output is refused,
+  slot_order.go), with tests/slot_order.rs and 4 mutation cases.
+- The 32 of 33 bytes of viewing_pk and the 31 of 32 bytes of nullifier_pk: tests/pin_bytes.rs and
+  8 mutation cases (the 2 mutants of the verifier among them) for the pins and the register keys.
+- blinding_rules in rules_out.rs is split in two (it had 9 branches when let-else counts).
+- tools/complexity.py counts let-else. The P3 crate after the items: 277 tests, 84 rules, clippy
+  and fmt clean, xcheck 10 tests, wasm 597,931 bytes, and all 125 mutation cases killed by their
+  named test (113 of the verifier round and the 12 of P8b). P8b copies only the files that the
+  manifest lists.
+
+After the signature (P8e-wasm, not signed).
+- P3 crate, test and tool only: tests/slot_order.rs has one more test,
+  a_real_output_in_the_last_slot_after_dummies_is_refused, and tools/mutate.py one more case,
+  dummies-last-skips-last-slot. This is the gap that p3delta-verdict.json names (its own mutant
+  own-dl-skip-last-slot survived every test of the crate). No file below src/ of the checker
+  changed, so the rules and the checker wasm of the P3 crate (597,931 bytes) are those that the
+  verdict signed. The manifest of the P3 crate is now 6cf7a152116db5f774213ba5dfc6a3647769b1bb1e45fcf3a5bee767857817f4
+  The copy of tests/slot_order.rs in this crate is the new file. The case is killed by its test
+  (mutation run in a copy without real_data.rs: 272 tests, clippy and fmt clean).
+- wasm-sol only, outside the checker gate (the files marked `new` below, and wasm.rs): the
+  checker entry points `check_message` and `rule_list` of wasm.rs are unchanged. src/frost.rs: the
+  round 3 of the second DKG computes the echo from the round-1 documents, refuses a saved echo or
+  a peer echo that differs, takes the commitments from the documents, and `share_fits` and
+  `PROGRAM_LABEL` are new. src/codec.rs: one JSON reader that refuses a key written twice, at any
+  depth, used by every seat map and typed read. src/sign.rs: `verify_strict` is a function of its
+  own, which `aggregate` calls. src/wasm.rs: the exports sol_share_fits and sol_program_label, and
+  a new argument list of sol_dkg3. These changes have tests and mutation cases (tools/mutate_sol.py)
+  and no verifier has signed them. They do not weaken a rule of the checker: `approve` and every
+  rule file are byte for byte the signed files.
+
+Not copied from the P3 tests: real_data.rs and repo_vectors.rs (they read the solSeed file of
+the P5 run, a secret). tests/common/real.rs is cut to address_of, the one helper that other tests
+use; the code that read the solSeed file is removed. Vectors: only the public ones.
+Copied from the P1 crate: tests/data (the RFC 9591 E.1 inputs and the vectors of frost-ed25519).
+
+The wasm of wasm-sol (build.sh): SHA-256
+6e151b445bd12d8c04ac7ff5ba238fe7780c35e944082700a7ecf5504d6d53f4, 1,086,693 bytes raw, 399,545 gzip
+
+Changes of the move into the product repo (not signed; no file of src/ changed, so the rules and
+the checker are those that the verdict signed):
+- `zolana-hasher` is a copy of program-libs/hasher of the Zolana repo at commit 89640630, in
+  vendor/zolana-hasher (Apache-2.0, see its LICENSE). Its src/ is byte for byte the source of the
+  repo. Its Cargo.toml has the versions that the workspace of that repo sets, in place of
+  `workspace = true`, and no dev-dependencies. Cargo.lock did not change.
+- build.sh remaps the folder of the checkout to /zigs. The vendored crates sit inside the crate,
+  so the wasm holds no path outside the repo, and the build gives the same bytes in any folder.
+  The wasm differs from the one of the spike only in these path texts. The wasm hash above is
+  of the new build.
+- tests/wasm_native_diff.rs: the read of logs/diffcases/cases.json has an expect that names the
+  step (`node tools/diff_cases.cjs target/pkg-node`), and its comment names the folder. The test
+  itself is unchanged.
+- tests/repo_pins.rs: its pin moved from 89640630 to c232da1b (the Zolana commit that the beta
+  bundle uses, ZOLANA.md 3.4). program-libs and programs are byte for byte equal at the two
+  commits, so the constants of consts.rs and hashes.rs and the vendored zolana-hasher (a copy
+  of 89640630) hold at both, and the 9 pin tests pass at c232da1b. No rule and no wasm changed.
+  Its tests are ignored. They read a checkout of the Zolana repo that the
+  variable ZOLANA_REPO names. tests/common/mod.rs lost the two helpers that read that checkout
+  (nothing used them).
+- vectors: the funding address of the Devnet funder key is replaced by a test address in
+  facts.json (`withdraw_recipient`) and in the messages that held it as an account key
+  (p2/wire-*.msg, real/chain-withdraw.msg, real/work-report-fund.v.msg and
+  real/work-withdraw-0.msg). The tests use that address only through facts.json and as an account
+  of the message, so they hold as before. The wire files of landed transactions (*.wire, with
+  signatures, used by no test) and account-sizes.json (used by no test) are dropped.
+  vectors/roles.json holds four throwaway test seeds that tests/roles.rs compares with the
+  values of the TS SDK. They belong to no Devnet account, and no spike key file holds them.
+
+The fee payer change (16 October 2026, not signed by a verifier; ZOLANA.md section 5). A fee key
+of the proposing seat pays every fee and rent, and the group key is a readonly signer, so the
+group key never pays. The rules and the template of the checker change, and the manifest below
+marks each changed file `modified`:
+- src/pins.rs: a fourth pin, the payer (129 bytes on the wire). Pins::devnet takes it.
+- src/intent.rs: Shield (shown to people as Add SOL) has a blockhash in place of a nonce, and uses
+  no nonce: the payer signs it alone.
+- src/template.rs: the payer is the first account and the fee payer of every message. The group
+  key is a readonly signer: nonce authority, base of the nonce account (the payer funds it), owner
+  of the registry record, and owner signer of `transact` (after the nullifier accounts, before the
+  settlement accounts, as programs/shielded-pool transact/account.rs and the SDK sponsor mode
+  list it). Shield lists the payer as the depositor and has no group account. `signer_count` is 2
+  (1 for Shield). `compile` refuses a payer that is the group key.
+- src/rule.rs, src/check.rs, src/rules_ix.rs: `fee-payer-not-group` is `fee-payer-not-payer`
+  (the first account is the payer of the proposal). New: `payer-is-group` (the group key is never
+  the payer) and `group-debit` (no System Transfer, CreateAccount, CreateAccountWithSeed or
+  TransferWithSeed has the group key as funder). `signer-set` counts the template signers (2, or
+  1 for Shield). The account rules read the payer as the forced writable signer. 86 rules.
+- src/spend.rs: the group key is an owner signer other than the payer, so a dummy output may
+  always name it (AssertDummyTags takes the owner signers without the payer). It was a
+  participant only when a real output paid it.
+- src/fee.rs (new): the fee key. It signs only after `approve` accepted the exact bytes and only
+  when it is the payer that the pins name. src/sign.rs makes `approved` visible to it. src/wasm.rs
+  exports sol_fee_key, sol_fee_sign, sol_fee_verify (the key part: see the next note).
+  src/roles.rs no longer returns the pins (a pin now holds the payer of a proposal).
+- tests: tests/fee_payer.rs and tests/fee_key.rs (new); every other changed test file moves to
+  the new template (the P5 messages that the group paid are now refused by the payer rules, and
+  the P6 compile test compares with the sponsor layout of the same instructions). The change tag
+  of a spend is inline: with a sponsor the SDK writes the group key inline (account 0 is the payer).
+- vectors: vectors/ts and vectors/ts2 are made again by the generators of the P3 crate with one
+  change (a sponsor key is the fee payer, the TS SDK at c232da1b); vectors/smoke is made again by
+  examples/gen_vectors.rs (the generator of the P3 crate, with the new rules, and two new cases,
+  payer-is-group and group-debit). Run `cargo run --example gen_vectors`, `sh build.sh`, then the
+  checks in the header of build.sh.
+- tools/mutate_sol.py: 15 mutation cases for the new rules and template lines (all killed by
+  their named test), and the two new test files in its list.
+- Live check on Devnet, 16 October 2026 (no state change): a sponsor that holds no input pays and
+  a registered key signs as owner signer. The deployed pool accepts it in a simulation with the
+  signatures checked (140,236 compute units), and refuses the same proof with no owner signer, with
+  the owner as payer and with the two keys swapped (error 7008). The accounts of the template
+  `transact` equal those that the SDK lists, in the same order and with the same flags. The
+  messages of the wasm for the nonce account (300 compute units) and for Add SOL (37,910) also run
+  in a simulation, and the template `register` has the accounts and the data of the SDK builder
+  (a payer that is not the owner, 5,537 compute units). Nothing landed.
+
+The fee key from the key share (16 October 2026, not signed; ZOLANA.md section 5). A seat derives
+its fee key from its own signing share, so every copy of a seat holds the same key:
+- src/fee.rs: `generate` and `public_of` are gone (no random key, no export from a bare secret).
+  `derive(key_package)` is HKDF-SHA256 with an empty salt, the 32-byte signing share as input key
+  material and the info `zigs-sol/fee-key/v1 || group key || seat` (the seat as 2 bytes, little
+  endian; the group key and the seat come from the key package). The output is the Ed25519 seed.
+  A key package whose share does not fit its public share (`frost::share_fits`) gives no key.
+  `seed_of` is the same without the key package, for the vectors.
+- src/wasm.rs: `sol_fee_key(key_package)` replaces `sol_fee_key()`. `sol_fee_public` is gone.
+- tests/fee_key.rs and vectors/fee_keys.json (new): Node's HKDF and Ed25519 give the vectors
+  (`solspike/tools/fee_vectors.mjs`), seven raw cases and the three key packages of the test
+  group. Tests: both kinds of vector, one key for every copy of a package and one for each seat,
+  the share, the group key and the seat each change the key, and a damaged or foreign share gives
+  no key.
+- tools/mutate_sol.py: 7 more cases (label, no group key, no seat, a salt, a fixed seat, the public
+  share as input, no share check), all killed by their named test.
+- The wasm of wasm-sol: the hash above is of the new build.
+
+The program design (16 October 2026, not signed by a verifier; ZOLANA.md 7.2, TICKETS.md SOL-36
+condition 2). The funds of a group belong to the PDA of the approvals program (version 2 on
+Devnet), and the group key signs the 32-byte digest of an approval in place of a message. The beta
+signs a nonce message only for the move of its funds to the PDA:
+- src/program.rs (new): the PDA `["multisig", group key]`, the proposal address `[
+  "proposed_transaction", group key, commitment]` (version 2, one function), the cancellation
+  address, the body, the digest SHA-256("Zigs_SolApproval_v1" || Devnet genesis || program id ||
+  proposal || body), the Ed25519 instruction data, the commitment SHA-256(private_tx_hash ||
+  external-data hash) and the recompute of private_tx_hash.
+- src/pay.rs (new): `approve_pay` runs the transact rules and every Outputs, Legs and Ciphertexts
+  rule on the first proof of a payment, through a Transfer with no nonce and a message whose only
+  instruction is the transact (so only inline owner tags pass), recomputes private_tx_hash from the
+  snapshot inputs, the plan outputs and the root seed, and checks the body and the proposal account
+  that the device read (`Seen`), and one body per commitment.
+- src/beta.rs (new): which intents each key signs. The group key: CreateNonce and a nonce Transfer
+  that pays its inputs whole to the PDA address of the group (`migration-payee`). The fee key:
+  those, Shield (to the PDA identity), Propose and Execute (the approval verifies under the group
+  key over the digest of the body that the fresh transact data gives). Nothing signs register, a
+  withdrawal or a nonce cancel (`intent-retired`). `approve_payment` is the approval of a payment.
+- src/intent.rs: `Intent::Program` with Propose (tag 6), Execute (7) and Approve (8), and `Pay`.
+  src/plan.rs: a payment proposal carries the transact data of its first proof.
+- src/pins.rs: a fifth pin, the nullifier_pk of the PDA identity (161 bytes on the wire). The PDA
+  derives from the group key. `for_pda` gives the pins of the PDA identity, and `multisig` keeps the
+  group key. src/check.rs, src/template.rs: the payer is never the group key either.
+- src/template.rs: the create message (the payer funds the proposal account) and the execute
+  message (the Ed25519 instruction just before `execute`, the transact accounts, the owner PDA as a
+  readonly account, last). Caps: 7,832 and 151,437 compute units (SOL-35) plus 50 percent.
+- src/rule.rs: 13 rules (99 rules), the groups Program and Policy. `execute-inputs`: a payment
+  spends at most 18 inputs, the most that one execute of the program carries (review R7). src/rules_ix.rs: the approvals
+  program and the Ed25519 program in their intents only, and the execute data.
+- src/approve.rs: `pin_violations` is visible to pay.rs. No rule of approve.rs changed.
+- src/roles.rs: the PDA identity (option D: HKDF-SHA256 over solSeed with the info
+  "zigs-sol/pda-nullifier-secret/v1" || PDA, 31 bytes; address tag 2). `roles` is unchanged.
+- src/sign.rs: `approval_share` signs the digest of a payment and nothing else; `sign_share` runs
+  the group policy. src/fee.rs: the fee policy. src/wasm.rs: check_payment, sol_approval_share,
+  sol_approval_digest, sol_pda_roles; check_message runs the fee policy; compile_message compiles
+  Shield, Propose and Execute for the PDA identity (`beta::identity`).
+- tests: program.rs (the landed approvals of tracks dmain and emain), payment.rs, pay_vectors.rs
+  (new); tests/common/fixture.rs builds the move to the PDA and payments of the PDA identity; every
+  test that the policy refuses names the policy rule and keeps its own rule; tests/roles.rs checks
+  the PDA identity against Node and the SDK, and (ignored, SOL35_SEED_FILE) against the landed
+  option D deposit of the spike.
+- vectors: program/landed.json (public chain data of the spike), pay/*.json
+  (solspike/tools/payment_vectors.mjs, the TS SDK at c232da1b), roles.json (the PDA identity of
+  each seed), smoke (examples/gen_vectors.rs again, with the case migration).
+- tools/mutate_sol.py: 46 cases for the program design, all killed by their named test, and the
+  three new test files in its list.
+
+The client of program version 5 (17 October 2026, not signed by a verifier; ZOLANA.md 7.2, the
+Devnet upgrade plan). Version 5 (ELF b4bad24c…) keeps the client interface of version 4:
+- src/program.rs: the proposal address is `["proposed_transaction", group key, commitment,
+  SHA-256(body)]`, so `proposal_address` takes the body (the `create` data without its tag).
+- src/pay.rs: a rent recipient is never the owner PDA, the program id or the System Program (error
+  6021). The proposal and record addresses left the list: a body cannot name its own address.
+  One body per commitment stays (N3 of 7.2).
+- src/beta.rs, src/template.rs: the propose and execute addresses take the body.
+- src/consts.rs: the comments name version 5. No constant changed.
+- tests/program.rs: the version 5 addresses of the two landed tracks (`proposal_v5` in
+  vectors/program/landed.json, from `getProgramDerivedAddress` of @solana/kit, with the body that
+  `body_hash` of sol-program/src/instructions.rs hashes) and the landed cancellation addresses.
+  tests/payment.rs and tests/pay_vectors.rs use the new address.
+- src/program.rs, src/template.rs: comments say that Devnet runs version 5 since 17 October 2026,
+  and that the create funds the address of the body.
+- tools/mutate_sol.py: one more case (`proposal-no-body`), 107 in all.
+
+Withdrawals to a public address (SOL-32, 17 October 2026, not signed by a verifier; ZOLANA.md 5.1,
+step 7). Program version 5 takes SOL withdrawal legs:
+- src/intent.rs: `Pay` has `payee: Payee`, a shielded address or a public key. A public payee pays
+  SOL only. Tags 9, 10 and 11 are Propose, Approve and Execute of a withdrawal (Execute carries the
+  recipient); tags 6 to 8 keep their bytes. The nonce-era tag 4 stays retired.
+- src/program.rs: `commitment` and `external_data_hash` take the settlements of the legs (the SOL
+  interface, then the recipient), hashed after the prefix as the pool does. `max_execute_inputs`:
+  two inputs fewer per leg (16 with one leg).
+- src/pay.rs: a withdrawal runs the rules of the nonce-era Withdrawal on the first proof (one leg
+  of the amount, no payee output), and the verdict echoes the recipient of the intent. New rules
+  `withdrawal-recipient` (no account of the pool, the program or the group) and `recipient-account`
+  (a System account or none, not executable, at least the rent-exempt minimum after the payment),
+  101 rules. `Chain` carries what the device read: the proposal account and the recipient account.
+- src/template.rs, src/beta.rs: the execute of a withdrawal lists the SOL interface and the
+  recipient after the owner PDA, both writable, and its approval check uses the same settlements.
+- src/sign.rs, src/wasm.rs: `check_payment` and `sol_approval_share` take `chain` (`Chain::encode`)
+  in place of `seen`. src/rule.rs: the texts of `execute-inputs` and `intent-retired`.
+- tests: payment.rs (the withdrawal cases), pay_vectors.rs and vectors/pay/withdraw-change.json
+  (the SDK `messageHash` of a withdrawal, solspike/tools/payment_vectors.mjs), fixture.rs.
+- tools/mutate_sol.py: 124 cases, all killed by their named test.
+- QA round 1: `withdrawal-recipient` also bans the CPI authority of the pool (`Pins::cpi_authority`,
+  src/consts.rs `SEED_CPI_AUTHORITY`) and the nullifier PDAs of the inputs. `approve_pay` takes a
+  `Read`: the proposer in `check_payment` must give the recipient account too; only the `create`
+  message, checked after it, skips the read. 127 cases.
+- QA round 2: tests of the nullifier PDA of a second input and of the `create` message of a
+  withdrawal; the comment of `recipient_account_violation` says what the rule holds. 129 cases.
+
+Cancel of an expired proposal (SOL-52, 18 October 2026, not signed by a verifier). The fee key
+signs one more message alone. Program version 5 is not changed.
+- src/intent.rs: `Program::Cancel` (tag 12: commitment, expiry, blockhash). Tag 13 is no intent:
+  this app writes no cancellation record, so it has no close. src/consts.rs: `MS_CANCEL`.
+- src/template.rs: `cancel` has the body of `body_of` (the payer is the rent recipient), the data
+  `[2]` and five accounts: payer, proposal, record, payer, System Program. It carries no abort
+  authority, so the program refuses it before the expiry (`NotAbortAuthority`, 6017): the program
+  enforces the expiry, the fee key can never cancel a live proposal, and the checker has no clock
+  rule. A sixth account (the payer as authority) fails `account-count`.
+- src/beta.rs, src/rules_ix.rs: only a fee key signs it, and the approvals program runs only the
+  tag 2. Compute units (LiteSVM, version 5): `cancel` after the expiry costs 1,224 whatever the
+  bump (it reads no record address): the largest of 400 random proposals, with the record or the
+  proposal address funded or not. The floor is 1,224 and the cap 1,836. tests/payment.rs: 15 tests.
+- Cap of `create`: `find_program_address` costs 1,500 per bump try, for the proposal address and
+  for the owner PDA, so `create` costs 2,062 + 1,500 x tries (LiteSVM), and up to 2,283 more if
+  the address is funded. `CU_FLOOR_PROPOSE` is 38,062 (24 tries) and `CU_CAP_PROPOSE` 57,093
+  (were 7,832 and 11,748: 4 tries). The owner PDA tries are fixed for a group: a group that needs
+  k tries exceeds the floor with a chance of 2^-(24-k) per proposal. The cap leaves room for about
+  35 tries with a funded address. No vector or message held the old values. `Approve` has no
+  message and shares the limits.
+
+After the signature (not signed): the plain Solana wallet, step P1 (1 November 2026). The group key
+is an ordinary System account, SOL sits on it and USDC in its associated token account, and the
+wallet has no privacy. No verifier signed any file named here, and the pool path is not changed:
+check.rs, template.rs, rules_ix.rs, beta.rs, pins.rs, intent.rs, approve.rs, pda.rs and their
+rules are byte for byte the files above. A pool wallet stays on Devnet.
+- New in src: plain.rs (the wallet with its cluster and mode, the 66-byte pins, the intents with
+  the tags 13 to 17, which `Intent::decode` still refuses), plain_template.rs (the compiler of the
+  shapes S1 to S5; the only code that knows the message format), plain_chain.rs (the accounts
+  that the page read, and the parse of the nonce and token accounts), plain_rules.rs (recipient,
+  amount, chain and rent-state rules), plain_check.rs (the checker: the compiled message must
+  equal the proposed one), plain_display.rs (the approval screen, base58) and plain_sign.rs (the
+  digest and the group share).
+- Edited in src, all marked `modified` or `new` before: consts.rs (the programs, sysvars, genesis
+  of mainnet, the mint tables, rent and fee pins at the end of the file), rule.rs (`PlainRule`
+  and `PLAIN_INFO`, a second table of 26 rules after the pool table, so `rule_list` keeps its 101
+  rules; new `Group` variants), frost.rs (`check_label`: the ceremony takes the labels `devnet`,
+  `devnet-plain` and `mainnet-plain`; `check_cluster` and the pool signing paths are unchanged),
+  sign.rs (`Round` is visible in the crate), fee.rs (`sign_plain`, which does not call `approved`
+  or `Pins::decode`), wasm.rs (the entries `sol_wallet_label`, `sol_wallet_program_label`,
+  `plain_rule_list`, `plain_reads`, `plain_compile_message`, `plain_check_message`,
+  `sol_plain_digest`, `sol_plain_fee_sign`, `sol_plain_sign_share`) and lib.rs (the modules).
+- tests: plain.rs, plain_rules.rs, plain_sign.rs, plain_wallet.rs and support/plain.rs (new), 89
+  tests; every plain rule has a named test (`python3 -I tools/rule_tests.py`). vectors/plain (new)
+  holds 21 smoke vectors from `cargo run --release --example plain_vectors`; tools/smoke.cjs
+  replays them in the wasm build. The mutation cases of tools/mutate_sol.py for the plain rules
+  are step P2 and are not written. A one-time spot check broke 29 lines of the plain code, one at
+  a time, and the plain tests killed each of them; it is not kept.
+- The wasm of this build: SHA-256 89281921b1470006c5df63f5377e06441f4b300d3f93b097439a66ba98eb3c73,
+  1,141,916 bytes raw, 419,802 gzip. The hash in the section "The wasm of wasm-sol" above is of
+  the build before the plain wallet.
+- Measured on the public RPC on 1 November 2026, read only (`simulateTransaction`, `sigVerify`
+  false, nothing sent): the messages S1 and S4 run on mainnet and on Devnet, S2 and S3 without
+  the nonce advance run on mainnet, and S2 without it runs on Devnet. The compute units are
+  300 for S1, 150 for the transfer, 13,518 for the creation of a token account plus 1,500 for each
+  failed bump try (S4 on both clusters), and 13,623 for it with `TransferChecked`. Not measured:
+  S3 on Devnet (no holder found), and the nonce advance of S2, S3 and S5 (no nonce account).
+- QA fix of P1 (1 November 2026): a token account address that holds lamports costs 3,081 more
+  to create (16,599 against 13,518 for the least dust, 650,240; read-only mainnet simulation), so
+  S3 and S4 add `CU_PREFUNDED` and S1, S2 and S5 keep their bytes. The wasm hash above is of
+  this build. One test added in tests/plain.rs.
+
+The move to the Zolana shielded pool v1.0.0 (10 November 2026, branch zolana-v1, not signed by a
+verifier; docs/zolana-v1.md slices 1 and 2). The pool is ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW
+and the registry is regy3WAeRXMYuMYxr5iK3Bf9Arr3PcxGxyzAddbiqDQ, the same on Devnet and mainnet:
+- vendor/spr-hasher replaces vendor/zolana-hasher: a copy of program-libs/hasher of
+  github.com/helius-labs/privacy-rings at commit 3c018b82. Its src/ is byte for byte the source of
+  the repo. Its Cargo.toml keeps the versions of light-poseidon and ark-* of Cargo.lock and of
+  vendor/light-poseidon (the repo workspace sets 0.5 and 0.6). src/poseidon.rs is the same text as
+  at 89640630, so no hash changes. The repo dropped p256.rs: `P_CONST_SEC1` moved into
+  src/viewing.rs, and slice C replaces that file.
+- src/consts.rs: POOL_DEVNET and REGISTRY_DEVNET hold the new ids. The names keep DEVNET because
+  tests/plain_rules.rs imports POOL_DEVNET. NOT_A_RECIPIENT holds the new ids and keeps the
+  retired ids (RETIRED_POOL_DEVNET, RETIRED_REGISTRY_DEVNET): a plain wallet also refuses ring1G
+  and regy3WAe as recipients. This is the only change on the plain path. No plain digest or vector
+  changes, and tests/plain_rules.rs checks that all four ids are refused.
+- src/transact.rs, src/rules_ix.rs: only comments change. Wire tag 0 is `ConfidentialSigner` now,
+  and the register data is gone.
+- src/frost.rs: PROGRAM_LABEL names the new ids and ends with `:spr-v1`. The plain labels do not
+  use it. src/pins.rs: `on_programs`, for the tests that read the landed vectors of the retired
+  pool (tests/common/mod.rs: RETIRED_POOL, RETIRED_REGISTRY).
+- tests: repo_pins.rs reads the repo at 3c018b82 (SOL_INTERFACE as base58, SET_MERGE_ENCRYPTION);
+  roles.rs reads the version marker; real.rs, compile_message.rs, cross.rs and pay_vectors.rs read
+  the landed vectors of sppU489 with the retired pins; payment.rs holds the new CPI authority;
+  cross.rs checks tree 0, the SOL interface and the CPI authority against the chain addresses.
+- vectors: vectors/smoke/*.msg are made again by `cargo run --example gen_vectors` (30 files; the
+  answers, intents and pins do not change). vectors/devnet-assets.json stays the registry of the
+  retired pool until slice 7.
+
+The flat fee per tree (10 November 2026, branch zolana-v1, not signed by a verifier;
+docs/zolana-v1.md slice 3). `Snapshot.fee_per_nullifier` is `fee_per_tree` (same wire bytes).
+`TREE_FEE_CAP` is 10,000 lamports. `fee_rule` reports one fee for each distinct tree of the pins
+(`Group.trees`), not one for each input. tests/p3c.rs tests 1, 2 and 8 inputs and a separate
+output tree.
+
+The viewing key and the registry (10 November 2026, branch zolana-v1, not signed by a verifier;
+docs/zolana-v1.md slice 4). The P-256 viewing key is an X25519 key (`0x04 || u`, RFC 7748 clamp):
+src/viewing.rs, src/roles.rs (label `zigs-sol/viewing-x25519/v1`, 32 bytes, clamped),
+src/snapshot.rs and src/address.rs (comments). `p256` leaves Cargo.toml and Cargo.lock;
+`curve25519-dalek` does the X25519 arithmetic. The nullifier key and the owner hash do not change
+(vectors/upstream/key_derivation.json, tests/x25519.rs, tests/roles.rs). The register intent (wire
+tag 1), its rules (register-length, register-owner-p256, register-nullifier-pk,
+register-viewing-pk), its template builder, `fixed::Register` and the CU and loaded limits of
+`register` are deleted. The pool rule count is 97 (tests/plain_wallet.rs follows). The secp256r1
+pin stays: the plain wallet refuses it as a recipient. vectors/upstream/key_derivation.json is a
+copy of test-vectors/key_derivation.json at 3c018b82. vectors/roles.json, vectors/ts, vectors/ts2
+and vectors/pay were made again with the SDK at 3c018b82 (slice 5: solspike/tools/role_vectors.mjs,
+ts_vectors.mjs, payment_vectors.mjs), so no hash in them is circular. tests/pay_vectors.rs reads
+the pool v1 pins (ring1G). vectors/upstream/private_tx_hash.json, transact_derivation.json and
+dummy_owner_tags.json are copies of the files of test-vectors at 3c018b82; tests/upstream_hashes.rs
+checks the Rust hashes against them.
+
+The wasm of the Zolana v1 build (10 November 2026, branch zolana-v1, slice D): SHA-256
+60901305d22de1f4f68d5e8d0e85939dc5e7d4c8d58b6abcd545f77521fa1c60, 1,106,922 bytes raw, built by
+build.sh with wasm-bindgen 0.2.129 and committed as web/sol/wasm/sol_wasm_bg.wasm. The wasm hashes
+above are of earlier builds.
+
+The TS smoke vectors (11 November 2026, not signed by a verifier). vectors/ts changed in 7df33091,
+after the last run of gen_vectors, so the six ts-* smoke vectors were stale. `cargo run --example
+gen_vectors` at 69803a1d makes their msg, intent, snapshot and pins files again from vectors/ts.
+Commit 5bbec6a8 has the first three; the six pins files come with the 194-byte wire below. No
+answer file changes.
+
+The mainnet private mode (11 November 2026, branch zolana-sdk, not signed by a verifier; slice 8
+step 8b2). A pool wallet can be a wallet of mainnet, under the approvals program 9mE7.
+- src/consts.rs: MULTISIG_MAINNET (9mE7) and PRIVATE_CAP_MAINNET (500,000,000 lamports).
+- src/program.rs: `Deployment` and `DEPLOYMENTS`, one row for each cluster: the pins byte, the
+  round label, the program label, the genesis, the approvals program and the cap. The PDA,
+  proposal, cancellation and digest functions take a row. The Devnet row gives the same bytes as
+  before (tests/program.rs, tests/roles.rs, tests/pay_vectors.rs).
+- src/pins.rs: the pins wire is 194 bytes, with the cluster byte first and the RPC genesis last.
+  `decode` refuses an unknown cluster byte, another length and a genesis that is not the genesis
+  of the row. src/plain.rs: comment lines only.
+- src/sign.rs: `sign_share` and `approval_share` refuse a round whose label is not the label of
+  the pins. src/frost.rs: `check_cluster` gives the row of a round label. src/roles.rs and the
+  wasm `sol_pda_roles` and `sol_approval_digest` take the label.
+- src/intent.rs: Shield carries `held`, the synced private balance, so wire tag 2 is 49 bytes.
+- src/rule.rs, src/beta.rs: new rule `shield-over-cap` (group Policy, after `migration-payee`): on
+  a row with a cap, `held + amount` (a checked add) is at most the cap. CreateNonce and Transfer
+  are retired on a row other than Devnet. The pool rule count is 98 (tests/plain_wallet.rs
+  follows). src/template.rs, src/pay.rs: they pass the row of the pins.
+- src/wasm.rs: new `sol_pool_wallet(cluster)` gives the round label, the program label and the cap.
+- tests/mainnet.rs (new): the mainnet row, the 194-byte pins, the round label, the retired intents
+  and the cap. The other tests pass the Devnet row, the label "devnet" or `held: 0`.
+  examples/gen_vectors.rs: `held: 0`.
+- vectors/program/mainnet.json (slice 8a, from a Python script of its own): the owner PDA, a
+  proposal, its cancellation and the approval digest under 9mE7 on mainnet. tests/mainnet.rs and
+  sol-program/svm-tests/tests/cluster.rs both read it, so the wasm and the program agree.
+- vectors/smoke: gen_vectors makes the 34 .pins files and shield.intent again (the new wire). No
+  answer file changes. Against a run of gen_vectors at 69803a1d, only these 35 files differ.
+- The wasm: SHA-256 c8311093fda63bac68af8b5aaffc8759b94e2e3690bc04149777728fd690f1fa, 1,114,486
+  bytes raw, built by build.sh with wasm-bindgen 0.2.129 and committed as
+  web/sol/wasm/sol_wasm_bg.wasm. tools/smoke.cjs: 34 vectors, 98 rules, 21 plain vectors, 26
+  plain rules, 0 different from native. tools/diff_cases.cjs: 4689 cases, 0 traps.
+  The glue web/sol/wasm/sol_wasm.js also changes in lines 6-16: wasm-bindgen copies the new doc
+  text of check_message in src/wasm.rs (194-byte pins). These are comment lines only.
+- The differential (solspike/tools/plain_equiv.mjs, slice 8 design 3.4) of the wasm at 69803a1d
+  against this wasm: 4552 calls, 7 different, each one in its EXPECTED list: the rule list (one
+  new line, shield-over-cap), the two answers of the new sol_pool_wallet, and sol_commit,
+  sol_echo, sol_dkg3 and sol_digest with the label mainnet-private, which the old wasm refuses.
+  The plain, keyed and pool groups answer the same (the pool group gives the new wasm the new
+  wire of each Devnet smoke vector).
+
+Check: python3 -I tools/pin_check.py (the manifest below against the tree).
+
+files:
+07a1df1080afe62b4dc3fd6c2cfb1b4f0aa28ae48eaa6cba5ec40d9d21c46756  src/address.rs  modified
+2c7aa47b23c9b8f08fc1eab326651eb83e43cb84b5f1b06ea69146fb9a868674  src/approve.rs  modified
+84bc02b107fb6077a55d51f4fbb0e936e4417d3c7a42505402ce32cebcc82865  src/assets.rs  verbatim
+7709e0fd39c88ad201925f212f7321c0298db4dbfd3c2122b5ce8ddbdb2ece40  src/assets_devnet.bin  verbatim
+624dc7494e7886a4d07472bc41dadf6c6d8054eeb303bfc8e6a7102e72be810e  src/beta.rs  new
+0c2c8885a396432c3d84c077cfea3f4f364c57dc6af0e26d169d3b2fc8e34684  src/bytes.rs  verbatim
+0a8ad486daf5b2b14d0dd4ab993d32930ae387a208e677115c2f5ad82ee68dcb  src/check.rs  modified
+ca3b51e9ea30baeb0b082ca9cb19fe248bc86880d60ae90a3ee3e5a7dcb6b371  src/codec.rs  new
+14dcf2387ab7ae40736a5d70132c24e1f7fadcb31c008eb44b5f193e97f5b0d4  src/consts.rs  modified
+3dab7a6825b7bfd7ac99c3b63a5172ad6aea0a64c655d0ea95db506f5582a750  src/fee.rs  new
+f64bd757efccb1a39273862b51dd3302e82e0d58d55518bc9c299dcf9cec2b92  src/fixed.rs  modified
+9d17c5617cdd1f732dcd07f0719ee291d14b8c2cb9d794346dfd568b64be3f21  src/frost.rs  new
+81f0071019632dfdbfc0eb7bb2cbd50d09f128ad8e163b3c2f9006ea6975982d  src/hashes.rs  modified
+dc3749d5645b5f249626a8f7e26dd02f4322190d26e13ca6cd3dfe58d97bf4f1  src/intent.rs  modified
+ccfb6f1edbdeec8313048f83435da6d95b239785a73e110555d3019dd4c797b1  src/lib.rs  modified
+dd336eecd445f0e1cc217ce9e4d59221ed54399c2ab5398796ba55715ca1bb8d  src/pay.rs  new
+4f344e745afed204088395c0101761a0332688de88ab6e57dec9e85de34907a1  src/pda.rs  verbatim
+736824e91bebf66117482d868a260ccbeb434fe0e3f65c4448c244ed94cf4252  src/pins.rs  modified
+a65741a7857df1c68c8a087eba94fec2c2be14f1702afd15c4d6c26137340f10  src/plain.rs  new
+3bffeb0e2461e372d0efdaf063ebf7a12972c6ab1a4f3f48a9dd64c8723e78e6  src/plain_chain.rs  new
+4868e070fa8f3dc07ba87f32cd1dd13ae8927427d16d9b169461afc6b83b467b  src/plain_check.rs  new
+e1793250acee93cbe2f804c24ef249d43de1fdb1c0ecaa5b3c711e40ce38e4b8  src/plain_display.rs  new
+65827437e68a53121afc846d45c52ada089c33d2c59ec7b4a8395e9c6009b90a  src/plain_rules.rs  new
+18f0cc899de0db62465d79af7578f65d7d62eb8106cdffcd63858a36afe52de2  src/plain_sign.rs  new
+20f68a005a195b300124f42a6647b0febd440b2a79126226f9accf85f1cbd3b0  src/plain_template.rs  new
+df46e9e90b740789623db0bed212c78a8d87fbf608a04be84cab433327fbb738  src/plan.rs  modified
+7019d6a17529754a49f1661b12369bc8ac575084d89c7d7f91139a75042cf32a  src/program.rs  new
+d9f089be91e5c936a82d3b03f940b7c88d387a3e86c8e19b2e1f5a9afe714a0c  src/roles.rs  new
+9b6ac6d08f4bb4533b91bd2fceb6f2611bd8d7e81050034354b905affccb5291  src/rule.rs  modified
+b73bd58d79f78750a470c320cb8cfc705e0f9b3c3416a636555f1fb708cb854a  src/rules_ct.rs  modified
+c8ff34d7585cf1b2533eca6b7f9b9cd6e2e4e486ec73922b7857bede1c67c708  src/rules_ix.rs  modified
+71a2e201c6419ff8183be149e7da26d3af9696fec248462a15523cbfad994509  src/rules_legs.rs  modified
+a88175ff29fcbbe4075bf2707c0a825d6026da9e7ae93fa390f7bedda6cc76f4  src/rules_out.rs  verbatim
+423e3c005c541c66efd63c27fbba844819e2ade4071d9fb9e9ffd9a50a3c94d6  src/rules_tx.rs  verbatim
+7407947a829229aee2d2c124bc5dc56f91be2931173e44584501058759c6a5a3  src/sign.rs  new
+0babfad67212dec3d78e30b7a1f1268ae8af93adb90246319fd69257ac2ccfd7  src/snapshot.rs  modified
+9a6cf1ed650f9ec1dea1a2647f55ec2bec8e88d05663df170d2d343f9481679b  src/spend.rs  modified
+87314b85769eb581212a47c437176e644631a639cfa562e08ea0abc509c8ec4e  src/template.rs  modified
+7c9b6c9114c125dc67bcecf850be94eac8f036f6bb300ab28d2cf37cd507eece  src/transact.rs  modified
+c9d4c2718f755ac5ebeb8a705e036b3ab9183cb7ef95fe1f14da5ffa931c1c9f  src/v1.rs  verbatim
+abf6c9e98d74f9534e032c43d32690a55cc32062d7f098c4dea1d3c0d5ce7e30  src/viewing.rs  modified
+9b43ad39677c83e09abfcba91a6d9ba4d382db1fac2894d6806c612b343e7e8f  src/wasm.rs  modified
+ab14b07d8870f6c201553f0f5bc066fe65b3a0d79144e293a6a3a9ded2e65ad4  tests/asset_pins.rs  verbatim
+b6a878a8bec78475fe32fc69830ef1702c98bd7e3720e457ba200ef13ea48237  tests/common/fixture.rs  modified
+b5713bd8bbaf5ab63b97be241c3889fa0e3a8848c223b527b8ae888a5bf2a4c0  tests/common/mod.rs  modified
+27860e0b1f596abac60c720567a8d943e5f89897847a968069f69ec41cc85a02  tests/common/real.rs  modified
+a3c4594965a515642c30205bbacb1fc2d03469692d468d0c0d740e14c4ff3264  tests/common/ts.rs  modified
+2c58613b05334ffdadd4610b62535e07946778138ebcf2ec040101ff2a35f24e  tests/compile_message.rs  new
+22d931757812824c6900a3fc27356f05dbae2e0ee11517e51975f701dd3788fe  tests/cross.rs  modified
+758b15f8ca7f6e18dae2ce907ab727717e19a6476ae62fc3406b82a58470a128  tests/data/frost_ed25519_2_2_0_vectors.json  new
+13674d07bd2498070e38483590668f6dfb6e99f2d6a4f031c215488c78998048  tests/data/rfc9591_e1.json  new
+ca8677c3aa51b9e5ec1d98c20e7c2653cd35c037f384b8dedf876820b9735d6b  tests/fee_key.rs  new
+0e00739de2e1421678f304e9739860f62d3482c48764568a2eb9ba3de8a6ff56  tests/fee_payer.rs  new
+1dfae10ef78b6c9d28b57a9a5cba1d8e7731318018106c6a3b7fd46cc0c71249  tests/fix_round.rs  modified
+cfc68ad047d9dff9f4cb368c901238019de4d6284cbd23853b5224f97a2bf3ca  tests/frost_dkg.rs  new
+2c9d242b1848816b6e39b565d71e0a50cc1713d6e5e3be8eb20a8b5c94357c1f  tests/mainnet.rs  new
+b736ecb8a454a6dfae5c4d33cd793c4fc838fa0f572da7257d6ce2b4736b767d  tests/negative.rs  modified
+d9be8eaae119d4ef3c956bc70f61a24dceb4d049294bb586f6e908eb09ec5ae4  tests/p3c.rs  modified
+23e026384d7c10e616677511d1f4949a5d104697d5513319f9e8aa2fd46f2a10  tests/pay_vectors.rs  new
+5cef06f5c197ea563b04442a3f9837b9317469f88e1765848231ba53c9dcd7bc  tests/payment.rs  new
+3f45209a6efdc3f211fea7b4ac4d1489281c9e838950c12a2d48cb827b073ace  tests/pin_bytes.rs  modified
+d2c12f98ab733023eab486670d076c8124bfac1390bf35da5227921219c61038  tests/plain.rs  new
+a9c8a28674bc245749548af8b1813e38db14de1748e5c6582de0030366dddb70  tests/plain_rules.rs  new
+0433a7d0d65c588b77ca9a01dbbdc442ecfb053dce00f34f0210c5e531545145  tests/plain_sign.rs  new
+b92bc014f9d5296b18d36baa9c57cb1f4b593c17c2f7e2a336a73871b6194a44  tests/plain_wallet.rs  new
+a55233faa95de8cfdcee0b71477228361cb312360993b78b8d248c62d566d1b9  tests/program.rs  new
+9bfc3b0e4dcd71153ab864a2c119b7d08658c2b97b88f2a9794c28b251548fe3  tests/real.rs  modified
+468e6f0f2cdab9ffafe1476f1be6adab32812c35dcc4cb58f2077355643f894b  tests/repo_pins.rs  modified
+c6e4bef17c2e611cd52e7dc896d6c5282986150fcaabf707919fda4ed2af3b37  tests/roles.rs  new
+07caa15bfe9a3cafc8846490b11b31cddbbaf0419c27e8a766b693d45a8e6bce  tests/sign_split.rs  new
+0f413556f3a5f04b281b2599900b905092f925fcf09c5d53e9af6bf7be9a7c30  tests/slot_order.rs  modified
+e793e0673bd39a52dbf8872ffb64c75f8aee564bc79d442116fa2550df25370d  tests/support/ceremony.rs  new
+0f7203579b45a6d34a48dbb566f65c2dcd5054a851fa718c4d72b81193132ae8  tests/support/plain.rs  new
+d69767e9e33ea19a2f2ed66cfb21ae905664a2f5fc6706de95ca693bad25ba73  tests/ts_edge.rs  modified
+c6086bc5d1fcbe971da2255d402e29f424ffd4fdd2e7aa53f79d982d1d65cb7d  tests/ts_vectors.rs  modified
+30be9eca033a677c6e9e1cd213f4d34fd9f810e54c618a12d1af6d0997a32aab  tests/units.rs  modified
+3a57150d16a9473433f6cc105e852602213cd0cd2c5eee907f05ecd4df7e5495  tests/upstream_hashes.rs  new
+9b3456fb692db6e95aacc18b1e809b7bd29285990a01a10bf5c3cdff310c46e7  tests/verifier_fixes.rs  modified
+e6e164732645027c1601937e5f08509a177f529f5d4ea084fb90d26a5b096988  tests/wasm_api.rs  modified
+72c0e4121ece8b0da4524d13a855f8a11dad45515c94930912713e1f1b6d58dd  tests/wasm_native_diff.rs  modified
+da22c9dd76f53e0ca030a6dfa3ec2d5ad7b4da14c7431baff14c9ae3ea6b9486  tests/x25519.rs  new
+b04c7fe3102595c9456fb4b6d30e54567e717cdeb2ec7c31e57b8b3e450ba54f  vectors/devnet-assets.json  verbatim
+0fda5ee5441e1e8af29e0c22e7056ed526670dbe40d8faeb67e082097267a00a  vectors/facts.json  modified
+8bbb46d666d4c4d21234d4957db2f5d70ff25c3c81506fe53d8447f6a4199ba7  vectors/fee_keys.json  new
+1cf909a2204147f1f8f6351ddd8e1df7b38667b768a6ba03cda99bca8f7ff45b  vectors/p2/wire-fund.msg  modified
+03c943095d9d4743da6193265bd4a8d2f14ed677b3650f14e0b008432763fa64  vectors/p2/wire-nonce_create.msg  verbatim
+01ae0a852e9fc0357956560cf831c04cad6ccf8d383debdf6d927deb4ba63a55  vectors/p2/wire-v1_blockhash_default_loaded.msg  modified
+f1a756f3f79618bd4ddd7a81242ff5f223e3254fdfdf29c7c272a198c6ed69df  vectors/p2/wire-v1_blockhash_explicit_loaded.msg  modified
+816b8413d8e36635560867248eb1bb93a92c606da8e05b4edc8e592165b5202c  vectors/p2/wire-v1_nonce_send.msg  modified
+a28662f01b08d11df5d0b3a8ed87eb4b3e169ac3b64659a43de092158a0a8286  vectors/p2/wire-v1default_nonce_now.msg  modified
+15cec87eae1dd6b8ef552b2ecc6d9341303134b1e9cbffb84943f5f967af9cf8  vectors/pay/pay-all.json  new
+5d30cba27798fbeb47d3f5faa239356b2c0ab8ca54275a0292f2cb8bcf3c183a  vectors/pay/pay-change.json  new
+1b4d18e99a233aabbfdfdd3c68b7f8f6531905be41990188791a3e358bcd40ed  vectors/pay/pay-two-inputs.json  new
+4a074200573e6c8cd3218e90b9031c6e00ea6437eb05f8bee593cf632327a7e4  vectors/pay/withdraw-change.json  new
+60487bc98d1d93f08ad6dbd2fde357be6f74c856ff5e6480eb1902010df89a72  vectors/plain/devnet-pool-wallet.answer  new
+e6e6108d78a2d82aa9634128a5df4332d01ab486eb9266d4517c5d62eaca137d  vectors/plain/devnet-pool-wallet.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/devnet-pool-wallet.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/devnet-pool-wallet.msg  new
+7111414cf7dc784524cbda346823954d6d65113415618cb9e6789bfd6a40089e  vectors/plain/devnet-pool-wallet.pins  new
+4a03c7f6a9fb825605fd062fcf75e1f68485cc9183600b253368af02104e7607  vectors/plain/devnet-s1-create-nonce.answer  new
+e339498fad63aef7167604e975db747055721997e6c94ea7725370fc378d3196  vectors/plain/devnet-s1-create-nonce.chain  new
+d3fb9e178c2fb1e5abe211c83a38a90e10f371aa410d2f3e4c4c3fae0deb7e80  vectors/plain/devnet-s1-create-nonce.intent  new
+cdad7f299c68858c4aa78883415ad3d7579fa845c5c9b3dee3880a6652eddcb6  vectors/plain/devnet-s1-create-nonce.msg  new
+b0cf24f660a412aee9ccde247b95c2ba61ef492be0ba106eac53b9c71a8d5ce8  vectors/plain/devnet-s1-create-nonce.pins  new
+46b21b16543a231573227b8f221056061d1b2a20623034ef44f027a2ac8683b5  vectors/plain/devnet-s2-send-sol.answer  new
+ba13214af271b7012acae5350d9633cc8f48a9f18707d61948f90db35db38cae  vectors/plain/devnet-s2-send-sol.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/devnet-s2-send-sol.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/devnet-s2-send-sol.msg  new
+b0cf24f660a412aee9ccde247b95c2ba61ef492be0ba106eac53b9c71a8d5ce8  vectors/plain/devnet-s2-send-sol.pins  new
+e96da5311b1974d7503d76c01bf05bffb56507ecad5a26a16269e544c9cd04a3  vectors/plain/devnet-s3-send-usdc.answer  new
+0d5a084cb99bb8de6880370f5bb96b265a8252335309064dec05f34ec966176a  vectors/plain/devnet-s3-send-usdc.chain  new
+81c8c16ff5dc3221166a19a1c0a1c8a98b132b3215794226fabb4e93e3f9565a  vectors/plain/devnet-s3-send-usdc.intent  new
+b54aee40d9cd6958cbdfaab1fe5b9dbdf734ec99307bb19495e52e10646f48de  vectors/plain/devnet-s3-send-usdc.msg  new
+b0cf24f660a412aee9ccde247b95c2ba61ef492be0ba106eac53b9c71a8d5ce8  vectors/plain/devnet-s3-send-usdc.pins  new
+b6128836721a7a332fd17392d89564915a63b804d3c1fd9e8aeb6cfcdfaf7b6e  vectors/plain/devnet-s4-enable-usdc.answer  new
+9b93898cfe6600fd5fabb64d442d92148f3835765e3d0d9a52d3151e4909a176  vectors/plain/devnet-s4-enable-usdc.chain  new
+7c63d31c0c91eef7515a8c4338d1e220c901cfd896c839bd7dd0944efafe735b  vectors/plain/devnet-s4-enable-usdc.intent  new
+da8da58e79050da57c8fb0be73bf8133ef606c6a703884a64255ed9db1403a34  vectors/plain/devnet-s4-enable-usdc.msg  new
+b0cf24f660a412aee9ccde247b95c2ba61ef492be0ba106eac53b9c71a8d5ce8  vectors/plain/devnet-s4-enable-usdc.pins  new
+f61621caa922fe130124d41900a4ba79cbb84e6b2ef460ee76e5ec9b3108d42b  vectors/plain/devnet-s5-cancel.answer  new
+233141981603082f2433b5be1e3c4a9020bfd863bc600c5d7d740bebcf03ec3e  vectors/plain/devnet-s5-cancel.chain  new
+26c3a06cb97c68d146c8d7d464ff84c92610f5dd5d2d3d66aee7873c0da3074c  vectors/plain/devnet-s5-cancel.intent  new
+8ab45471b034bcfc0883bd1f7b3ef70bf4d8969f2416a21cc481a6b6ad1de011  vectors/plain/devnet-s5-cancel.msg  new
+b0cf24f660a412aee9ccde247b95c2ba61ef492be0ba106eac53b9c71a8d5ce8  vectors/plain/devnet-s5-cancel.pins  new
+6c0f7362444806d04578e8893039fef9b92e9bcc830677be17f9165792424e7e  vectors/plain/mainnet-changed-data.answer  new
+e6e6108d78a2d82aa9634128a5df4332d01ab486eb9266d4517c5d62eaca137d  vectors/plain/mainnet-changed-data.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-changed-data.intent  new
+268fdf567d1ca6fc39a79ce55e2bd9535c1d0f1d8e27ecaeda8c987f473ef0fd  vectors/plain/mainnet-changed-data.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-changed-data.pins  new
+bcac06304e181bb1be1e07e7a1ed0adfb297f81d69e8226f39f8f36ce656930b  vectors/plain/mainnet-changed-units.answer  new
+e6e6108d78a2d82aa9634128a5df4332d01ab486eb9266d4517c5d62eaca137d  vectors/plain/mainnet-changed-units.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-changed-units.intent  new
+fe6c0f1008dfaa8a0c7a59fce3ca8ad9214987692799be8fa510f8fa51a6121a  vectors/plain/mainnet-changed-units.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-changed-units.pins  new
+75e0bb4a9396acfbc19073d2503efbb4204909397ac98606b847333c83265d25  vectors/plain/mainnet-frozen-source.answer  new
+46fc95facb4897a9bfbcfe4f5449e48641f43f1cd8fd7da373648f6a2ffe659b  vectors/plain/mainnet-frozen-source.chain  new
+81c8c16ff5dc3221166a19a1c0a1c8a98b132b3215794226fabb4e93e3f9565a  vectors/plain/mainnet-frozen-source.intent  new
+fb1d182520fdc0e281c4b01ed1624bf29be8f869a342bc4da09c996199ae39a3  vectors/plain/mainnet-frozen-source.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-frozen-source.pins  new
+f6c146434cd1f9d6410a5628adf45e8e89942bff8719de75ee8d49d6c52a9d43  vectors/plain/mainnet-mint-recipient.answer  new
+3188c087c792d04beaa8f83afb10e3f97472d4648e39d862a30a895ca01dce1f  vectors/plain/mainnet-mint-recipient.chain  new
+8e9988e81f365c87a8e266dc76ccf484d7e1f399610252e8a2cf3134a024acb7  vectors/plain/mainnet-mint-recipient.intent  new
+1de3b271b702c5d83961a7cac15ff559c677a3834d7e86d7f64df0bdfbf3b9a7  vectors/plain/mainnet-mint-recipient.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-mint-recipient.pins  new
+3bbc09b052ec4227812a8befe521437d7d57ae037692b6d9d82e867368e70bf7  vectors/plain/mainnet-missing-read.answer  new
+71846a1c13dbbb2d659b699b09fe4ddfc24e76aa9427b2334b871829cd56e2e4  vectors/plain/mainnet-missing-read.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-missing-read.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/mainnet-missing-read.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-missing-read.pins  new
+131a7503abec8288046ef74ec095a9d2983cc33d7cff9b86d1298a1932c7426c  vectors/plain/mainnet-payer-under-minimum.answer  new
+2ba7d3420778fa54188bd70f486de00ac406672e9b5f6057de2684834992daf0  vectors/plain/mainnet-payer-under-minimum.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-payer-under-minimum.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/mainnet-payer-under-minimum.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-payer-under-minimum.pins  new
+38ec01e50be18e2d45ff19a374508d4224215ea7fd5a31913d15810280412a7f  vectors/plain/mainnet-pda-recipient.answer  new
+5d6e8bda6c95bb61bece941b32451296bc7141d59beda19c3fe2cd9f9fd00950  vectors/plain/mainnet-pda-recipient.chain  new
+43cbde02cf1a4a6523e83790ff82e1e2dca6f651f0b893020228890be968152b  vectors/plain/mainnet-pda-recipient.intent  new
+dc562b5a57f9c6c3e42ae0ed9d936ea50a0ba2d719af10131537c094279d1dda  vectors/plain/mainnet-pda-recipient.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-pda-recipient.pins  new
+b3be86613f16717f8800e4eeb6a98ae27ba0cb295293d36c9ac3854a9c9bd234  vectors/plain/mainnet-recipient-owner.answer  new
+b8a11ed92d9c84902aa691e6a4f8fe037a8ec353fc86522e1b6b2d358d7c78de  vectors/plain/mainnet-recipient-owner.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-recipient-owner.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/mainnet-recipient-owner.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-recipient-owner.pins  new
+410548c9fad24eeb71fb4434a97f28f761a7bc8e9684e3aac315833f48efdb3f  vectors/plain/mainnet-s1-create-nonce.answer  new
+76b1f4795ff17e43251d53cc6064b2e0e1a3a8677c79807461f1d3193df3a473  vectors/plain/mainnet-s1-create-nonce.chain  new
+d3fb9e178c2fb1e5abe211c83a38a90e10f371aa410d2f3e4c4c3fae0deb7e80  vectors/plain/mainnet-s1-create-nonce.intent  new
+cdad7f299c68858c4aa78883415ad3d7579fa845c5c9b3dee3880a6652eddcb6  vectors/plain/mainnet-s1-create-nonce.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-s1-create-nonce.pins  new
+1a4962cf3355cbb05026361392c17f08c6daf95368731e9abc20112cc798447b  vectors/plain/mainnet-s2-send-sol.answer  new
+e6e6108d78a2d82aa9634128a5df4332d01ab486eb9266d4517c5d62eaca137d  vectors/plain/mainnet-s2-send-sol.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-s2-send-sol.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/mainnet-s2-send-sol.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-s2-send-sol.pins  new
+78a2337d5335bf608fbfd3b20b880409c1d3e861d22bf0afd14e8940e5104280  vectors/plain/mainnet-s3-send-usdc.answer  new
+750705d12efdf2f9dd8170763d01ea2674cd4635aea2c18f4b4c85015089f8bd  vectors/plain/mainnet-s3-send-usdc.chain  new
+81c8c16ff5dc3221166a19a1c0a1c8a98b132b3215794226fabb4e93e3f9565a  vectors/plain/mainnet-s3-send-usdc.intent  new
+fb1d182520fdc0e281c4b01ed1624bf29be8f869a342bc4da09c996199ae39a3  vectors/plain/mainnet-s3-send-usdc.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-s3-send-usdc.pins  new
+d888a34ea725cf4e70bdc2eeb67794a2508e6ddc5ea5e3ed7c683a3fee1d3503  vectors/plain/mainnet-s4-enable-usdc.answer  new
+35218a965647b14609e91b0727f0fe4e6f1d86b279e2013d9d224c5965d4a7d7  vectors/plain/mainnet-s4-enable-usdc.chain  new
+7c63d31c0c91eef7515a8c4338d1e220c901cfd896c839bd7dd0944efafe735b  vectors/plain/mainnet-s4-enable-usdc.intent  new
+39ff583a590edd40ba9891cff072a9de364882e1367f1539e2b44d4a9b79b7d8  vectors/plain/mainnet-s4-enable-usdc.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-s4-enable-usdc.pins  new
+809d0ffe1ceb0419231c94b285a3776ba99d1691958d497254b69ccf656a64f6  vectors/plain/mainnet-s5-cancel.answer  new
+31607bcabbbbf1b4059dc5dc31ab1487f392afd280bb33e72e55ecfe831f9ba1  vectors/plain/mainnet-s5-cancel.chain  new
+26c3a06cb97c68d146c8d7d464ff84c92610f5dd5d2d3d66aee7873c0da3074c  vectors/plain/mainnet-s5-cancel.intent  new
+8ab45471b034bcfc0883bd1f7b3ef70bf4d8969f2416a21cc481a6b6ad1de011  vectors/plain/mainnet-s5-cancel.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-s5-cancel.pins  new
+fb413ac654e5f985430a516c887d61c569c32e449f867bc62e0b7cfebbb70dba  vectors/plain/mainnet-truncated.answer  new
+e6e6108d78a2d82aa9634128a5df4332d01ab486eb9266d4517c5d62eaca137d  vectors/plain/mainnet-truncated.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-truncated.intent  new
+102fabc150851da29c77d0ec95b5b02739b58f38dfc5ea0dd68492ee58a2193e  vectors/plain/mainnet-truncated.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-truncated.pins  new
+9c3a7747e9784b70b573ed9fe6a97109646d6e74f61649d2be4570540af301bc  vectors/plain/mainnet-wrong-genesis.answer  new
+ba13214af271b7012acae5350d9633cc8f48a9f18707d61948f90db35db38cae  vectors/plain/mainnet-wrong-genesis.chain  new
+8e373924be255a29395dfe1b5883eeccef86287676c67ed314bf49ec26dddcf8  vectors/plain/mainnet-wrong-genesis.intent  new
+1e91981016d332f9d0b004ee8dcb76e8712114fd83a11f063cb200b955239137  vectors/plain/mainnet-wrong-genesis.msg  new
+f048ed34e504e0be3da71901adf56fd52f03863ab39d9a1f8ae1cf7e51949e1e  vectors/plain/mainnet-wrong-genesis.pins  new
+000eab1bc460dde942f2c48570bec3b0a364ea0601f05246ad8f386bb7ea47f7  vectors/program/landed.json  new
+e87fa54ebae422e0e1b22520c1805271c3072ddbcad7db1a8eca9820c37f2179  vectors/program/mainnet.json  new
+c76c4455922d40026491f8f1e16d10d70b959fde9cb5cdba85915a420d016dc9  vectors/real/chain-p6a.msg  verbatim
+69634e9bc1223148d8074b6313ef6f47e09c89dcf5084fd159e874c16b258304  vectors/real/chain-p6b.msg  verbatim
+ea618db42963d0d7d1adb2d3e95501fb1b9f08d257b345e38ad6e065dd2a4cb0  vectors/real/chain-register.msg  verbatim
+501df41f46cdd91315f482b1fc19dd31537e7fd9babed42dd0d2d69842f00e3a  vectors/real/chain-shield.msg  verbatim
+c34d062eebcb567a4b5bb8b03eabde9f81616fc1ba7701b76f131943944741a1  vectors/real/chain-stretch.msg  verbatim
+faa4c6ac78aae25e68660c9d9675e77ac1f31d433a0786880fd2bbf3a49e9906  vectors/real/chain-transfer.msg  verbatim
+dd517be5809a7c54563ac4bfaae99a09ea485671db6afbc21617639c3c459ede  vectors/real/chain-withdraw.msg  modified
+b03d24c737d69243aa56917d767c75bce0f914ebc28015bb0fa8f2dfde282770  vectors/real/work-c-flip.v.msg  verbatim
+30b18efa49bf6e642e313dd7a4f3bae8e662fb48e95236519c9719f76fcf74cb  vectors/real/work-c-orig.v.msg  verbatim
+ea618db42963d0d7d1adb2d3e95501fb1b9f08d257b345e38ad6e065dd2a4cb0  vectors/real/work-register-0.msg  verbatim
+c7e295f6cb0b2c4de485f78ad908b3ff0d2ebf61f1c11ee3140ce34a674d8768  vectors/real/work-report-fund.v.msg  modified
+b2a2e8a155703953de4b6d6bceda8a143a65d06d3e65c0e057ef5d84d91ffe24  vectors/real/work-selfcheck-bad.v.msg  verbatim
+f5625af744ec4c1944423b087bdf63fdde618aa6eb61bc1c4012ea73e70b8b2b  vectors/real/work-selfcheck-ok.v.msg  verbatim
+501df41f46cdd91315f482b1fc19dd31537e7fd9babed42dd0d2d69842f00e3a  vectors/real/work-shield-0.msg  verbatim
+c34d062eebcb567a4b5bb8b03eabde9f81616fc1ba7701b76f131943944741a1  vectors/real/work-stretch-0.msg  verbatim
+acd4c93948145bca699e14eabd721ce173b904c1fea1ea8a6a4f34cb35886582  vectors/real/work-t.msg  verbatim
+faa4c6ac78aae25e68660c9d9675e77ac1f31d433a0786880fd2bbf3a49e9906  vectors/real/work-transfer-0.msg  verbatim
+dd517be5809a7c54563ac4bfaae99a09ea485671db6afbc21617639c3c459ede  vectors/real/work-withdraw-0.msg  modified
+0f0f711c1fd9f337ed92b114723848c0174fe31e695bcebb4559a3958e921e05  vectors/roles.json  new
+0f83fbf9be2409bc78a2c67df23a9da81918e18a577f6a18a22aeae69f4390b2  vectors/smoke/cancel.answer  modified
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/cancel.intent  verbatim
+ec0badc5e0a86e253cd312d8be8f20bdb9ec07cd79f09db752f30b1de2a28e32  vectors/smoke/cancel.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/cancel.pins  modified
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/cancel.snapshot  verbatim
+73e6adf496027a3920324a416df5f9edd3e7a834362aaa58208ee796aa657539  vectors/smoke/ciphertext.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/ciphertext.intent  modified
+659735658c3ea0096391a8f51dd5fb74595c69bbebd2d533e3ee414aa14a8ed9  vectors/smoke/ciphertext.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/ciphertext.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/ciphertext.snapshot  verbatim
+d9d330a305a391f5f5cb729bef748f4d8eb46096acc3e8d3bf3c664523be0ccf  vectors/smoke/create-nonce.answer  verbatim
+49880d6431c9a27f2be4f15a2f46bdecca4ffba7931c63fae61f4964f231e27a  vectors/smoke/create-nonce.intent  verbatim
+d157fa30278dfe5bf43286597e9944d8a583f56a17b87cbd2b2d6081df7cdf6b  vectors/smoke/create-nonce.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/create-nonce.pins  modified
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/create-nonce.snapshot  verbatim
+aa50111dcb6d0b191c535440d47d0dc46edaa570106ac057e89c5d545d5f942d  vectors/smoke/dummy-tag.answer  modified
+49289d781256d23a08a728591184de1657b5fd38335e75b53503173c38fd514b  vectors/smoke/dummy-tag.intent  modified
+ded461b504b1ce9d10f118dbb0736d3cf8c94083e2f3c8048fe2691d48ea4e52  vectors/smoke/dummy-tag.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/dummy-tag.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/dummy-tag.snapshot  verbatim
+133835ec0af3e839fb38c40fb54654af02ef44daa75046c3ae110242f97ab9f3  vectors/smoke/expiry-max.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/expiry-max.intent  modified
+a4ba49e03c603d84ef7a575081d211576b7618f9f77a6acf23e9968afb352a97  vectors/smoke/expiry-max.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/expiry-max.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/expiry-max.snapshot  verbatim
+6fcd91ac7cae937d716e45cc7706167cb3c6cad708a62607d35a5b6b256aab53  vectors/smoke/group-debit.answer  new
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/group-debit.intent  new
+a567b9723c6cf432997206f2364f86e7d0696f09e1c325a5fe2a4d72cc25c0a3  vectors/smoke/group-debit.msg  new
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/group-debit.pins  new
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/group-debit.snapshot  new
+1d43edc66cc47344ee2e50ea9ed57ebb17219cbd37dc9864acb44b8b4b34754e  vectors/smoke/migration.answer  new
+100dc155e830b03d7c6057727ced4341f236dcfee10bdb79f71f5528440cc1e9  vectors/smoke/migration.intent  new
+b9fb648687b45d83b2fe6fc5d49f21457b351932b66e8d3f628de4bc70b66100  vectors/smoke/migration.msg  new
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/migration.pins  new
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/migration.snapshot  new
+cf832fac82020155e0bc9d493caa091771afda55a10f1aab7cb24b234856e6db  vectors/smoke/nullifier.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/nullifier.intent  modified
+8d564238e6a43dca5965b41b879b219dea8a51cb7abc36546ba8d0998cd10d1f  vectors/smoke/nullifier.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/nullifier.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/nullifier.snapshot  verbatim
+aaaef2d5f740c4c787a3e8acd82b860dea61d8d6d8fc3af2223d74bc35d0799f  vectors/smoke/offchain.answer  modified
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/offchain.intent  verbatim
+017f9cc5346f24c849e998b3ab0f00ca885753f6fc3985b0b98e4705be0e3438  vectors/smoke/offchain.msg  verbatim
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/offchain.pins  modified
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/offchain.snapshot  verbatim
+bad8475cafb11e775f987f72e7a05981103e9c479a0e7881e15a3d1d27f1459b  vectors/smoke/output-blinding.answer  modified
+08a3cbafcaaceddd482cc6c0010f70411afcca87d9c31da2996f2a7a9e58413b  vectors/smoke/output-blinding.intent  modified
+b35140fbf1219c1e18f1f7564a9d215e9471203c5702b6155ab0d68efa48154b  vectors/smoke/output-blinding.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/output-blinding.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/output-blinding.snapshot  verbatim
+e63625d0fbf2f515ef44ae2df83c369484caf37806017bc10a2e0c08b647a15c  vectors/smoke/output-hash.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/output-hash.intent  modified
+5dcb5b0dc238dea4ee4c7aab930f91d85cbb6d5e6590365440c48ba2052ffd01  vectors/smoke/output-hash.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/output-hash.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/output-hash.snapshot  verbatim
+aa50111dcb6d0b191c535440d47d0dc46edaa570106ac057e89c5d545d5f942d  vectors/smoke/payee-tag.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/payee-tag.intent  modified
+bf31541097ff2c1460a50b4b62c0a0d77fc1843709f3b2df3fb2a2488e21e6b3  vectors/smoke/payee-tag.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/payee-tag.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/payee-tag.snapshot  verbatim
+f286ba369502460f63b3dc0f55dce8bd73fb88b29497ee0a7a8a4e069e7a77ef  vectors/smoke/payer-is-group.answer  new
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/payer-is-group.intent  new
+c7ac7ef538070074c90f66fab7e99c02c7e51f05834ed2132c02e6b2911211fc  vectors/smoke/payer-is-group.msg  new
+f8681da4accca4c767a230550c30dfaea65ceca5266ede81b30e1fe70de0829b  vectors/smoke/payer-is-group.pins  new
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/payer-is-group.snapshot  new
+592aab0d3f0029b71b9ec6c0b1ef898f524dba13ca813cac38da9239435eae64  vectors/smoke/pins-nullifier-pk.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/pins-nullifier-pk.intent  modified
+64dd9ed3f849cf6f39554dac0f7ce9b79891537d964c75496f7768a01eb09502  vectors/smoke/pins-nullifier-pk.msg  modified
+0250f7023bff85968c22434c6c5a8c7b9cf66532e6786e34e2a48fb82404e035  vectors/smoke/pins-nullifier-pk.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/pins-nullifier-pk.snapshot  verbatim
+2137a5c4d52ed13427bb5e28bb6294f2efaa1f2850649f7d2413d0803b56c493  vectors/smoke/plan-count.answer  modified
+c4dae888a8a6ede9031fdf149d8ee20b9c225152550432f3d2b88ba85fa32411  vectors/smoke/plan-count.intent  modified
+64dd9ed3f849cf6f39554dac0f7ce9b79891537d964c75496f7768a01eb09502  vectors/smoke/plan-count.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/plan-count.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/plan-count.snapshot  verbatim
+a1ec979dc96042557a37fccd944191e007f9756cb2f6f4237a53d9b88a484ee4  vectors/smoke/recipient.answer  modified
+8f150c5e41a8b069b568f5c57b5485c7068d0ceb6f5f44ecdf6cbb3e62bf95bc  vectors/smoke/recipient.intent  verbatim
+120d4b929fc0374ec0bc49466834e24aa109a0114dcd9ebaa040b12c01cfb030  vectors/smoke/recipient.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/recipient.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/recipient.snapshot  verbatim
+9b77667bccb117cc73660c4d77a9247cb903b0186d0d07d5512c99b47153ef6c  vectors/smoke/relayer-fee.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/relayer-fee.intent  modified
+8496442b5c4265c8a9f53e75661e2a197a69fe93ba2a545083245a07c536c369  vectors/smoke/relayer-fee.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/relayer-fee.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/relayer-fee.snapshot  verbatim
+b479cc09640309bea6f45e9012250d5c530426856c0ac57a175564d9d97486c2  vectors/smoke/salt-reused.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/salt-reused.intent  modified
+64dd9ed3f849cf6f39554dac0f7ce9b79891537d964c75496f7768a01eb09502  vectors/smoke/salt-reused.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/salt-reused.pins  modified
+4c88c0f5e178307e83cd2c1b01cd51f9833ee22ca063295c4e9b85db1e469166  vectors/smoke/salt-reused.snapshot  verbatim
+073784bde2be57f4e15ce7c1166a01679888043a1dad7385ac1836480d239f27  vectors/smoke/salt-zero.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/salt-zero.intent  modified
+3ec177eac65390163a1cf071e8fec0504057445cbd59e4c3c7fc2b58c302dbbb  vectors/smoke/salt-zero.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/salt-zero.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/salt-zero.snapshot  verbatim
+fdc64d27271098e44fd33c01b382a7abdbaf2077191c8d5cfe33fd21868f5ebf  vectors/smoke/shape.answer  modified
+ee34b41ad0bbf0ed090483af1ca6ff8bfe5e7829a5f2429aee0326b202306376  vectors/smoke/shape.intent  modified
+b5879069bf5f4472daa813d3b8c83d871e78961c75386048b692688298b6fbc8  vectors/smoke/shape.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/shape.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/shape.snapshot  verbatim
+d9d330a305a391f5f5cb729bef748f4d8eb46096acc3e8d3bf3c664523be0ccf  vectors/smoke/shield.answer  verbatim
+3cbd415198cfd5e4c0d8ef4c8247392933b1b5002cecd06ff653f351214c272b  vectors/smoke/shield.intent  modified
+f793b0e9994663c53b105cb35ddc6dc9930826fed2451c0b1e38e54f9e10db19  vectors/smoke/shield.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/shield.pins  modified
+46cdf44263a4470e0add84f9a2921ee3ae697de13366deaf29f1d26cbbb22101  vectors/smoke/shield.snapshot  modified
+3210a6b6686f0e672fa0768a4b6572c432c9de6452ebbba1b2e8ef92f062bb3f  vectors/smoke/system-transfer.answer  modified
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/system-transfer.intent  verbatim
+ed7f7e72c7ef74458a427a034764326fe33ba7b373c0e185dcdda993a88644a7  vectors/smoke/system-transfer.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/system-transfer.pins  modified
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/system-transfer.snapshot  verbatim
+06cecda6437fc2d1986c87f97da8aa2d842f17f87026f2e664fbf61d20607a0d  vectors/smoke/sysvar-writable.answer  modified
+bc2dc5ecc2300c58b0ccfce69f7ca8abb95f186367e46b1f9c9812a761e22046  vectors/smoke/sysvar-writable.intent  verbatim
+f30976dfb2307c631740f799602a0eaaf5c3674174644f85c100ca60968eeb8d  vectors/smoke/sysvar-writable.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/sysvar-writable.pins  modified
+42f5579aa7c95a60101aa884ac4e4acf52d1a5027c626c6bd40ccca1278adacc  vectors/smoke/sysvar-writable.snapshot  verbatim
+1075c36106486711cf191bf43f6ba41d7409624fd8632d02faba5b52675c18c8  vectors/smoke/tag-swap.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/tag-swap.intent  modified
+8399794574629f81c3df021a67c8a02b17694a9c198c46bbd11805319e53147d  vectors/smoke/tag-swap.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/tag-swap.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/tag-swap.snapshot  verbatim
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/transfer-spl.answer  modified
+07b6ad07cadcd7f0950bfa4f6ba0c380d644cc529af81286dafbd66f2dc61685  vectors/smoke/transfer-spl.intent  modified
+2370bcab79f0f425db947e79509ecde28d0c1b382670d228ac20afda612ba770  vectors/smoke/transfer-spl.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/transfer-spl.pins  modified
+c06057b306ee7aea1911e5838ec389afc4700c9325c4092eccd4812faae42bbd  vectors/smoke/transfer-spl.snapshot  verbatim
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/transfer.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/transfer.intent  modified
+64dd9ed3f849cf6f39554dac0f7ce9b79891537d964c75496f7768a01eb09502  vectors/smoke/transfer.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/transfer.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/transfer.snapshot  verbatim
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/ts-transfer-everything-with-dummy.answer  modified
+29281b014c878ba6bc2ae077222390a9134e1fccde06501283b248088c6df080  vectors/smoke/ts-transfer-everything-with-dummy.intent  modified
+d56da4425bb851ad93091850f7a5eb4305d1445f088c2c121f0d09c10b85b0f7  vectors/smoke/ts-transfer-everything-with-dummy.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-transfer-everything-with-dummy.pins  modified
+333838863e55261fd86c9e198fc875d6c7e4f39fe63a200ca54724da2215ee7d  vectors/smoke/ts-transfer-everything-with-dummy.snapshot  modified
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/ts-transfer-sol-and-spl-with-dummy.answer  modified
+19227968df0788f18a651936fa75af711f754b5e92e86f6ae9964e1867c8d78d  vectors/smoke/ts-transfer-sol-and-spl-with-dummy.intent  modified
+988eab733a56c7437c7f1f921c206523bb7047f0cebe06431b078a325848db43  vectors/smoke/ts-transfer-sol-and-spl-with-dummy.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-transfer-sol-and-spl-with-dummy.pins  modified
+a8aac36dbe7ac97f678433c21caf307806a9a886a2cb9470a0677f8ea7560d74  vectors/smoke/ts-transfer-sol-and-spl-with-dummy.snapshot  modified
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/ts-transfer-sol.answer  modified
+4ce22666707f5ef08fbedb681dde58d2b1e572f68aaa32c042ebc4053c4c3302  vectors/smoke/ts-transfer-sol.intent  modified
+e853ed1c53f09163f3ce854c93bbd78a8a66237c9840902c99194d744bb05791  vectors/smoke/ts-transfer-sol.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-transfer-sol.pins  modified
+333838863e55261fd86c9e198fc875d6c7e4f39fe63a200ca54724da2215ee7d  vectors/smoke/ts-transfer-sol.snapshot  modified
+9f815e7ffe1d2c7899ca7b69e8022f509b04fb23c824d14aa8249c9e3f9c34df  vectors/smoke/ts-transfer-spl.answer  modified
+3ee5dd347e670d6c64d1619fc47b3ff5feec6f1fed7d144f10266ab7047994b7  vectors/smoke/ts-transfer-spl.intent  modified
+939a4177b80f5e9a6e2f3eb2b6f17fd279a402a448ea747a2d81a8f8b9a1aee7  vectors/smoke/ts-transfer-spl.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-transfer-spl.pins  modified
+a9b8dd29b83eab23a123a351a48a7fe2b406262a5156ec686f5b3c183e5549a9  vectors/smoke/ts-transfer-spl.snapshot  modified
+2b29872500dabee70fbdf5a3e62e6e0d899a875cf223678189d1b4201016bfd8  vectors/smoke/ts-withdraw-everything-zero-change.answer  modified
+d0e6bcde30932ada4f0d8706586723fbae270ad89a8dec77fa477ae1684cf7cb  vectors/smoke/ts-withdraw-everything-zero-change.intent  modified
+900a9e790a40ea63d9274101c6075a3507a48e10b9d6f20a0ac32345a16c8f45  vectors/smoke/ts-withdraw-everything-zero-change.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-withdraw-everything-zero-change.pins  modified
+333838863e55261fd86c9e198fc875d6c7e4f39fe63a200ca54724da2215ee7d  vectors/smoke/ts-withdraw-everything-zero-change.snapshot  modified
+2b29872500dabee70fbdf5a3e62e6e0d899a875cf223678189d1b4201016bfd8  vectors/smoke/ts-withdraw-with-dummy.answer  modified
+68661913ea02aa99525390faae200aae1921018d8a68849f129fa2f4e51c14f2  vectors/smoke/ts-withdraw-with-dummy.intent  modified
+ffb2457547154789b89846f87c6be7740e6fe84010f3a7b9b474d94a60c1aba1  vectors/smoke/ts-withdraw-with-dummy.msg  modified
+4a9ca46a2f68ade1571a5f47d902ad3112b3577bafa967a0cf8c9177d28d2534  vectors/smoke/ts-withdraw-with-dummy.pins  modified
+333838863e55261fd86c9e198fc875d6c7e4f39fe63a200ca54724da2215ee7d  vectors/smoke/ts-withdraw-with-dummy.snapshot  modified
+1427d2b9856934bbde50e207ca66e756c05b636f6a4dd3f2088c5ca88e1d478b  vectors/smoke/tx-viewing-pk.answer  modified
+48988227b5d524cb8a9b0a301dccd0a96ba4ffc5a5aab19773aefba29a2866a5  vectors/smoke/tx-viewing-pk.intent  modified
+d3a8740fa1da5b3681e10ba026fbbab07b761664e796b7d35f2fbde1bc0006d6  vectors/smoke/tx-viewing-pk.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/tx-viewing-pk.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/tx-viewing-pk.snapshot  verbatim
+2b29872500dabee70fbdf5a3e62e6e0d899a875cf223678189d1b4201016bfd8  vectors/smoke/withdrawal.answer  modified
+8f150c5e41a8b069b568f5c57b5485c7068d0ceb6f5f44ecdf6cbb3e62bf95bc  vectors/smoke/withdrawal.intent  verbatim
+2e896d7f43c1d4e18662cf223d47617b55d58b84351f360bb91f557c05324d7f  vectors/smoke/withdrawal.msg  modified
+919682ae4d41785731a42e252a474ad84fec34ba446bc292e0751ed3282b7b94  vectors/smoke/withdrawal.pins  modified
+648d3ea3fa11c4f3552585ee309ad7bd8e129ca3920225758b5cb7ee353a3053  vectors/smoke/withdrawal.snapshot  verbatim
+c7ecc3552f639fce11c6bb14cfc360014d7c1218623b834e2c835855c017f636  vectors/ts/transfer-everything-with-dummy.json  modified
+5580e5f4201d4a90f130bafbd76459d87a00a2bce7d62e41260f55ecd3bbe960  vectors/ts/transfer-sol-and-spl-with-dummy.json  modified
+9d3da042bcc73dff5127aac1fccf3a2a4558faaf1c5098a67a757e36788efecc  vectors/ts/transfer-sol.json  modified
+13d4620b1c493ad871eb93b345f9080b005dcde657972ea8a7e469150a01f9c5  vectors/ts/transfer-spl.json  modified
+e6c7e537c876d22b8597cd12abcb6a360788dda6f220a9b39dcb9b7a06a237fb  vectors/ts/withdraw-everything-zero-change.json  modified
+4e7194b28de8e502562a1bad30abb2a4f8a42e559433d20909639873b1286f46  vectors/ts/withdraw-with-dummy.json  modified
+77bc8e1a7ca8ae4a2b3190984e60ea1ce8b19c9161fb28e5aa74d5a6f9fdd07a  vectors/ts2/v-big-sol.json  modified
+91ac4920b7f77e67e59d0696e6e695554b0175ff2d2f47a0cf970751eecc10e7  vectors/ts2/v-max-spl.json  modified
+5c45b7ce0473634b5e64be261aa48ca41a0ceed47a0c9ac7ad48672410d16bf6  vectors/ts2/v-sol-all-in.json  modified
+f15b4f42d33d8e3d0c427bdec21cfcd5927f8e572528512a6d93f29365be0d78  vectors/ts2/v-three-inputs.json  modified
+112b1f0d131a5ea9447dd76e5d70200297af10a77bfe50ada316b6fbed1d6656  vectors/ts2/v-withdraw.json  modified
+2bba54587059a4f3b18d8fb9ca0bfdca728c61db4533f70e65385d7c103bb94b  vectors/upstream/dummy_owner_tags.json  new
+ab5a2d28d0d7a0772ac7a593e5260c00039a57e4926e4fbf1c55490f9723e55d  vectors/upstream/key_derivation.json  new
+4c63596765b6e8250040e59c67ed24dc4de3e7e3092d562f4df38d27a00ba625  vectors/upstream/private_tx_hash.json  new
+603ff68cba8a76e6684c3f47b9fb7985fd38fdb4c49588bbac87e0ac15e25842  vectors/upstream/transact_derivation.json  new
+afbf9d0f3560b0fd7795e81c42a0a79ee6b6fc67e064f77826aee642cad28d91  vendor/light-poseidon/.cargo-ok  verbatim
+8c595e08ef710544f04d44f36e2bd6f8f7d2edc4bc9652a5df7bc5eafdd64fa1  vendor/light-poseidon/.cargo_vcs_info.json  verbatim
+501970df9cc80d46d830d0df731dd92e6154af03641c85a72ea8ed47c4ebfb29  vendor/light-poseidon/Cargo.lock  verbatim
+4fd34480e216357fe0d2314642178285b27c72b8a970872937d0da15483e6674  vendor/light-poseidon/Cargo.toml  verbatim
+e4de2eec0e386f06f7c0648fe4b5f04993ebbc8e41bd46ddf34177d6558bdc0c  vendor/light-poseidon/Cargo.toml.orig  verbatim
+17034388161a29a1251cc74685be28ada9906e2577da81c9664b29bfb88947ce  vendor/light-poseidon/README.md  verbatim
+1802f5435d83c98657442b7c4ecb98f10a896b7981c962735a448b8686f007d5  vendor/light-poseidon/benches/bn254_x5.rs  verbatim
+c9c2f7f50ac989f82f761cf23c82c9156b88368412383cea214aeeea1e4abe70  vendor/light-poseidon/src/lib.rs  verbatim
+1665249bc9e79fcd30e5829494e03615d950beac89d417614f4ba06f0ecca272  vendor/light-poseidon/src/parameters/bn254_x5.rs  modified
+081db791172a955bfb9478105234ba281e4f0a67cf6aacb39df0ea73b62a0c7b  vendor/light-poseidon/src/parameters/mod.rs  verbatim
+20b0fed447fed112afabcc1aa26b3ab6203ace61c32801acb9c9a58475e799fc  vendor/light-poseidon/tests/bn254_fq_x5.rs  verbatim
+2b88c74dc4cfc6d79d4b199570bf9948a1bbca3d02f6a1ae1e09875bd3946786  vendor/spr-hasher/Cargo.toml  new
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  vendor/spr-hasher/LICENSE  new
+6657b98a7e091dc9593007e51e1146082dad6343f15104ed0d9516203ebb43ba  vendor/spr-hasher/src/bigint.rs  new
+1982dbf8b4f0bdf8d94e978fdf114e85ac162a3adfe0e4b747bd53ae28433f36  vendor/spr-hasher/src/discriminator.rs  new
+20864e7ab22b9059570fbccb5676a6d4250ab2f0f78c2a3395c99b16f451c1fc  vendor/spr-hasher/src/errors.rs  new
+6880660af84f8a57120c475e56e807f20728d0a981a412540e82d22f54f07520  vendor/spr-hasher/src/hash_chain.rs  new
+21be76ddf3e5c2b8a0399413029e7ddf617eba02ff8029635885e0e9ac688bef  vendor/spr-hasher/src/keccak.rs  new
+8ced6efa254df813efd0f4c2549b048d77cd1ecb97c0e0edf11401db7ce3d51b  vendor/spr-hasher/src/lib.rs  new
+73e68fb9db28e55ae1bb3f3df35a2adab0fc462c3b29604fce3cfa423db4b420  vendor/spr-hasher/src/poseidon.rs  new
+f2a41f98c72022b310b9a92254892ca9af27d63d418a0f0856d692c66a4d5bd1  vendor/spr-hasher/src/primitives/canonical_field.rs  new
+25d995f49ad76a00eef48cdd2493cf7ae0cf2bd3afea5b0e83263580ab398d36  vendor/spr-hasher/src/primitives/hash_bytes.rs  new
+148662e54db8407d33290a961af97962416c35111fb1f913ca3adc6aa519b7a0  vendor/spr-hasher/src/primitives/mod.rs  new
+695f9dd858b5a930bad83e5d2ba327a64257af3b8e16842bdb09655131b27a4a  vendor/spr-hasher/src/primitives/pack_be.rs  new
+55df403ec177834d7d5a7d1fe807f3010574c9bc60767fcdaf3d554d863eff57  vendor/spr-hasher/src/primitives/right_align.rs  new
+6e63075c499ae914f2fcb8f7b47eec4f8d29101984d2cf0dd0e4326a8dc3d13f  vendor/spr-hasher/src/primitives/x25519.rs  new
+9895515601431b0e3844a01cc17449106440f9fa9d111362c6f8c3a76e54cab9  vendor/spr-hasher/src/sha256.rs  new
+9be5b312c57c5e1d4bb4d53a38773c4c651b0fa075422e7092594fca5cfafa65  vendor/spr-hasher/src/syscalls/definitions.rs  new
+992d076d408e140480fb115eebb8ea62826ca99b5a89c82802e0e41f8f28db14  vendor/spr-hasher/src/syscalls/mod.rs  new
+c11e643674988306925b25bfd44e484aea34900ed48049068017129cb5da018d  vendor/spr-hasher/src/zero_bytes/keccak.rs  new
+ad45a75f3ea407548ed798824b6cab8d5c78e133e7a847be48aa45f8682e8bc0  vendor/spr-hasher/src/zero_bytes/mod.rs  new
+1cafa0ecb452f8b605fd9c5aab729d14c1d207613ce3d8361afd4b9a3e69778e  vendor/spr-hasher/src/zero_bytes/poseidon.rs  new
+e665d36d25566bc605432f7b6e4d771cb15fe3388c4f60bda13f8f057a54313f  vendor/spr-hasher/src/zero_bytes/sha256.rs  new
+04d6d0ae33ba6a364cdf7a6ed5a0c45cbb7a82a1d1f06fbd07ab2f6663df7373  vendor/spr-hasher/src/zero_bytes/sha256_be.rs  new
+5b84ec50a13b3242a299fc53ce35c7a200a3a7709429cf6be6cddb6bda8c73c7  vendor/spr-hasher/src/zero_suffix_hash_chain.rs  new
+
+Hardware wallet codec build (new, outside the signed tree).
+- src/bytes.rs, src/rule.rs, src/transact.rs and src/v1.rs import allocation types through alloc.
+  The Ledger app builds the same byte reader, rule types and message codecs without std.
+  The imports do not change message encoding, validation rules or rule order.
+
+The hardware reference build uses no_std imports and the optional one-input Poseidon
+feature for address derivation. The vendored parameter values and software default
+widths stay the same. The Base58 and private receiving-address byte codecs are shared
+with the firmware without changing their encodings.

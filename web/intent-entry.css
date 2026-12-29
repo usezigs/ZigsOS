@@ -1,0 +1,36 @@
+/* Saved-wallet entry links retain their quiet treatment. */
+.welcome-existing-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.zigs-openglass .lobby-home .welcome-returning .welcome-existing-access .btn {
+  flex: 1 0 max-content;
+  max-width: 100%;
+  min-height: 48px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent !important;
+  box-shadow: none;
+  font: var(--font-control);
+  color: var(--text);
+}
+.welcome-existing-access .btn > .openglass-backdrop-slot { display: none; }
+.lobby-home .welcome-existing-access .btn:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lobby-home .welcome-entry-paths > .join { margin-top: 12px; }
+@media (forced-colors: active) {
+  .lobby-home .home-hero .join { --bad: CanvasText; }
+  .lobby-home .welcome-entry-paths > .join .join-row > .btn {
+    --glass-panel-fill: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  .lobby-home .welcome-entry-paths > .join .join-row > .btn:disabled {
+    --glass-panel-fill: ButtonFace;
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

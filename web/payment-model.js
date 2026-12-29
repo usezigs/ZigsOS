@@ -1,0 +1,225 @@
+// The Send drafts, the age of a review and the headline of a payment. Display and convenience
+// only: a draft fills the form, never the review, and nothing here proposes, approves or signs.
+
+/** A draft lives 24 hours; after that the next read deletes it. */
+export const DRAFT_MS = 24 * 60 * 60 * 1000;
+/** A reviewed transaction older than this is built again before it is proposed. */
+export const REVIEW_MS = 5 * 60 * 1000;
+export const PROPOSAL_UNCERTAIN =
+  "The wallet could not confirm whether the proposal reached the group. "
+  + "Check Approvals for the request and Activity for a payment record. A missing entry does " +
+    "not confirm failure. "
+  + "Wait until you know the outcome before requesting approvals again.";
+const MAX_ROWS = 20;
+
+// A text of at most `max` characters; a missing one is empty.
+function text(v, max) {
+  const s = v ?? "";
+  return typeof s === "string" && s.length <= max ? s : null;
+}
+
+// One typed row: the address or name, the amount and the memo as the person typed them. A ZNS
+// name keeps no address here, so a restored name shows its address again before a submit pays it.
+function rowOf(r) {
+  if (!r || typeof r !== "object") return null;
+  const row = { to: text(r.to, 1024), amt: text(r.amt, 40), memo: text(r.memo, 2048) };
+  return Object.values(row).includes(null) ? null : row;
+}
+
+/**
+ * The draft of a Send form, or null when it holds nothing to keep or does not fit.
+ * @param {object} form rows ({to, amt, memo}), note, priority.
+ * @param {number} at the time of the save, in ms.
+ */
+export function draftOf({ rows, note, priority }, at) {
+  if (!Array.isArray(rows) || rows.length > MAX_ROWS || !Number.isSafeInteger(at)) return null;
+  const kept = rows.map(rowOf), n = text(note, 80);
+  if (kept.includes(null) || n === null) return null;
+  const empty = !n && kept.every((r) => !r.to && !r.amt && !r.memo);
+  return empty ? null : { v: 1, at, rows: kept, note: n, priority: priority === true };
+}
+
+/** True when the Send form holds nothing typed: no address, amount, memo or note. */
+export const emptyForm = ({ rows, note }) => !note
+  && (Array.isArray(rows) ? rows : []).every((r) => !r?.to && !r?.amt && !r?.memo);
+
+/** True when draft `d` has the shape of draftOf and is not older than DRAFT_MS at `now`. */
+export function draftLive(d, now) {
+  if (d?.v !== 1 || !Number.isSafeInteger(d.at) || d.at > now + 300000) return false;
+  return now - d.at <= DRAFT_MS && draftOf(d, d.at) !== null;
+}
+
+/** True while a reviewed transaction, built at `at`, may still be proposed at `now`. */
+export const reviewFresh = (at, now) => Number.isSafeInteger(at) && now >= at
+  && now - at < REVIEW_MS;
+
+/** A sent payment that no synced block holds after this long may be lost: send it again. */
+export const RESEND_MS = 10 * 60 * 1000;
+
+// The headline of a payment and its one sentence: the first rule that holds names the state.
+const HEADLINES = [
+  ["landed", "Transaction in a block", "A block that this browser synced holds the payment."],
+  ["ended", "Payment expired", "No device can send it now. A new payment needs a new review and "
+    + "new approvals."],
+  ["endedSigned", "Payment expired", "The transaction this browser approved expired. This page "
+    + "cannot tell whether a device sent another one. Check the wallet's activity first."],
+  ["check", "Check the payment", "It may still go on chain. Check it before you make another "
+    + "payment."],
+  ["held", "Stopped, but it may still go on chain", "It was stopped after this browser approved "
+    + "it. Another device can still send it, so Send stays off here. Read the note below."],
+  ["sentStopped", "Check the payment", "A device sent it, and the payment shows a stop too. It "
+    + "may still go on chain. Check it before you make another payment."],
+  ["stopped", "Payment stopped", "No device can approve, sign or send it. The reason is below."],
+  ["error", "Check the payment", "This page cannot tell whether a device sent it. Check the "
+    + "wallet's activity before you make another payment."],
+  ["rejected", "Payment needs attention", "This browser refuses this payment. The reason is "
+    + "below. Do not approve it."],
+  ["refused", "Payment needs attention", "This browser does not send this transaction. The reason "
+    + "is below."],
+  ["signingLost", "Check the payment", "This browser saw the signing start, and the payment lost "
+    + "its signing parts. Read the note below. Check the wallet's activity before you make another "
+    + "payment."],
+  ["approvalLost", "Payment needs attention", "A device of this browser lost its approval of this "
+    + "payment. Read the note below. Cancel the payment only when the note asks for it."],
+  ["approvalChanged", "Payment needs attention", "One device changed the proposal after this "
+    + "browser approved it. Read the note below. Check the payment with the other devices."],
+  ["mismatch", "Payment needs attention", "The transaction does not pay what the proposer listed. "
+    + "Do not approve it. The reason is below."],
+  ["wrongMove", "Payment needs attention", "The transaction does not pay only the address of the "
+    + "new wallet that this browser checked. Do not approve it. The reason is below."],
+  ["sentUnsynced", "Transaction submitted", "A device sent it. This page has not synced the blocks "
+    + "since you opened this wallet."],
+  ["resend", "Send it again", "No block that this browser synced holds it after "
+    + RESEND_MS / 60000 + " minutes. Any device can send the same transaction again."],
+  ["sent", "Transaction submitted", "A device sent it. No block that this browser synced holds it "
+    + "yet. Wait for it before you make another payment."],
+  ["late", "Too late to send", "It can no longer go to the network. A device may have sent it. "
+    + "Check it before you make another payment."],
+  ["sendFailed", "The send did not finish", "A node may still have taken it. Read the error "
+    + "below. Check the payment before you make another payment. A device can send the same "
+    + "transaction again."],
+  ["sendHere", "Ready to send", "Sending is a separate step. This browser sends it only when the "
+    + "finished transaction names the approved id."],
+  ["proved", "Ready to send", "The proof is built. A device of this wallet can send it now."],
+  ["proving", "Building the proof", "A device builds the proof. It takes about a minute."],
+  ["signed", "Ready for the proof", "Any device can build the proof now."],
+  ["signing", "Signing", "Each device that the signing package names signs while this wallet "
+    + "is open on it."],
+  ["approved", "Approval threshold reached",
+    "Enough devices approved. Another approval is not needed. "
+    + "The device that proposed it builds the signing package while this wallet is open there."],
+  ["mine", "Your approval is needed",
+    "Check the recipient, amount, network and fee before approving."],
+];
+/** The facts of the headline, first rule first. */
+export const headlineFacts = HEADLINES.map(([fact]) => fact);
+const WAITING = { stage: "waiting", title: "Waiting for approvals",
+  detail: "You can close this page while the required signing devices review the request." };
+
+const STAGE_STATUS = {
+  landed: "confirmed", sent: "submitted", sentUnsynced: "submitted", resend: "submitted",
+  approved: "approved", signing: "signing", signed: "signing", proving: "signing",
+  proved: "signing", sendHere: "signing", mine: "pending", waiting: "pending",
+  rejected: "rejected", mismatch: "rejected", wrongMove: "rejected",
+  stopped: "failed", ended: "failed",
+};
+/**
+ * The shared status word of a headline stage. Display only. A stage whose outcome this browser
+ * cannot establish is Unverified, never a failure or a success.
+ * @param {string} stage a stage of stageHeadline.
+ * @returns {string} draft, pending, approved, signing, submitted, confirmed, rejected, failed
+ *   or unverified.
+ */
+export const stageStatus = (stage) => Object.hasOwn(STAGE_STATUS, stage)
+  ? STAGE_STATUS[stage] : "unverified";
+
+/**
+ * The headline of a payment drawer, from facts that the drawer already reads.
+ * @param {object} f true or false each: landed, ended (before signing), endedSigned (the engine
+ *   says that the approved transaction expired), check (the engine cannot say that it
+ *   expired), held (stopped, but an approval here holds Send), sentStopped (an error part next
+ *   to a sent mark), stopped (an error, no signing seen here, a synced chain), error, rejected
+ *   (this browser refuses the transaction), refused (this browser does not send it),
+ *   signingLost (the signing parts seen here are gone), approvalLost (a device here lost its
+ *   approval), approvalChanged (the proposal changed after an approval here), mismatch (it does
+ *   not pay what the proposer listed), wrongMove (a move that does not pay the checked address
+ *   of the new wallet), sentUnsynced (sent, and no sync since), resend, sent, late (too late to
+ *   send), sendFailed, sendHere (this browser can send it), proved, proving, signed, signing,
+ *   approved (enough approvals), mine (this browser can approve it).
+ * @returns {{stage: string, title: string, detail: string}} Selected display stage only.
+ */
+export function stageHeadline(f) {
+  const hit = HEADLINES.find(([fact]) => f[fact] === true);
+  return hit ? { stage: hit[0], title: hit[1], detail: hit[2] } : WAITING;
+}
+
+// Guidance consumes the already-selected stage and verified participant facts. It never
+// authorizes an action, infers connectivity, or treats an unknown outcome as a failure.
+const PAYMENT_NEXT = new Map(Object.entries({
+  ended: "Check Activity for a previous submission before proposing again.",
+  proving: "Keep the device building the proof open. Sending to the network is still a "
+    + "separate step.",
+  sendHere: "Next: choose Send to network. Then check Activity for block inclusion.",
+  resend: "Resending submits the same transaction again. A new proposal would be a separate "
+    + "payment.",
+}));
+const CHECK_PAYMENT = new Set(["sent", "sentUnsynced", "sendFailed", "check", "held",
+  "sentStopped", "error", "late", "signingLost"]);
+const CHECK_NEXT = "Check Activity and the transaction before creating another payment. "
+  + "The original may still reach the chain.";
+const signingReminder = (pending) => pending.length
+  ? "Waiting for " + pending.join(", ") + " to sign. Keep Zigs open on those devices."
+  : "Keep the selected signing devices and the proposing device open until signing finishes.";
+function singleApprovalReminder(count, here, deviceCount) {
+  const where = here ? "here" : deviceCount === 1 ? "on the signing device" :
+    "on any one signing device";
+  return count + "Review this request in Approvals " + where + ".";
+}
+
+function approvalCountText(received, required) {
+  return Number.isInteger(received) && Number.isInteger(required)
+    ? received + " of " + required + " approvals received. " : "";
+}
+
+const LOCAL_APPROVAL_REMINDERS = new Map([
+  ["saved", "Your approval was saved in this browser. Wait for the wallet records to update."],
+  ["unavailable", "This browser cannot approve right now. Check its signing access in Security."],
+]);
+
+function approvalReminder({ remaining, received, required, deviceCount, waitingDevice,
+  localApproval }, here) {
+  const count = approvalCountText(received, required);
+  if (remaining === 0) return count;
+  if (remaining === 1 && here) return count + "Your approval would meet the threshold.";
+  const localReminder = LOCAL_APPROVAL_REMINDERS.get(localApproval);
+  if (localReminder) return count + localReminder;
+  if (waitingDevice) return count + "When " + waitingDevice +
+    " is available, open this wallet there and choose Approvals.";
+  if (required === 1) return singleApprovalReminder(count, here, deviceCount);
+  return count + (here ? "Review this request here. " : "")
+    + "On another signing device, open this wallet and choose Approvals to review the request.";
+}
+const nextFacts = (facts = {}) => ({ checking: facts.checking ?? false,
+  proposer: facts.proposer ?? "the proposing device", pendingSigners: facts.pendingSigners ?? [],
+  remaining: facts.remaining ?? null, received: facts.received, required: facts.required,
+  deviceCount: facts.deviceCount, finishAction: facts.finishAction,
+  waitingDevice: facts.waitingDevice, localApproval: facts.localApproval });
+function completedSigningStep(stage, finishAction) {
+  if (stage === "signed" && finishAction ===
+    "proof") return "Choose Build proof. Building a proof does not send the payment.";
+  return "Open this payment in Approvals on a signing device to check the next available action.";
+}
+
+export function paymentNextStep(stage, facts) {
+  const context = nextFacts(facts);
+  const { checking, proposer, pendingSigners, finishAction } = context;
+  if (checking) return "Checking payment data. Wait for the device checks before taking another "
+    + "step.";
+  if (stage === "approved") return "Keep this wallet open on " + proposer + " to prepare signing.";
+  if (stage === "signing") return signingReminder(pendingSigners);
+  if (["mine", "waiting"].includes(stage)) {
+    return approvalReminder(context, stage === "mine");
+  }
+  if (["signed", "proved"].includes(stage)) return completedSigningStep(stage, finishAction);
+  return PAYMENT_NEXT.get(stage) ?? (CHECK_PAYMENT.has(stage) ? CHECK_NEXT : "");
+}
